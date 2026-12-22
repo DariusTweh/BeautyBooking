@@ -1,0 +1,16 @@
+import type { NextRequest } from "next/server";
+import { sessionClient } from "@/lib/supabase";
+
+export async function GET(request: NextRequest) {
+  const tokenHash = request.nextUrl.searchParams.get("token_hash");
+  let location = "/sign-in?notice=confirmation";
+  if (tokenHash && tokenHash.length <= 256) {
+    const client = await sessionClient();
+    const { error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: "email" });
+    if (!error) location = "/account";
+  }
+  return new Response(null, {
+    status: 303,
+    headers: { location, "cache-control": "no-store", "referrer-policy": "no-referrer" },
+  });
+}

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "beauty-booking-platform",
+  "experimental": { "stack": { "enabled": true } },
+  "api": {
+    "enabled": true,
+    "port": 54321,
+    "schemas": ["public"],
+    "extra_search_path": ["public", "extensions"],
+    "auto_expose_new_tables": false,
+    "max_rows": 1000
+  },
+  "db": {
+    "port": 54322,
+    "major_version": 17,
+    "health_timeout": "3m",
+    "migrations": { "enabled": true },
+    "seed": { "enabled": true, "sql_paths": ["./seed.sql"] }
+  },
+  "realtime": { "enabled": false },
+  "storage": { "enabled": false },
+  "studio": { "enabled": false },
+  "edge_runtime": { "enabled": false },
+  "analytics": { "enabled": false },
+  "local_smtp": { "enabled": true, "port": 54324 },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://127.0.0.1:3000",
+    "additional_redirect_urls": [],
+    "enable_signup": true,
+    "enable_anonymous_sign_ins": false,
+    "minimum_password_length": 12,
+    "email": {
+      "enable_signup": true,
+      "enable_confirmations": true,
+      "template": {
+        "confirmation": {
+          "subject": "Confirm your email",
+          "content_path": "./supabase/templates/confirmation.html"
+        }
+      }
+    }
+  }
+}

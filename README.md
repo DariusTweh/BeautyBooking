@@ -1,0 +1,46 @@
+# Beauty Booking · Pass A
+
+A local Next.js and Supabase app for exact-name lookup, public professional profiles, and professional service management. **Beauty Booking** is the temporary display name. [Product blueprint](docs/Beauty_Marketplace_Product_Blueprint.md)
+
+## Local setup
+
+Use Node.js 24 LTS and npm with the checked-in lockfile. Install the standalone Supabase CLI **3.7.0** used for verification. A Docker-compatible engine works with the managed stack. Apple Silicon macOS and supported Linux systems can start it with the native runtime. A hosted Supabase project and vendor credentials are unnecessary. [Supabase CLI release](https://github.com/supabase/cli/releases/tag/v3.7.0) · [Local runtime requirements](https://supabase.com/docs/guides/local-development/docker-and-native-runtimes)
+
+Run these commands from the repository root.
+
+```sh
+npm ci
+supabase stack start --runtime auto --preparation on-demand --eager
+supabase stack status --env --output-format text | npm run --silent setup:env
+npm run dev
+```
+
+Use `--runtime native` to explicitly select local processes on a supported host. Run the status command after switching stacks, since connection values belong to the stack. The environment helper writes the local URLs, public key and test-only database URL to ignored `.env.local`. Start with a copy of [the environment example](.env.example) if filling these values manually.
+
+1. Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Use this hostname and port for the app so confirmation cookies stay on the same origin.
+2. Try **Desert Braid Studio** to see two fictional profiles in different cities, or **Mara Vale** to see one professional.
+3. Create an account with an email reserved for local testing, such as `local-pro@example.test`. Open [the Mailpit inbox](http://127.0.0.1:54324), find the confirmation for that address and follow its link.
+4. From your account, switch to professional mode. Create a draft, add a service, set the visibility to Public profile and publish. You can open the published profile and booking entry as a guest.
+
+Set `NEXT_PUBLIC_BRAND_NAME` in `.env.local` and restart the app, or rebuild for `npm run start`. The [site config](src/lib/site.ts) also accepts an optional logo path. [CSS variables](src/app/globals.css) define the theme.
+
+## Verification commands
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run test:db
+npm run build
+npx playwright install chromium
+npm run test:e2e
+supabase db advisors --level warn --fail-on warn
+```
+
+The database tests use real PostgreSQL and roll back their changes. The browser suite starts the production build on port 3000 and creates disposable local Auth users. Stop any running Next.js server on that port first. Set `PASS_A_BROWSER_CHANNEL=chrome` to use an existing Google Chrome installation. `supabase db reset --yes` recreates the **local** database from the migration and seed and clears any local accounts and businesses you created.
+
+## Implementation notes
+
+- [Schema and access rules](supabase/README.md)
+- [Pass A implementation report and actual test results](docs/PASS_A_REPORT.md)
+- [Pass B handoff](docs/NEXT_STEPS.md)

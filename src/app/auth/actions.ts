@@ -1,0 +1,33 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { invalid, type ActionState } from "@/lib/action-state";
+import { sessionClient } from "@/lib/supabase";
+import { credentials, registration } from "@/lib/validation";
+
+export async function signIn(_: ActionState, form: FormData): Promise<ActionState> {
+  const input = credentials.safeParse(Object.fromEntries(form));
+  if (!input.success) return invalid(input.error);
+  const client = await sessionClient();
+  const { error } = await client.auth.signInWithPassword(input.data);
+  if (error) return { message: error.code === "email_not_confirmed"
+    ? "Confirm your email before signing in."
+    : "Sign-in failed. Check your email and password, then try again." };
+  redirect("/account");
+}
+
+export async function signUp(_: ActionState, form: FormData): Promise<ActionState> {
+  const input = registration.safeParse(Object.fromEntries(form));
+  if (!input.success) return invalid(input.error);
+  const client = await sessionClient();
+  const { error } = await client.auth.signUp(input.data);
+  if (error) return { message: "Couldn't create an account. Try again in a moment." };
+  return { ok: true, message: "Check your email for a confirmation link. If you already have an account, sign in." };
+}
+
+export async function signOut() {
+  const client = await sessionClient();
+  const { error } = await client.auth.signOut({ scope: "local" });
+  if (error) redirect("/account?notice=sign-out");
+  redirect("/");
+}
