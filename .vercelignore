@@ -1,0 +1,7 @@
+.local
+.next
+.vercel
+test-results
+playwright-report
+coverage
+*.log
