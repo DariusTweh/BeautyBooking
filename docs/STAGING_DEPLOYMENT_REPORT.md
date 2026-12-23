@@ -17,7 +17,8 @@ Required owner action in the Vercel dashboard or an authorized CLI session:
 
 1. Set Preview-only values: `F1_DEPLOYMENT_ENV=staging`, `LIVE_PAYMENTS_ENABLED=false`, `MARKETPLACE_DISCOVERY_ENABLED=false`, `STRIPE_SANDBOX_ENABLED=false`, and a real `NEXT_PUBLIC_APP_ORIGIN` after the first preview URL exists.
 2. Add only the dedicated staging Supabase URL and publishable key as public variables. Add `F1_NOTIFICATION_DATABASE_URL`, `F1_CRON_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, and other provider credentials as encrypted server-only variables. Never add a service-role key to `NEXT_PUBLIC_*`.
-3. Connect the repository branch used for staging, deploy a Preview deployment, and keep Production deployment disabled until the launch checklist is approved.
+3. The current Vercel Hobby staging project uses a daily notification cron because Hobby does not permit a five-minute schedule. Production must move this worker to an approved scheduler (or a plan that supports the required cadence).
+4. Connect the repository branch used for staging, deploy a Preview deployment, and keep Production deployment disabled until the launch checklist is approved.
 
 ## Supabase
 

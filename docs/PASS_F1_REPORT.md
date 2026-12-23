@@ -11,7 +11,7 @@ Live money, live Stripe keys, customer payouts and marketplace discovery remain 
 
 - Added `F1_DEPLOYMENT_ENV` (`local`, `staging`, `production`) and fail-closed checks for live payments, discovery, HTTPS hosted origins and complete SMS configuration.
 - Removed all real-looking Supabase/Stripe values from the tracked `.env.example`; local secrets remain in ignored `.env.local`.
-- Added `vercel.json` with a five-minute notification worker schedule. The worker returns `503` until the server-only database/provider secrets are configured.
+- Added `vercel.json` with a daily staging notification worker schedule. Vercel Hobby permits daily cron jobs only; production should use an external scheduler or a Vercel plan that supports the desired five-minute cadence. The worker returns `503` until the server-only database/provider secrets are configured.
 - Added hosted security headers: `X-Content-Type-Options`, `X-Frame-Options`, `no-referrer`, `Permissions-Policy`, HSTS and a narrowly scoped CSP. Invite and group URLs remain `private, no-store`.
 - Added a bounded request limiter in the Next proxy. Hosted defaults protect auth and mutation paths; local development has a larger bucket so Mailpit/browser suites are not throttled. The report still requires Vercel Firewall or shared Redis enforcement for multi-instance production.
 

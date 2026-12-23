@@ -23,6 +23,6 @@ Pass F1 is implemented locally and ready for review. The local Supabase database
 
 ## Next authorized pass
 
-After these decisions, the next pass may connect the dedicated staging Supabase project, apply migrations through CI, configure Vercel Preview secrets, run the notification worker against a test sender, verify Storage lifecycle policies, and execute the full mobile/security/reconciliation checklist.
+After these decisions, the next pass may connect the dedicated staging Supabase project, apply migrations through CI, configure Vercel Preview secrets, run the notification worker against a test sender, verify Storage lifecycle policies, and execute the full mobile/security/reconciliation checklist. The current Hobby staging deployment runs the notification cron daily; choose an approved production scheduler or Vercel plan for the intended five-minute cadence.
 
 Do not authorize live payment keys, customer payouts, marketplace discovery or production deployment from this document. Stop for review before a live-money pilot.
