@@ -2,23 +2,23 @@
 
 Date: 2026-12-23
 
-Status: **prepared, not deployed**
+Status: **Preview deployed; Production remains disabled**
 
 The separation plan follows [Supabase Branching](https://supabase.com/docs/guides/deployment/branching) and [Vercel environment variables](https://vercel.com/docs/environment-variables). Vercel Preview deployments are protected separately from Production, and Supabase branches/projects receive separate credentials.
 
 ## Vercel
 
 - Confirmed access to the existing Hobby team `nyoni-desgin-agency`.
-- Created a separate project named `beauty-booking-staging` (project ID `prj_MA2iS5XmENwiwv1aXgo42YwGe4cR`). It has no deployment, domain, or payment credentials.
+- Created a separate project named `beauty-booking-staging` (project ID `prj_MA2iS5XmENwiwv1aXgo42YwGe4cR`). It has no Production deployment or payment credentials.
 - Vercel created the project with SSO deployment protection enabled. This is the intended staging access boundary.
-- The connected Vercel identity could not create project environment variables (`403 forbidden`). No secrets or public Supabase values were entered. The CLI is not installed in this workspace, so the project is intentionally left undeployed for owner completion.
+- Preview configuration is present: `F1_DEPLOYMENT_ENV=staging`, the hosted Supabase URL and publishable key, `NEXT_PUBLIC_APP_ORIGIN`, and explicit `false` gates for live payments, marketplace discovery, Stripe sandbox activation and SMS. Server-only notification provider credentials remain intentionally unset, so dispatch stays unconfigured until those are provisioned.
+- Stable Preview alias: `https://beauty-booking-staging-preview.vercel.app`. Latest ready Preview deployment: `https://beauty-booking-staging-cqp0u9k6q-nyoni-desgin-agency.vercel.app`.
 
-Required owner action in the Vercel dashboard or an authorized CLI session:
+Remaining owner actions:
 
-1. Set Preview-only values: `F1_DEPLOYMENT_ENV=staging`, `LIVE_PAYMENTS_ENABLED=false`, `MARKETPLACE_DISCOVERY_ENABLED=false`, `STRIPE_SANDBOX_ENABLED=false`, and a real `NEXT_PUBLIC_APP_ORIGIN` after the first preview URL exists.
-2. Add only the dedicated staging Supabase URL and publishable key as public variables. Add `F1_NOTIFICATION_DATABASE_URL`, `F1_CRON_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, and other provider credentials as encrypted server-only variables. Never add a service-role key to `NEXT_PUBLIC_*`.
-3. The current Vercel Hobby staging project uses a daily notification cron because Hobby does not permit a five-minute schedule. Production must move this worker to an approved scheduler (or a plan that supports the required cadence).
-4. Connect the repository branch used for staging, deploy a Preview deployment, and keep Production deployment disabled until the launch checklist is approved.
+1. Add only the dedicated staging Supabase URL and publishable key as public variables. Add `F1_NOTIFICATION_DATABASE_URL`, `F1_CRON_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, and other provider credentials as encrypted server-only variables. Never add a service-role key to `NEXT_PUBLIC_*`.
+2. The current Vercel Hobby staging project uses a daily notification cron because Hobby does not permit a five-minute schedule. Production must move this worker to an approved scheduler (or a plan that supports the required cadence).
+3. Keep the Preview alias protected by Vercel Authentication and keep Production deployment disabled until the launch checklist is approved.
 
 ## Supabase
 

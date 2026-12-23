@@ -10,13 +10,13 @@ Pass F1 is implemented locally and ready for review. The local Supabase database
 - Protected notification outbox with email dispatch, retries, dedupe and SMS consent/opt-out preparation.
 - Private attachment retention and expiry checks.
 - Human-only finance review queue for contested group refunds and post-transfer adjustments.
-- Hosted Supabase project `yexvdwjftmwnykexmgda` linked and all 16 migrations applied; Vercel staging project shell has SSO protection but still needs environment values and a deployment.
+- Hosted Supabase project `yexvdwjftmwnykexmgda` linked and all 16 migrations applied; Vercel Preview is deployed at the protected alias `https://beauty-booking-staging-preview.vercel.app` with all payment/discovery/SMS gates disabled.
 - Regression and browser coverage recorded in `PASS_F1_REPORT.md`.
 
 ## Required review decisions
 
 1. Keep Supabase project `yexvdwjftmwnykexmgda` isolated from Nyoni Studios' production operations.
-2. Add encrypted Preview variables to Vercel project `beauty-booking-staging` (`prj_MA2iS5XmENwiwv1aXgo42YwGe4cR`).
+2. Provision encrypted Preview notification variables (`F1_NOTIFICATION_DATABASE_URL`, `F1_CRON_SECRET`, Resend sender/key and optional Twilio credentials) only after sender/domain and retention decisions are approved.
 3. Approve the notification provider choices (Resend sender/domain and optional Twilio account) and retention-purge schedule.
 4. Confirm that the beauty marketplace will have its own Stripe platform account and separate sandbox before any live-money pilot.
 5. Provide an iPhone Safari/WebKit QA environment or accept that item as a staging gate.
