@@ -17,7 +17,7 @@ export default defineConfig({
   webServer: {
     command: "npm run start",
     url: baseURL,
-    reuseExistingServer: false,
+    reuseExistingServer: process.env.PASS_A_REUSE_SERVER === "true",
     timeout: 30000,
   },
 });

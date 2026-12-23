@@ -35,10 +35,16 @@ export default async function Pro() {
       </section>
       {business && <section className="panel stack"><h2>Today’s agenda</h2>
         <p>Review appointment requests, confirmed times and your availability.</p>
-        <Link href="/pro/calendar" className="button secondary">Open calendar</Link>
+        <div className="actions">
+          <Link href="/pro/calendar" className="button secondary">Open calendar</Link>
+          {process.env.STRIPE_SANDBOX_ENABLED === "true" && <Link href="/pro/earnings" className="button secondary">Sandbox earnings</Link>}
+        </div>
       </section>}
       {business && <section className="panel stack"><h2>Service menu</h2><p>Add the services, durations and prices customers will see on your profile.</p>
         <Link href="/pro/services" className="button secondary">Manage services</Link>
+      </section>}
+      {business && <section className="panel stack"><h2>Trust and payments</h2>
+        <Link href="/pro/trust" className="button secondary">View checks and payment readiness</Link>
       </section>}
     </>
   );

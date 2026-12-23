@@ -53,6 +53,13 @@ export function safeBookingPath(value: string) {
   const [pathname, query, extra] = value.split("?");
   if (extra !== undefined || pathname.includes("#")) return null;
   const parts = pathname.split("/");
+  if (parts.length === 4 && parts[1] === "groups") {
+    const [, , purpose, token] = parts;
+    if (purpose === "join") return inviteToken.safeParse(token).success && !query ? pathname : null;
+    if (purpose === "new" && slug.safeParse(token).success && token === token.trim())
+      return query === "private=1" ? `${pathname}?private=1` : pathname;
+    return null;
+  }
   if (parts.length !== 3) return null;
   const [, route, id] = parts;
   if (route === "invite") return inviteToken.safeParse(id).success && !query ? pathname : null;

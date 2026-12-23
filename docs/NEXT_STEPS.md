@@ -1,20 +1,28 @@
-# Pass C2 review and handoff
+# Pass F1 review and next steps
 
-Pass C1 added a local financial simulator and append-only double-entry subledger in `finance_sim`. It preserves Pass B’s scheduling-only flows. [Pass C1 implementation report](PASS_C1_REPORT.md) · [Architecture and open decisions](PAYMENT_ARCHITECTURE.md) · [Approved v0.2 blueprint](Beauty_Marketplace_Product_Blueprint_v0.2.md)
+[Pass F1 implementation report](PASS_F1_REPORT.md) · [Staging deployment report](STAGING_DEPLOYMENT_REPORT.md) · [Pass E2.5 report](PASS_E2_5_REPORT.md) · [Payment architecture](PAYMENT_ARCHITECTURE.md) · [Approved blueprint](Beauty_Marketplace_Product_Blueprint_v0.2.md)
 
-## Before starting C2
+Pass F1 is implemented locally and ready for review. The local Supabase database was migrated incrementally, all prior suites remain green, and no live Stripe key, live payment, payout, marketplace discovery or Nyoni Studios operation was enabled.
 
-- Review the proposed U.S. Stripe Connect separate-charges-and-transfers configuration. Select the sandbox account model, pricing and loss responsibility to test. Verify the flow from an individual captured charge through settlement, source-linked transfer, connected availability and bank payout.
-- Resolve which policy assumptions to exercise in test mode. C1 assumes a deposit of up to $50 by default, $2.99 individual protection, zero platform standard cashout fee and optional incremental-cost instant cashout. Its timely cancellation refunds both components. Its late-deposit retention requires the frozen quote policy and a reviewed outcome.
-- Keep the simulator’s namespace separate from provider activity. Preserve its replay fixtures as acceptance evidence. Use real sandbox provider events for C2 and visibly label test money.
+## What is ready
 
-## C2 implementation after approval
+- Fail-closed local/staging/production environment model and security headers.
+- Protected notification outbox with email dispatch, retries, dedupe and SMS consent/opt-out preparation.
+- Private attachment retention and expiry checks.
+- Human-only finance review queue for contested group refunds and post-transfer adjustments.
+- Hosted Supabase project `yexvdwjftmwnykexmgda` linked and all 16 migrations applied; Vercel staging project shell has SSO protection but still needs environment values and a deployment.
+- Regression and browser coverage recorded in `PASS_F1_REPORT.md`.
 
-1. **Sandbox checkout and hold reconciliation.** Add a sandbox-only connector with an explicit environment gate, approved test credentials kept server-side, and verified webhook ingestion. Record the protected deposit and balance as separate operations linked to the actual Pass B booking and immutable paid quote. Persist client consent and pricing versions. Confirm only through an atomic booking command tied to the live hold state. Reconcile late, duplicated or mismatched captures separately.
-2. **Durable money operations.** Add minimal-privilege worker access, an outbox, provider object and operation deduplication, durable attempts, replay, and independent balance-transaction reconciliation. Promote the reviewed C1 accounting rules into a provider-aware subledger with database uniqueness for the acquisition assessment per customer–professional relationship. Handle uncertain submission, duplicate and out-of-order events, explicit transfer failures and reversals, and external refund/dispute races.
-3. **Automatic standard release and payout.** Release eligible amounts on confirmed completion if already settled and authorized. Use the earliest supported standard provider cadence. Preserve zero additional platform cashout fee and track actual processor fees. Keep pending settlement, transferred/available, initiated, paid, failed, returned and restricted states distinct. Use a provider arrival estimate.
-4. **Optional instant cashout.** Show the connected account’s eligible destination and effective amount, exact incremental cost, net receipt and timing estimate before consent. Recheck provider balance and destination, first-payout restrictions, account risk, platform daily caps and currency. Model partial availability from a settled deposit with a pending balance. Exercise provider outages, concurrent cashouts, failure, partial return and retry. Do not advance unsettled funds.
-5. **Customer and professional test interfaces.** Show itemized authorization, deposit credit, remaining balance, refund status and simulated receipts. Show pending and available earnings, payout history, fees and review reasons. An initiated payout is not a paid payout. Keep checkout disconnected from existing scheduling-only bookings unless explicitly opted into the sandbox workflow.
-6. **Review before live work.** Verify cents-exact reconciliation against sandbox artifacts, including no commission on direct or repeat bookings, capped eligible acquisition, no duplicate payouts, protection fee refunds, failed and reversed payments, chargebacks after payout, and no false booking confirmations. Record provider settings and unverified behaviors for review.
+## Required review decisions
 
-A separate authorization is required for live money. Pass F carries the processor and legal approval, reserve sizing, customer disclosures, geography and service eligibility, and limited live timing validation. [Architecture decisions and verification sources](PAYMENT_ARCHITECTURE.md)
+1. Keep Supabase project `yexvdwjftmwnykexmgda` isolated from Nyoni Studios' production operations.
+2. Add encrypted Preview variables to Vercel project `beauty-booking-staging` (`prj_MA2iS5XmENwiwv1aXgo42YwGe4cR`).
+3. Approve the notification provider choices (Resend sender/domain and optional Twilio account) and retention-purge schedule.
+4. Confirm that the beauty marketplace will have its own Stripe platform account and separate sandbox before any live-money pilot.
+5. Provide an iPhone Safari/WebKit QA environment or accept that item as a staging gate.
+
+## Next authorized pass
+
+After these decisions, the next pass may connect the dedicated staging Supabase project, apply migrations through CI, configure Vercel Preview secrets, run the notification worker against a test sender, verify Storage lifecycle policies, and execute the full mobile/security/reconciliation checklist.
+
+Do not authorize live payment keys, customer payouts, marketplace discovery or production deployment from this document. Stop for review before a live-money pilot.

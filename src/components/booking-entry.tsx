@@ -45,6 +45,7 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
       {profile.is_demo && <p className="eyebrow">Fictional demo</p>}
       <h1>Booking with {profile.professional_name}</h1>
       <p className="profile-byline">{profile.name} · {profile.city}, {profile.region}</p>
+      {services.length>0 && <Link href={`/groups/new/${slug}${privateLink ? "?private=1" : ""}`} className="button secondary">Request a group booking</Link>}
     </section>
     <section className="panel stack" aria-labelledby="request-title">
       <div>

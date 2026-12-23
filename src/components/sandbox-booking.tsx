@@ -1,0 +1,57 @@
+import { money } from "@/lib/format";
+import { sandboxConfig } from "@/lib/stripe-sandbox/config";
+import { one, sandboxDb } from "@/lib/stripe-sandbox/store";
+import type { Tables } from "@/lib/database.types";
+import { SandboxCheckoutForm } from "./sandbox-checkout-form";
+
+type Request = Tables<"booking_requests">;
+type Quote = Tables<"booking_quotes">;
+
+export async function loadSandboxBooking(request: Request, pending?: Quote) {
+  const config = sandboxConfig();
+  if (!config) return null;
+  return sandboxDb(config, async (db) => {
+    const seller = await one<{ active: boolean; paused_reason: string | null }>(
+      db, "select active,paused_reason from stripe_sandbox.sellers where business_id=$1", [request.business_id],
+    );
+    const history = (await db.query<{ quote_id: string; phase: string; disposition: string; gross: number; external_refunded: number;
+      refund_status: string | null; balance_due: number }>(`select s.quote_id,c.phase,c.disposition,c.gross,c.external_refunded,
+      (select f.status from stripe_sandbox.refunds f where f.charge_id=c.id order by (f.status='succeeded') desc, f.id desc limit 1) refund_status,
+      s.labor+s.materials-s.deposit as balance_due from stripe_sandbox.charges c
+      join stripe_sandbox.checkouts ck on ck.id=c.checkout_id join stripe_sandbox.snapshots s on s.id=ck.snapshot_id
+      where s.booking_id=$1 and s.customer_id=$2 and s.business_id=$3 order by c.recorded_at`,
+    [request.id, request.customer_id, request.business_id])).rows;
+    const selected = pending ? await one(db, "select 1 from stripe_sandbox.snapshots where booking_id=$1 and quote_id=$2", [request.id, pending.id]) : null;
+    if (!seller && !history.length && !selected) return null;
+    return { enrolled: !!seller?.active && !seller.paused_reason, checkoutStarted: !!selected, history };
+  });
+}
+
+export function SandboxBookingPanel({ request, offer, state, professional }: {
+  request: Request; offer?: Quote; state: NonNullable<Awaited<ReturnType<typeof loadSandboxBooking>>>; professional: boolean;
+}) {
+  const captured = state.history.find((item) => item.phase === "deposit" && item.disposition === "accepted");
+  const balancePaid = state.history.some((item) => item.phase === "balance" && item.disposition === "accepted");
+  const showDeposit = !professional && state.enrolled && offer && request.status === "awaiting_confirmation";
+  const showBalance = !professional && state.enrolled && !balancePaid && captured && captured.balance_due >= 50 && request.status === "completed";
+  if (!showDeposit && !showBalance && !state.history.length && !state.checkoutStarted) return null;
+  const total = (offer?.labor_cents ?? 0) + (offer?.materials_cents ?? 0);
+  const deposit = total > 5000 && total < 5050 ? total - 50 : Math.min(5000, total);
+  return <section className="panel stack" aria-labelledby="sandbox-booking-title">
+    <h2 id="sandbox-booking-title">Stripe sandbox payments</h2>
+    <p>Test funds only. Payment status updates after Stripe’s confirmation is reconciled.</p>
+    {state.history.map((item, index) => <p key={index}>
+      {item.phase === "deposit" ? "Deposit and protection" : "Service balance"} · {money(item.gross)} ·{" "}
+      {item.external_refunded ? `${money(item.external_refunded)} refunded`
+        : item.refund_status ? `Refund ${item.refund_status}`
+        : item.disposition === "accepted" ? "Captured in sandbox" : "Reconciliation required"}
+    </p>)}
+    {showDeposit && <>
+      <p>{money(deposit)} deposit credited to service · {money(299)} protection fee · {money(deposit + 299)} due now.</p>
+      <p>{money(offer.labor_cents + offer.materials_cents - deposit)} service balance after completion.</p>
+      <p>For this sandbox exercise, cancellations, no-shows and captures after hold expiration are routed for a full test refund.</p>
+      <SandboxCheckoutForm booking={request.id} quote={offer.id} total={money(deposit + 299)} balance={false} />
+    </>}
+    {showBalance && <SandboxCheckoutForm booking={request.id} quote={captured.quote_id} total={money(captured.balance_due)} balance />}
+  </section>;
+}

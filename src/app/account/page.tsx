@@ -4,6 +4,7 @@ import { signOut } from "@/app/auth/actions";
 import { bookingTime } from "@/lib/booking-format";
 import { bookingStatus, statusLabels } from "@/lib/bookings";
 import { requireIdentity } from "@/lib/session";
+import { TrustNotifications } from "@/components/trust-panels";
 
 export const metadata: Metadata = { title: "Customer account" };
 
@@ -34,7 +35,9 @@ export default async function Account({ searchParams }: { searchParams: Promise<
         </ul> : <p>You have no appointments yet. Find your professional to request a time.</p>}
         <Link href="/find" className="button">Find by name</Link>
       </section>
+      <TrustNotifications />
       <div className="actions">
+        <Link href="/groups" className="button secondary">Group bookings</Link>
         <Link href="/pro" className="button secondary">Switch to professional mode</Link>
         <form action={signOut}><button className="button secondary">Sign out</button></form>
       </div>

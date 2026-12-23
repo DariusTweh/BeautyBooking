@@ -46,3 +46,15 @@ The booking total is split into service and protection. For the blueprint’s $2
 - **Fees and accounting.** Verify how actual processing is apportioned to service and protection including fixed fees, original fee handling on refunds, standard Connect billing, exact incremental instant fee treatment, timing of revenue recognition, and treatment of commission after partial refunds or chargebacks. The C1 journal is an operational subledger, with simulated assumptions for these scenarios. A reviewed completion reversal removes commission and exposes refund obligations.
 - **Settlement, reserves and remediation.** Approve eligible provider payment methods and payout schedule, account-specific instant thresholds, separate reserve funding, contingent loss recovery and partial returns. The simulator handles only confirmed full gross bank returns. It records mismatched provider events for review through a rejected or deferred outcome, with external reconciliation reserved for C2.
 - **Automation.** Decide checkout timeout, hold sweeper and durable outbox behavior, worker access, support roles and audit retention. In C1, a schedule tick, resolution, or other provider fact is a local input. In C2 these must come from sandbox evidence or a tightly controlled operator command. Live gates remain subject to Pass F.
+
+## Pass C2 sandbox implementation
+
+The private `stripe_sandbox` schema and loopback worker isolate Stripe test activity from the C1 simulator and the normal booking routes. The adapter uses U.S. USD platform card charges and source-linked Connect transfers. It confirms an initial appointment through the existing booking command only after a verified, matching capture under the current hold. Its release and payout rules require separate evidence of settlement on the platform and available card funds on the connected account.
+
+The C2 report records implementation choices, local verification and the outstanding Stripe provider trace. The approved acquisition policy still collects from the earliest eligible settled installment. The final-balance-first option is restricted to the C1 simulator and comparison runner. [C2 report](PASS_C2_REPORT.md) · [Sandbox verification and decisions](NEXT_STEPS.md)
+
+## Pass D pilot decision
+
+New sandbox agreements now use final-balance-first acquisition commission. Settled deposit funds can release on completion while the final service charge is pending. A successfully settled final installment is considered first for the 15% labor-only acquisition fee, capped at $40. Remaining unreleased deposit funds can cover a shortfall after that final installment settles. Prior released funds are excluded. If there is no separate balance installment, a settled checkout is the full service payment. Existing snapshots retain their original allocation rule. The C1 example and commission comparison retain both versions for reproducibility.
+
+Booking-scoped financial cases restrict new release and cashout on the affected booking. A human finance reviewer can queue a sandbox refund with a reason, and the worker verifies provider state and reconciles the outcome. [Pass D report](PASS_D_REPORT.md)

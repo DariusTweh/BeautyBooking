@@ -1,4 +1,4 @@
-# Beauty Booking · Pass C1
+# Beauty Booking · Pass F1 staging readiness
 
 A local Next.js and Supabase app for exact-name lookup, public professional profiles, and scheduling-only appointments. **Beauty Booking** is the temporary display name. [Product blueprint](docs/Beauty_Marketplace_Product_Blueprint.md)
 
@@ -32,7 +32,7 @@ Run `supabase migration up` from this repository while the local stack is runnin
 
 ## Local financial simulator
 
-The app’s booking pages remain in scheduling-only mode. Run the deterministic C1 example after applying the local migrations:
+The app’s booking pages default to scheduling-only mode. Run the deterministic C1 example after applying the local migrations.
 
 ```sh
 npm run simulate:payments
@@ -40,6 +40,12 @@ npm run simulate:payments -- --read <simulation-id>
 ```
 
 The first command runs a fictional booking from deposit through standard payout and instant cashout and prints a simulation ID. The second prints the stored event projection and balanced journal. To submit an ordered JSON array of simulated events, use `npm run simulate:payments -- --append <simulation-id> <file.json>`. Use a fresh UUID for a new scenario. To import a current Pass B held quote as a read-only snapshot, use `npm run simulate:payments -- --from-hold <request-id>`. All simulation commands require a loopback database and leave real booking state untouched. [Payment architecture and decisions](docs/PAYMENT_ARCHITECTURE.md)
+
+Run `npm run compare:commission` to compare the existing allocation with final-balance-first in the simulator.
+
+## Stripe Connect sandbox
+
+Follow the local provider setup and verification checklist after selecting a Stripe sandbox platform and a test connected account. The integration requires a dedicated loopback database login, a sandbox API key and a matching webhook signing secret in ignored local environment files. Hosted staging keeps Stripe sandbox disabled until a separate staging database and explicit test configuration are approved. [Pass F1 report and next steps](docs/NEXT_STEPS.md)
 
 ## Verification commands
 
@@ -62,4 +68,10 @@ The database tests use real PostgreSQL. Most roll back transactions. The concurr
 - [Pass A implementation report and actual test results](docs/PASS_A_REPORT.md)
 - [Pass B implementation report and actual test results](docs/PASS_B_REPORT.md)
 - [Pass C1 implementation report](docs/PASS_C1_REPORT.md)
-- [Pass C2 handoff](docs/NEXT_STEPS.md)
+- [Pass C2 implementation report](docs/PASS_C2_REPORT.md)
+- [Pass D implementation report](docs/PASS_D_REPORT.md)
+- [Pass E1 implementation report](docs/PASS_E1_REPORT.md)
+- [Pass E2 implementation report](docs/PASS_E2_REPORT.md)
+- [Pass E2.5 implementation report](docs/PASS_E2_5_REPORT.md)
+- [Pass F1 implementation report and staging status](docs/PASS_F1_REPORT.md)
+- [Pass E1 review and E2 handoff](docs/NEXT_STEPS.md)

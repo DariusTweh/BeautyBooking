@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { BookingTrustPanel } from "./trust-panels";
 import Form from "next/form";
 import Link from "next/link";
 import { bookingDetails, bookingStatus, statusLabels } from "@/lib/bookings";
@@ -7,6 +8,7 @@ import { bookingDate, minutesInput } from "@/lib/booking-validation";
 import type { Tables } from "@/lib/database.types";
 import { duration, money } from "@/lib/format";
 import { sessionClient } from "@/lib/supabase";
+import { loadSandboxBooking, SandboxBookingPanel } from "./sandbox-booking";
 import { AcceptQuoteForm, BookingCommand, QuoteOfferForm } from "./booking-forms";
 
 const eventLabels = {
@@ -104,6 +106,7 @@ export async function BookingDetail({ id, professional, search }: {
   const started = !!confirmed && Date.parse(confirmed.starts_at) <= now;
   const ended = !!confirmed && Date.parse(confirmed.ends_at) <= now;
   const active = status === "requested" || status === "awaiting_confirmation" || status === "confirmed";
+  const sandbox = await loadSandboxBooking(request, currentOffer).catch(() => null);
   const previous = quotes.filter((quote) => quote.id !== accepted?.id && quote.id !== currentOffer?.id);
   return <>
     <Link className="back-link" href={professional ? "/pro/calendar" : "/account"}>
@@ -113,7 +116,7 @@ export async function BookingDetail({ id, professional, search }: {
       <p className="eyebrow">{professional ? "Professional calendar" : request.business_name}</p>
       <h1>{request.service_name}</h1>
       <p className="profile-byline"><strong className="status">{statusLabels[status]}</strong></p>
-      <p>Scheduling only. No payment is collected here.</p>
+      <p>{sandbox?.checkoutStarted || sandbox?.history.length ? "Booking with Stripe sandbox test payments." : "Scheduling only. No payment is collected here."}</p>
     </section>
     <section className="panel stack">
       <h2>{confirmed ? "Appointment time" : "Requested time"}</h2>
@@ -129,10 +132,11 @@ export async function BookingDetail({ id, professional, search }: {
       <p className="muted">Held until {bookingTime(currentOffer.expires_at, currentOffer.timezone)}.</p>
       <QuoteSummary quote={currentOffer} />
       {!professional && <>
-        <AcceptQuoteForm request={id} quote={currentOffer.id} reschedule={!!confirmed} />
+        {(!sandbox?.checkoutStarted || confirmed) && <AcceptQuoteForm request={id} quote={currentOffer.id} reschedule={!!confirmed} />}
         {confirmed && <BookingCommand id={id} command="reject_alternate" version={currentOffer.id} label="Keep original time" />}
       </>}
     </section>}
+    {sandbox && <SandboxBookingPanel request={request} offer={currentOffer} state={sandbox} professional={professional} />}
     {professional && active && future && <Offer detail={detail} search={search ?? {}} />}
     {(active || status === "in_progress" || (pending && !currentOffer) || (status === "expired" && request.status !== "expired")) &&
       <section className="panel stack">
@@ -168,5 +172,6 @@ export async function BookingDetail({ id, professional, search }: {
         </li>)}
       </ol>
     </section>
+    <BookingTrustPanel booking={id} />
   </>;
 }

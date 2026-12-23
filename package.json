@@ -13,9 +13,13 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/unit/*.test.ts",
     "test:e2e": "playwright test",
-    "test:db": "node scripts/test-db.mjs && node scripts/test-booking-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-payments-db.mjs",
+    "test:db": "node scripts/test-db.mjs && node scripts/test-booking-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-payments-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-stripe-sandbox-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-trust-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-group-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-group-pay-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-group-policy-db.mjs",
     "setup:env": "node scripts/setup-env.mjs",
-    "simulate:payments": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/simulate-payments.mjs"
+    "simulate:payments": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/simulate-payments.mjs",
+    "compare:commission": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/compare-commission.mjs",
+    "reconcile:group": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/reconcile-group-payments.mjs",
+    "stripe:sandbox": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/stripe-sandbox.ts",
+    "trust:staff": "node scripts/trust-staff.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",
@@ -23,8 +27,10 @@
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.121.0",
     "next": "16.5.3",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "stripe": "23.4.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -32,11 +38,11 @@
     "@next/eslint-plugin-next": "16.5.3",
     "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "eslint": "9.39.5",
     "eslint-plugin-jsx-a11y": "6.10.2",
-    "pg": "8.23.1",
     "typescript": "5.9.3",
     "typescript-eslint": "8.77.0"
   }

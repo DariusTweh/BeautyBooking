@@ -1,0 +1,140 @@
+import { randomUUID } from "node:crypto";
+import Link from "next/link";
+import { money } from "@/lib/format";
+import { caseLabels, checkKinds, checkLabels, readTrust, trustLabel, trustTime, type CaseDetail, type TimelineItem, type TrustProfile } from "@/lib/trust";
+import { TrustForm } from "./trust-form";
+
+export function TrustText({ label, max = 2000 }: { label: string; max?: number }) {
+  return <label className="field">{label}<textarea name="body" maxLength={max} rows={3} required /></label>;
+}
+
+export function TrustTimeline({ items }: { items: TimelineItem[] }) {
+  if (!items.length) return null;
+  return <details className="panel stack">
+    <summary>Booking and payment evidence</summary>
+    <ol className="unlisted stack">{items.map((item,index) => <li key={`${item.at}-${item.kind}-${index}`}>
+      <time dateTime={item.at}>{trustTime(item.at)}</time> · {trustLabel(item.kind)} · {trustLabel(item.status)}
+      {item.cents !== null && ` · ${money(item.cents)} sandbox`}
+    </li>)}</ol>
+  </details>;
+}
+
+export async function BookingTrustPanel({ booking }: { booking: string }) {
+  const data = await readTrust("booking",booking);
+  return <>
+    <section className="panel stack">
+      <h2>Booking messages</h2>
+      <p className="muted">Only the customer and stylist can read this conversation. Changes to the appointment require a new quote.</p>
+      {data.messages.length ? <ol className="unlisted stack">{data.messages.map(message => <li key={message.id}>
+        <p className="small"><strong>{message.author_role === "stylist" ? "Stylist" : "Customer"}</strong> · <time dateTime={message.created_at}>{trustTime(message.created_at)}</time></p>
+        <p className="message-text">{message.body}</p>
+        {message.attachment && <a href={`/api/booking-attachments/${message.attachment}`}>Download attached image</a>}
+      </li>)}</ol> : <p className="muted">No messages yet.</p>}
+      <TrustForm command="message" target={booking} operation={randomUUID()} submit="Send message">
+        <TrustText label="Message" />
+        <label className="field">Attach an image (optional, PNG or JPEG, up to 200 KB)
+          <input type="file" name="attachment" accept="image/png,image/jpeg" />
+        </label>
+      </TrustForm>
+    </section>
+    <section className="panel stack">
+      <h2>Booking support</h2>
+      {data.cases.map(c => <Link key={c.id} href={`/support/${c.id}`}>{caseLabels[c.kind]} · {trustLabel(c.status)}</Link>)}
+      <details><summary>Report an issue</summary>
+        <TrustForm command="report" target={booking} operation={randomUUID()} submit="Submit to support">
+          <label className="field">Issue type <select name="kind" defaultValue="service">
+            <option value="service">Service report</option><option value="safety">Safety report</option>
+            <option value="dispute">Booking dispute</option><option value="refund">Refund request</option>
+            {data.role === "stylist" && <option value="attribution">Attribution appeal</option>}
+          </select></label>
+          <TrustText label="What happened?" />
+        </TrustForm>
+      </details>
+    </section>
+    <TrustTimeline items={data.timeline} />
+    {data.canReview && <section className="panel stack">
+      <h2>Review this completed appointment</h2>
+      <p className="muted">Your rating and review appear on the public profile when it is published. Keep personal information out of your review.</p>
+      <TrustForm command="review" target={booking} operation={randomUUID()} submit="Publish booking review">
+        <label className="field">Rating <select name="rating" defaultValue="5">
+          {[5,4,3,2,1].map(n => <option key={n} value={n}>{n} out of 5</option>)}
+        </select></label>
+        <TrustText label="Your review" max={1000} />
+      </TrustForm>
+    </section>}
+  </>;
+}
+
+export function PublicTrustPanel({ profile }: { profile: TrustProfile | null }) {
+  return <>
+    <section className="panel stack">
+      <h2>Professional checks</h2>
+      <dl>{checkKinds.map(kind => {
+        const check = profile?.statuses[kind];
+        return <div className="terms-row" key={kind}>
+          <dt>{checkLabels[kind]}</dt><dd>{trustLabel(check?.status ?? "not recorded")}{check?.scope && ` · ${check.scope}`}</dd>
+        </div>;
+      })}</dl>
+    </section>
+    <section className="panel stack">
+      <h2>Completed-booking reviews</h2>
+      {profile?.reviews.length ? <ul className="unlisted stack">{profile.reviews.map((review,index) => <li key={`${review.created_at}-${index}`}>
+        <p><strong>{review.rating} out of 5</strong> · Verified completed booking</p>
+        <p className="message-text">{review.body}</p>
+      </li>)}</ul> : <p className="muted">No completed-booking reviews yet.</p>}
+    </section>
+  </>;
+}
+
+export function CasePanel({ detail, staff }: { detail: CaseDetail; staff?: boolean }) {
+  const isOpen = detail.status !== "resolved" && detail.status !== "refunded";
+  return <>
+    <section className="panel stack">
+      <h1>{caseLabels[detail.kind]}</h1>
+      <p>{detail.businessName} · <strong>{trustLabel(detail.status)}</strong></p>
+      {detail.outcome && <p>{trustLabel(detail.outcome)}</p>}
+      <ol className="unlisted stack">{detail.events.map(event => <li key={event.id}>
+        <p className="small">{trustLabel(event.actor_role)} · {trustLabel(event.kind)} · <time dateTime={event.created_at}>{trustTime(event.created_at)}</time></p>
+        <p className="message-text">{event.body}</p>
+      </li>)}</ol>
+      {!staff && isOpen && <TrustForm command="case_evidence" target={detail.id} operation={randomUUID()} submit="Add information">
+        <TrustText label="Case information" />
+      </TrustForm>}
+    </section>
+    <TrustTimeline items={detail.timeline} />
+    {staff && isOpen && detail.canDecide && <section className="panel stack">
+      <h2>Human decision</h2>
+      <TrustForm command="case_decide" target={detail.id} operation={randomUUID()} submit="Record decision">
+        <label className="field">Decision <select name="outcome" defaultValue={detail.status === "open" ? "review" : "resolve"}>
+          {detail.status === "open" && <option value="review">Begin review</option>}
+          <option value="resolve">Resolve without a new refund</option>
+          {detail.kind === "attribution" && <option value="exclude_attribution">Exclude uncollected attribution</option>}
+        </select></label>
+        <TrustText label="Decision reason shared with the case participants" />
+      </TrustForm>
+      {detail.refundable.length > 0 && <details><summary>Approve a sandbox refund</summary>
+        <TrustForm command="case_decide" target={detail.id} operation={randomUUID()} submit="Authorize refund">
+          <input type="hidden" name="outcome" value="refund" />
+          <label className="field">Charge <select name="charge" required>
+            {detail.refundable.map(charge => <option key={charge.id} value={charge.id}>{trustLabel(charge.phase)} · {money(charge.remaining)} refundable</option>)}
+          </select></label>
+          <label className="field">Refund amount in USD cents <input name="cents" type="number" min="1" max={Math.max(...detail.refundable.map(c=>c.remaining))} required /></label>
+          <TrustText label="Refund reason shared with the case participants" />
+        </TrustForm>
+      </details>}
+    </section>}
+  </>;
+}
+
+export async function TrustNotifications() {
+  const items = await readTrust("notices");
+  return <section className="panel stack">
+    <h2>Booking notifications</h2>
+    {items.length ? <ul className="unlisted stack">{items.map(notice => <li key={notice.event_id}>
+      <Link href={notice.topic === "case" ? `/support/${notice.subject}` : `${notice.booking_role === "stylist" ? "/pro/calendar" : "/bookings"}/${notice.subject}`}>
+        {notice.topic === "case" ? "Support case update" : "Booking message"}
+      </Link>
+      {!notice.read_at && <TrustForm command="notice_read" target={notice.event_id} operation={randomUUID()} submit="Mark as read" />}
+    </li>)}</ul> : <p className="muted">No booking notifications yet.</p>}
+  </section>;
+}

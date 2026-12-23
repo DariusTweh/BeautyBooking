@@ -108,7 +108,12 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
     await expect(customer.getByText("Confirmed", { exact: true })).toBeVisible();
     await expect(customer.getByText("971 Private Test Address")).toBeVisible();
 
+    await customer.getByLabel("Message", { exact: true }).fill("I’ll arrive with my hair washed.");
+    await customer.getByRole("button", { name: "Send message" }).click();
+    await expect(customer.getByText("I’ll arrive with my hair washed.")).toBeVisible();
+
     await owner.goto(ownerPath);
+    await expect(owner.getByText("I’ll arrive with my hair washed.")).toBeVisible();
     await expect(owner.getByRole("heading", { name: "Propose a new time" })).toBeVisible();
     await owner.getByRole("radio", { name: "11:30 AM UTC", exact: true }).check();
     await owner.getByRole("button", { name: "Offer alternate time" }).click();
@@ -133,6 +138,14 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
     await expect(customer.getByText("Cancelled by customer", { exact: true })).toBeVisible();
     await expect(customer.getByText("971 Private Test Address")).toHaveCount(0);
     await expect(customer.getByText("Change of plans")).toBeVisible();
+    await customer.getByText("Report an issue", { exact: true }).click();
+    await customer.getByLabel("What happened?").fill("I have a scheduling support question.");
+    await customer.getByRole("button", { name: "Submit to support" }).click();
+    await customer.getByRole("link", { name: "Service report · open" }).click();
+    await expect(customer.getByRole("heading", { name: "Service report" })).toBeVisible();
+    await expect(customer.getByText("I have a scheduling support question.")).toBeVisible();
+    expect(await owner.request.get(customer.url()).then(response=>response.status())).toBe(404);
+    expect(await customer.request.get("/admin").then(response=>response.status())).toBe(404);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

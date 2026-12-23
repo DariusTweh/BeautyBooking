@@ -11,20 +11,25 @@ if (!status.PUBLISHABLE_KEY?.startsWith("sb_publishable_")) {
   throw new Error("Local Supabase did not report a publishable key.");
 }
 
-let brand = "Beauty Booking";
+let existing = "";
 try {
-  brand = parseEnv(readFileSync(".env.local", "utf8")).NEXT_PUBLIC_BRAND_NAME || brand;
+  existing = readFileSync(".env.local", "utf8");
 } catch (error) {
   if (error.code !== "ENOENT") throw error;
 }
 
 const entries = {
-  NEXT_PUBLIC_BRAND_NAME: brand,
   NEXT_PUBLIC_SUPABASE_URL: status.API_URL,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
   PASS_A_TEST_DB_URL: status.DB_URL,
   PASS_A_MAILPIT_URL: status.MAILPIT_URL,
 };
 
-writeFileSync(".env.local", Object.entries(entries).map(([key, value]) => `${key}=${JSON.stringify(value)}\n`).join(""), { mode: 0o600 });
+for (const [key, value] of Object.entries(entries)) {
+  const line = `${key}=${JSON.stringify(value)}`;
+  const assignment = new RegExp(`^[ \\t]*(?:export[ \\t]+)?${key}[ \\t]*=.*$`, "gm");
+  existing = assignment.test(existing) ? existing.replace(assignment, () => line) : `${existing.trimEnd()}\n${line}\n`;
+}
+if (!parseEnv(existing).NEXT_PUBLIC_BRAND_NAME) existing = `NEXT_PUBLIC_BRAND_NAME="Beauty Booking"\n${existing}`;
+writeFileSync(".env.local", existing.trimStart(), { mode: 0o600 });
 console.log("Wrote .env.local for the local Supabase stack.");

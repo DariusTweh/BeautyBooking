@@ -606,6 +606,20 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      group_payment_read: { Args: { wanted: string }; Returns: Json }
+      group_payment_configure: { Args: { wanted: string; selected: string }; Returns: Json }
+      group_payment_cover: { Args: { wanted: string; place: string; enabled: boolean }; Returns: Json }
+      group_payment_complete: { Args: { wanted: string; place: string }; Returns: Json }
+      group_payment_prepare: { Args: { wanted: string; installment: string }; Returns: Json }
+      group_payment_external: { Args: { wanted: string; place: string; action: string }; Returns: Json }
+      group_read: { Args: { scope: string; target?: string; private_link?: boolean }; Returns: Json }
+      group_write: { Args: { command: string; payload: Json }; Returns: Json }
+      trust_read: { Args: { scope: string; target?: string }; Returns: Json }
+      trust_write: { Args: { command: string; payload: Json }; Returns: string }
+      finance_review_queue: { Args: Record<string, never>; Returns: Json }
+      set_notification_preferences: { Args: { email_allowed: boolean; sms_allowed: boolean; phone: string; consent_sms: boolean; opt_out_sms: boolean }; Returns: Json }
+      finance_review_decide: { Args: { wanted: string; approve: boolean; note: string }; Returns: string }
+      attachment_read: { Args: { wanted: string }; Returns: Json }
       booking_invite_create: { Args: { valid_hours: number }; Returns: string };
       booking_invite_redeem: { Args: { token: string }; Returns: string };
       booking_invite_revoke: { Args: { wanted: string }; Returns: undefined };

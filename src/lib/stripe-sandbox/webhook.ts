@@ -1,0 +1,36 @@
+import type Stripe from "stripe";
+import type { Client } from "pg";
+import { assertTestObject, type SandboxConfig } from "./config.ts";
+
+const supported = new Set([
+  "checkout.session.completed", "checkout.session.expired", "payment_intent.succeeded", "payment_intent.payment_failed",
+  "charge.refunded", "refund.created", "refund.updated", "refund.failed",
+  "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed", "charge.dispute.funds_withdrawn",
+  "charge.dispute.funds_reinstated", "transfer.created", "transfer.updated", "transfer.reversed",
+  "payout.created", "payout.updated", "payout.paid", "payout.failed", "payout.canceled",
+]);
+
+export function verifySandboxEvent(stripe: Stripe, raw: string | Buffer, signature: string, config: SandboxConfig) {
+  const event = stripe.webhooks.constructEvent(raw, signature, config.webhookSecret);
+  assertTestObject(event);
+  return event;
+}
+
+export async function storeSandboxEvent(db: Client, event: Stripe.Event, platform: string) {
+  if (!supported.has(event.type)) return;
+  const connected = event.account;
+  if (connected && connected !== platform) {
+    const result = await db.query("select 1 from stripe_sandbox.sellers where account_id=$1", [connected]);
+    if (!result.rowCount || !event.type.startsWith("payout.")) return;
+  }
+  const object = event.data.object as { id?: string };
+  if (!object.id || !/^[A-Za-z0-9_]{3,255}$/.test(object.id) || !event.id.startsWith("evt_")) {
+    throw new Error("Invalid sandbox event identifiers.");
+  }
+  const args = [event.id, event.type, connected ?? platform, object.id, event.created];
+  await db.query(`insert into stripe_sandbox.inbox (id,kind,account_id,object_id,provider_created)
+    values ($1,$2,$3,$4,$5) on conflict (id) do nothing`, args);
+  const present = await db.query(`select 1 from stripe_sandbox.inbox
+    where id=$1 and kind=$2 and account_id=$3 and object_id=$4 and provider_created=$5`, args);
+  if (!present.rowCount) throw new Error("Conflicting provider event identity.");
+}

@@ -5,6 +5,8 @@ import { bookingTime, localDate } from "@/lib/booking-format";
 import { bookingDate } from "@/lib/booking-validation";
 import { bookingStatus, statusLabels } from "@/lib/bookings";
 import { getOwnBusiness, requireIdentity } from "@/lib/session";
+import { readGroup } from "@/lib/group-booking";
+import { GroupsList } from "@/components/group-dashboard";
 
 export const metadata: Metadata = { title: "Professional calendar" };
 
@@ -17,6 +19,7 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
     </section>
   </>;
   const timezone = business.timezone;
+  const groupsPromise = readGroup("professional");
   const { client } = await requireIdentity();
   const parsed = bookingDate.safeParse((await searchParams).date);
   const today = localDate(new Date(), timezone);
@@ -25,6 +28,7 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
     .select("*, bookings(starts_at), pending:booking_quotes!booking_requests_pending_quote_fk(starts_at, expires_at)")
     .eq("business_id", business.id).order("requested_start", { ascending: false });
   if (result.error) throw new Error("Couldn't load the calendar.");
+  const groups = (await groupsPromise).filter(group => localDate(group.start,timezone)===day && group.status !== "declined" && group.status !== "cancelled");
 
   const entries = result.data.map((request) => {
     const { pending } = request;
@@ -53,6 +57,7 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
     <div className="actions">
       <Link className="button secondary" href="/pro/calendar/availability">Manage availability</Link>
       <Link className="button secondary" href="/pro/invites">Manage invitations</Link>
+      <Link className="button secondary" href="/pro/groups">Manage group bookings</Link>
     </div>
     <section className="panel stack">
       <h2>{day === today ? "Today’s agenda" : "Appointments on selected date"}</h2>
@@ -63,6 +68,7 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
         <button className="button secondary">Show agenda</button>
       </Form>
       {list(agenda, "No appointments are scheduled for this date.")}
+      {groups.length>0 && <div className="stack"><h3>Group events on this date</h3><GroupsList groups={groups}/></div>}
     </section>
     <section className="panel stack">
       <h2>Booking requests</h2>{list(pending, "No open requests.")}

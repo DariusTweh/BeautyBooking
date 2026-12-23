@@ -88,7 +88,15 @@ function dependency<T>(value: T | undefined, name: string): T {
   return value;
 }
 
+export type CommissionPlacement = "earliest_settled" | "final_balance";
+
 class Simulation {
+  private placement: CommissionPlacement;
+
+  constructor(placement: CommissionPlacement) {
+    this.placement = placement;
+  }
+
   journal = new Journal();
   bookings = new Map<string, Booking>();
   intents = new Map<string, Intent>();
@@ -289,7 +297,8 @@ class Simulation {
           Array.from(this.refunds.values()).some((refund) => refund.chargeId === chargeId && refund.status === "pending")) continue;
 
       const recovered = Math.min(charge.serviceHeldCents, charge.event.serviceProcessingCents - charge.processingRecoveredCents);
-      const commission = completed ? Math.min(charge.serviceHeldCents - recovered,
+      const eligibleInstallment = this.placement === "earliest_settled" || charge.phase === "balance";
+      const commission = completed && eligibleInstallment ? Math.min(charge.serviceHeldCents - recovered,
         booking.commissionAssessedCents - booking.commissionCollectedCents) : 0;
       const seller = charge.serviceHeldCents - recovered - commission;
       if (seller > Math.max(0, this.journal.balance("platform_available", chargeId))) continue;
@@ -734,8 +743,8 @@ class Simulation {
   }
 }
 
-export function replayPaymentSimulation(input: readonly unknown[]) {
-  const simulation = new Simulation();
+export function replayPaymentSimulation(input: readonly unknown[], placement: CommissionPlacement = "earliest_settled") {
+  const simulation = new Simulation(placement);
   const deliveries = new Map<string, SimulationEvent>();
   const outcomes = new Map<string, Outcome>();
   const deferred = new Map<string, SimulationEvent>();

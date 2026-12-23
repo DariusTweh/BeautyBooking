@@ -11,7 +11,10 @@ test("booking continuation keeps the booking date and service and rejects extern
   );
   const token = "da".repeat(32);
   assert.equal(safeBookingPath(`/invite/${token}`), `/invite/${token}`);
-  for (const path of ["/account", "https://example.test/book/a", "//example.test", "/book/..", `/invite/${token}?other=1`]) {
+  assert.equal(safeBookingPath(`/groups/join/${token}`), `/groups/join/${token}`);
+  assert.equal(safeBookingPath("/groups/new/cedar-studio?private=1"), "/groups/new/cedar-studio?private=1");
+  for (const path of ["/account", "https://example.test/book/a", "//example.test", "/book/..", `/invite/${token}?other=1`,
+    `/groups/join/${token}?next=https://example.test`, "/groups/new/%2e%2e", "/groups/other/cedar-studio"]) {
     assert.equal(safeBookingPath(path), null);
   }
 });
