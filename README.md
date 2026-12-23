@@ -1,4 +1,4 @@
-# Beauty Booking · Pass B
+# Beauty Booking · Pass C1
 
 A local Next.js and Supabase app for exact-name lookup, public professional profiles, and scheduling-only appointments. **Beauty Booking** is the temporary display name. [Product blueprint](docs/Beauty_Marketplace_Product_Blueprint.md)
 
@@ -30,6 +30,17 @@ Set `NEXT_PUBLIC_BRAND_NAME` in `.env.local` and restart the app, or rebuild for
 
 Run `supabase migration up` from this repository while the local stack is running. This applies pending migrations and keeps the existing local accounts, profiles and service data. The service buffer defaults to zero. For an existing database seeded before demo hours were added, run `supabase db query --file supabase/seeds/demo_availability.sql` to refresh the fictional schedules. Use the same `SUPABASE_HOME` if your stack was started on the temporary RAM volume described in the [Pass A report](docs/PASS_A_REPORT.md).
 
+## Local financial simulator
+
+The app’s booking pages remain in scheduling-only mode. Run the deterministic C1 example after applying the local migrations:
+
+```sh
+npm run simulate:payments
+npm run simulate:payments -- --read <simulation-id>
+```
+
+The first command runs a fictional booking from deposit through standard payout and instant cashout and prints a simulation ID. The second prints the stored event projection and balanced journal. To submit an ordered JSON array of simulated events, use `npm run simulate:payments -- --append <simulation-id> <file.json>`. Use a fresh UUID for a new scenario. To import a current Pass B held quote as a read-only snapshot, use `npm run simulate:payments -- --from-hold <request-id>`. All simulation commands require a loopback database and leave real booking state untouched. [Payment architecture and decisions](docs/PAYMENT_ARCHITECTURE.md)
+
 ## Verification commands
 
 ```sh
@@ -50,4 +61,5 @@ The database tests use real PostgreSQL. Most roll back transactions. The concurr
 - [Schema and access rules](supabase/README.md)
 - [Pass A implementation report and actual test results](docs/PASS_A_REPORT.md)
 - [Pass B implementation report and actual test results](docs/PASS_B_REPORT.md)
-- [Pass C handoff](docs/NEXT_STEPS.md)
+- [Pass C1 implementation report](docs/PASS_C1_REPORT.md)
+- [Pass C2 handoff](docs/NEXT_STEPS.md)
