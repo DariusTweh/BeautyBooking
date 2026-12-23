@@ -18,7 +18,7 @@ npm run dev
 Use `--runtime native` to explicitly select local processes on a supported host. Run the status command after switching stacks, since connection values belong to the stack. The environment helper writes the local URLs, public key and test-only database URL to ignored `.env.local`. Start with a copy of [the environment example](.env.example) if filling these values manually.
 
 1. Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Use this hostname and port for the app so confirmation cookies stay on the same origin.
-2. Try **Desert Braid Studio** to see two fictional profiles in different cities, or **Mara Vale** to see one professional.
+2. Try **Desert Braid Studio** to see two fictional profiles in different cities, or **Mara Vale** to open the Las Vegas demo. Both studios have sample hours and default to tomorrow.
 3. Create an account with an email reserved for local testing, such as `local-pro@example.test`. Open [the Mailpit inbox](http://127.0.0.1:54324), find the confirmation for that address and follow its link.
 4. From your account, switch to professional mode. Create a draft, add a service, set the visibility to Public profile and publish.
 5. Open **Calendar → Manage availability** to add weekly hours or a date exception. Customers can then pick a time from the booking page. Use a second confirmed local account to send a request. In the professional calendar, send a quote and switch back to the customer account to accept it.
@@ -28,7 +28,7 @@ Set `NEXT_PUBLIC_BRAND_NAME` in `.env.local` and restart the app, or rebuild for
 
 ## Update an existing local stack
 
-Run `supabase migration up` from this repository while the local stack is running. This applies pending migrations and keeps the existing local accounts, profiles and service data. The new service buffer defaults to zero. Use the same `SUPABASE_HOME` if your stack was started on the temporary RAM volume described in the [Pass A report](docs/PASS_A_REPORT.md).
+Run `supabase migration up` from this repository while the local stack is running. This applies pending migrations and keeps the existing local accounts, profiles and service data. The service buffer defaults to zero. For an existing database seeded before demo hours were added, run `supabase db query --file supabase/seeds/demo_availability.sql` to refresh the fictional schedules. Use the same `SUPABASE_HOME` if your stack was started on the temporary RAM volume described in the [Pass A report](docs/PASS_A_REPORT.md).
 
 ## Verification commands
 

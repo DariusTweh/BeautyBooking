@@ -30,7 +30,8 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
   const today = localDate(new Date(), profile.timezone);
   const latest = addDays(today, 90);
   const selectedDate = bookingDate.safeParse(search.date);
-  const day = selectedDate.success && selectedDate.data >= today && selectedDate.data <= latest ? selectedDate.data : today;
+  const defaultDay = profile.is_demo ? addDays(today, 1) : today;
+  const day = selectedDate.success && selectedDate.data >= today && selectedDate.data <= latest ? selectedDate.data : defaultDay;
   const result = service ? await client.rpc("booking_slots", {
     wanted_slug: slug, wanted_service: service.service_id, local_day: day, private_link: privateLink,
   }) : null;

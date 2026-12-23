@@ -15,7 +15,7 @@
     "major_version": 17,
     "health_timeout": "3m",
     "migrations": { "enabled": true },
-    "seed": { "enabled": true, "sql_paths": ["./seed.sql"] }
+    "seed": { "enabled": true, "sql_paths": ["./seed.sql", "./seeds/demo_availability.sql"] }
   },
   "realtime": { "enabled": false },
   "storage": { "enabled": false },

@@ -42,6 +42,8 @@ for (const width of [320, 390, 768, 1440]) {
     await page.getByRole("link", { name: "Open booking page" }).click();
     await expect(page.getByRole("heading", { name: "Booking with Mara Vale" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Request an appointment" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Available times" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign in to request" })).toBeVisible();
     await noOverflow(page);
     expect(errors).toEqual([]);
   });
