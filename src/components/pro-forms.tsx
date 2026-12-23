@@ -26,7 +26,7 @@ export function BusinessForm({ business, timezones }: { business: Tables<"busine
             <option value="public">Public profile</option>
             <option value="marketplace_opt_in">Public profile with future marketplace opt-in</option>
           </SelectField>
-          <p className="muted small">Invite-only profiles stay hidden until invite access is available. Marketplace discovery is disabled.</p>
+          <p className="muted small">Invite-only profiles use private booking invitations. Marketplace discovery is disabled.</p>
           <Submit pending={pending}>{business ? "Save profile" : "Create draft"}</Submit>
         </>
       )}
@@ -73,6 +73,8 @@ export function ServiceForm({ service }: { service?: Tables<"services"> }) {
             <Field label="Materials price (USD)" name="materials_cents" inputMode="decimal" required state={state}
               defaultValue={((service?.materials_cents ?? 0) / 100).toFixed(2)} />
           </div>
+          <Field label="Buffer after appointment (minutes)" name="buffer_minutes" type="number" min={0} max={180}
+            step={1} required state={state} defaultValue={service?.buffer_minutes ?? 0} />
           <SelectField label="Booking mode" name="booking_mode" state={state} defaultValue={service?.booking_mode ?? "request"}>
             <option value="request">Request to book</option>
             <option value="instant">Instant booking (preview setting)</option>

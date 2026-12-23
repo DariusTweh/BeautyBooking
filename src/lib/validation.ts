@@ -26,7 +26,7 @@ export const businessInput = z.object({
   visibility: z.enum(["public", "invite_only", "marketplace_opt_in"]),
 });
 
-const price = z.string().trim()
+export const price = z.string().trim()
   .regex(/^\d{1,5}(\.\d{1,2})?$/, "Enter a price from 0.00 to 99999.99 with up to two decimal places.")
   .transform((value) => {
     const [dollars, cents = ""] = value.split(".");
@@ -38,6 +38,8 @@ export const serviceInput = z.object({
   description: z.string().trim().max(1200),
   duration_minutes: z.string().regex(/^\d{1,4}$/, "Enter a whole number of minutes.")
     .transform(Number).pipe(z.number().int().min(5).max(1440)),
+  buffer_minutes: z.string().regex(/^\d{1,3}$/, "Enter a whole number of minutes.")
+    .transform(Number).pipe(z.number().int().min(0).max(180)).prefault("0"),
   labor_cents: price,
   materials_cents: price,
   active: z.enum(["true", "false"]).transform((value) => value === "true"),

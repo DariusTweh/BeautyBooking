@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { consumeBookingContinuation } from "@/lib/booking-continuation";
 import { sessionClient } from "@/lib/supabase";
 
 export async function GET(request: NextRequest) {
@@ -7,7 +8,7 @@ export async function GET(request: NextRequest) {
   if (tokenHash && tokenHash.length <= 256) {
     const client = await sessionClient();
     const { error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: "email" });
-    if (!error) location = "/account";
+    if (!error) location = (await consumeBookingContinuation()) ?? "/account";
   }
   return new Response(null, {
     status: 303,

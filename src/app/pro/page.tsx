@@ -33,6 +33,10 @@ export default async function Pro() {
           </>
         )}
       </section>
+      {business && <section className="panel stack"><h2>Today’s agenda</h2>
+        <p>Review appointment requests, confirmed times and your availability.</p>
+        <Link href="/pro/calendar" className="button secondary">Open calendar</Link>
+      </section>}
       {business && <section className="panel stack"><h2>Service menu</h2><p>Add the services, durations and prices customers will see on your profile.</p>
         <Link href="/pro/services" className="button secondary">Manage services</Link>
       </section>}

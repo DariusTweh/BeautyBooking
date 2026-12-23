@@ -1,13 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { signOut } from "@/app/auth/actions";
+import { bookingTime } from "@/lib/booking-format";
+import { bookingStatus, statusLabels } from "@/lib/bookings";
 import { requireIdentity } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Customer account" };
 
 export default async function Account({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
-  const { email } = await requireIdentity();
+  const { email, userId, client } = await requireIdentity();
   const { notice } = await searchParams;
+  const result = await client.from("booking_requests").select("*, bookings(starts_at, quote:booking_quotes!bookings_id_active_quote_id_fkey(timezone)), pending:booking_quotes!booking_requests_pending_quote_fk(starts_at, expires_at, timezone)")
+    .eq("customer_id", userId).order("created_at", { ascending: false });
+  if (result.error) throw new Error("Couldn't load your appointments.");
+
   return (
     <div className="wrap narrow page-space stack">
       <div>
@@ -16,8 +22,16 @@ export default async function Account({ searchParams }: { searchParams: Promise<
         <p className="muted">{email}</p>
       </div>
       <section className="panel stack">
-        <h2>Your next appointment</h2>
-        <p>Online scheduling is coming later. You can already view service menus and public profiles.</p>
+        <h2>Your appointments</h2>
+        {result.data.length ? <ul className="unlisted stack">
+          {result.data.map((request) => {
+            const { pending } = request;
+            return <li key={request.id} className="booking-summary">
+              <Link href={`/bookings/${request.id}`}>{request.service_name} · {request.business_name}</Link>
+              <p>{bookingTime(request.bookings?.starts_at ?? pending?.starts_at ?? request.requested_start, request.bookings?.quote?.timezone ?? pending?.timezone ?? request.timezone)} · {statusLabels[bookingStatus(request, pending)]}</p>
+            </li>;
+          })}
+        </ul> : <p>You have no appointments yet. Find your professional to request a time.</p>}
         <Link href="/find" className="button">Find by name</Link>
       </section>
       <div className="actions">

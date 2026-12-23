@@ -21,3 +21,22 @@ npx --yes prettier@3.8.1 --write src/lib/database.types.ts
 ```
 
 The SQL tests connect to the local database as the local test runner, then assume `anon` or `authenticated` roles inside rolled-back transactions. The browser tests exercise the application and REST/Auth services using actual sessions. [Supabase RLS guidance](https://supabase.com/docs/guides/database/postgres/row-level-security) · [Supabase SSR guidance](https://supabase.com/docs/guides/auth/server-side/creating-a-client)
+
+# Pass B booking schema
+
+The [booking schema migration](migrations/20261223011541_pass_b_booking_schema.sql) adds the scheduling data. The [booking commands migration](migrations/20261223011542_pass_b_booking_commands.sql) defines the transactional RPCs and their explicit grants.
+
+| Relations | Purpose and access |
+| --- | --- |
+| `public.booking_settings`, `public.availability_rules`, `public.availability_exceptions` | Owner-readable settings, recurring local windows and date overrides or closures. Mutations use the owner-scoped command. Service buffers are stored on the existing service. |
+| `public.booking_invites` | Expiring, revocable, single-recipient links. The API returns a new token once and stores its hash. The owner can read dates and redemption status. A redeemed link can supply one request. |
+| `public.booking_requests`, `public.booking_quotes`, `public.bookings` | Participant-only reads. The request snapshots the service, and the professional publishes immutable versioned quotes. The booking points to the currently accepted quote. |
+| `public.booking_reservations` | Internal holds and confirmations. Individual reservation rows have no anonymous or authenticated table grants. The GiST exclusion constraint forbids overlap across different requests on the same calendar. |
+| `public.booking_events` | Participant-readable history. App users have zero direct grants to insert, update or delete history and quotes. |
+| `booking_engine.quote_addresses`, `public.booking_addresses` | Private quote address snapshot. The confirmed copy is readable only by the two participants while confirmed or in progress. |
+
+Public and owner slot RPCs return UTC start instants. Availability is evaluated using the business’s IANA zone and local date, including overnight spans and daylight-saving transitions. A buffer extends the half-open occupied range after the appointment. Slots are offered at 15-minute intervals for the next 90 days. When an exception exists, it replaces weekly hours and overnight spill on that date. Rule changes preserve existing holds and confirmed times.
+
+Booking writes lock the business row first. Quotes use an operation UUID, requests use a request UUID, and acceptance writes one unique event per accepted quote. Rescheduling holds the alternate time while the original booking stays in force and updates both reservations and the booking in one transaction on acceptance. Expired holds are excluded from slot reads and released before booking writes or on an authorized status refresh. Unanswered requests expire at the selected start or after 48 hours, whichever is earlier.
+
+The only public scheduling reads are through narrow, parameterized RPCs. Each privileged implementation is in the unexposed `booking_engine` schema and has a fixed empty search path. Public wrappers use invoker rights and explicit execute grants. Privileged write functions check the actual confirmed Auth user and the relevant ownership or participant relationship. Read access on the exposed tables uses RLS. The same standard publishable key from Pass A is used by the app.

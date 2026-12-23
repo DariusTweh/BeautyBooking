@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { invalid, type ActionState } from "@/lib/action-state";
+import { consumeBookingContinuation, setBookingContinuation } from "@/lib/booking-continuation";
 import { sessionClient } from "@/lib/supabase";
 import { credentials, registration } from "@/lib/validation";
 
@@ -13,7 +14,7 @@ export async function signIn(_: ActionState, form: FormData): Promise<ActionStat
   if (error) return { message: error.code === "email_not_confirmed"
     ? "Confirm your email before signing in."
     : "Sign-in failed. Check your email and password, then try again." };
-  redirect("/account");
+  redirect((await consumeBookingContinuation()) ?? "/account");
 }
 
 export async function signUp(_: ActionState, form: FormData): Promise<ActionState> {
@@ -29,5 +30,11 @@ export async function signOut() {
   const client = await sessionClient();
   const { error } = await client.auth.signOut({ scope: "local" });
   if (error) redirect("/account?notice=sign-out");
+  await consumeBookingContinuation();
   redirect("/");
+}
+
+export async function continueAfterSignIn(path: string) {
+  await setBookingContinuation(path);
+  redirect("/sign-in");
 }

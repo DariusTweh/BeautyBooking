@@ -1,41 +1,8 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-const password = "Pass-A-local-smoke-only!";
-
-async function confirmEmail(request: APIRequestContext, email: string) {
-  const mail = new URL(process.env.PASS_A_MAILPIT_URL || "http://127.0.0.1:54324");
-  if (!["127.0.0.1", "localhost", "[::1]"].includes(mail.hostname)) throw new Error("Use the local Mailpit inbox.");
-  let id: string | undefined;
-  await expect.poll(async () => {
-    const response = await request.get(new URL(`/api/v1/search?query=to:${encodeURIComponent(email)}`, mail).href);
-    expect(response.ok()).toBe(true);
-    const messages: { messages: { ID: string }[] } = await response.json();
-    id = messages.messages[0]?.ID;
-    return id;
-  }, { timeout: 10000 }).toBeTruthy();
-  const response = await request.get(new URL(`/api/v1/message/${id}`, mail).href);
-  const { HTML }: { HTML: string } = await response.json();
-  const confirmation = HTML.match(/href="(http:\/\/127\.0\.0\.1:3000\/auth\/confirm\?token_hash=[^"]+)"/);
-  expect(confirmation, "confirmation email has the local app URL").not.toBeNull();
-  return confirmation![1];
-}
-
-async function signUp(page: Page, email: string) {
-  await page.goto("/sign-up");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("status")).toContainText("Check your email");
-}
-
-async function signIn(page: Page, email: string) {
-  await page.goto("/sign-in");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
+import { confirmEmail, signIn, signUp } from "./auth";
 
 function consoleErrors(page: Page) {
   const errors: string[] = [];
@@ -74,7 +41,7 @@ for (const width of [320, 390, 768, 1440]) {
     await noOverflow(page);
     await page.getByRole("link", { name: "Open booking page" }).click();
     await expect(page.getByRole("heading", { name: "Booking with Mara Vale" })).toBeVisible();
-    await expect(page.getByText("Online scheduling is coming later.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Request an appointment" })).toBeVisible();
     await noOverflow(page);
     expect(errors).toEqual([]);
   });

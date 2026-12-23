@@ -1,0 +1,93 @@
+"use client";
+
+import { useId } from "react";
+import { acceptBookingQuote, changeBooking, makeBookingRequest, offerBookingQuote, openInvitation } from "@/app/booking-actions";
+import { slotTime } from "@/lib/booking-format";
+import type { Tables } from "@/lib/database.types";
+import { ActionForm, Field, Submit, TextAreaField } from "./forms";
+
+type Slots = { starts_at: string }[];
+
+function SlotChoice({ slots, timezone, selected, error }: {
+  slots: Slots; timezone: string; selected?: string; error?: string;
+}) {
+  const errorId = useId();
+  return (
+    <fieldset className="slot-fieldset" aria-describedby={error ? errorId : undefined}>
+      <legend>Appointment time</legend>
+      <div className="slot-grid">
+        {slots.map(({ starts_at }) => <label key={starts_at} className="slot-choice">
+          <input required type="radio" name="starts" value={starts_at} defaultChecked={starts_at === selected} />
+          <span>{slotTime(starts_at, timezone)}</span>
+        </label>)}
+      </div>
+      {error && <p id={errorId} className="field-error small">{error}</p>}
+    </fieldset>
+  );
+}
+
+export function RequestForm({ slug, service, requestKey, privateLink, slots, timezone }: {
+  slug: string; service: string; requestKey: string; privateLink: boolean; slots: Slots; timezone: string;
+}) {
+  return <ActionForm action={makeBookingRequest.bind(null, slug, service, requestKey, privateLink)}>
+    {(state, pending) => <>
+      <SlotChoice slots={slots} timezone={timezone} error={state.fields?.starts?.[0]} />
+      <TextAreaField label="Notes for your professional (optional)" name="intake" rows={3} maxLength={1200}
+        placeholder="Your name, desired style, length or materials you’re bringing" state={state} />
+      <Submit pending={pending}>Request appointment</Submit>
+    </>}
+  </ActionForm>;
+}
+
+export function QuoteOfferForm({ request, quote, reschedule, duration, slots, timezone, operationId }: {
+  request: Tables<"booking_requests">; quote?: Tables<"booking_quotes">; reschedule: boolean; duration: number;
+  slots: Slots; timezone: string; operationId: string;
+}) {
+  const defaultStart = new Date(quote?.starts_at ?? request.requested_start).getTime();
+  const selected = slots.find(({ starts_at }) => new Date(starts_at).getTime() === defaultStart)?.starts_at;
+  const values = quote ?? request;
+  return <ActionForm key={operationId} action={offerBookingQuote.bind(null, request.id, operationId)}>
+    {(state, pending) => <>
+      <SlotChoice slots={slots} timezone={timezone} selected={reschedule ? undefined : selected} error={state.fields?.starts?.[0]} />
+      <input type="hidden" name="duration" value={duration} />
+      {reschedule ? <>
+        <input type="hidden" name="labor" value={(values.labor_cents / 100).toFixed(2)} />
+        <input type="hidden" name="materials" value={(values.materials_cents / 100).toFixed(2)} />
+      </> : <>
+        <div className="form-grid">
+          <Field label="Quoted labor price (USD)" name="labor" inputMode="decimal" required state={state}
+            defaultValue={(values.labor_cents / 100).toFixed(2)} />
+          <Field label="Quoted materials price (USD)" name="materials" inputMode="decimal" required state={state}
+            defaultValue={(values.materials_cents / 100).toFixed(2)} />
+        </div>
+        <label className="check-label"><input type="checkbox" name="share" defaultChecked={quote?.share_address} />
+          Share the saved appointment address after confirmation
+        </label>
+      </>}
+      <Submit pending={pending}>{reschedule ? "Offer alternate time" : "Send quote and hold time"}</Submit>
+    </>}
+  </ActionForm>;
+}
+
+export function AcceptQuoteForm({ request, quote, reschedule }: { request: string; quote: string; reschedule: boolean }) {
+  return <ActionForm action={acceptBookingQuote.bind(null, request, quote)}>
+    {(_, pending) => <Submit pending={pending}>{reschedule ? "Accept alternate time" : "Accept quote and confirm"}</Submit>}
+  </ActionForm>;
+}
+
+export function BookingCommand({ id, command, label, version, reason = false }: {
+  id: string; command: string; label: string; version?: string; reason?: boolean;
+}) {
+  return <ActionForm action={changeBooking.bind(null, id, command, version)}>
+    {(state, pending) => <>
+      {reason && <TextAreaField label="Reason (optional)" name="reason" maxLength={500} rows={2} state={state} />}
+      <Submit pending={pending} className="button secondary">{label}</Submit>
+    </>}
+  </ActionForm>;
+}
+
+export function RedeemInviteForm({ token }: { token: string }) {
+  return <ActionForm action={openInvitation.bind(null, token)}>
+    {(_, pending) => <Submit pending={pending}>Open invitation</Submit>}
+  </ActionForm>;
+}

@@ -8,6 +8,7 @@ export default async function ProLayout({ children }: { children: React.ReactNod
       <nav aria-label="Professional navigation" className="pro-nav">
         <Link href="/pro">Overview</Link>
         <Link href="/pro/services">Services</Link>
+        <Link href="/pro/calendar">Calendar</Link>
         <Link href="/pro/settings">Profile settings</Link>
         <Link className="switch-mode" href="/account">Customer mode ↗</Link>
       </nav>

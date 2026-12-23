@@ -9,6 +9,471 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      availability_exceptions: {
+        Row: {
+          business_id: string;
+          closed: boolean;
+          closes: number;
+          id: string;
+          local_date: string;
+          opens: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          business_id: string;
+          closed: boolean;
+          closes?: number;
+          id?: string;
+          local_date: string;
+          opens?: number;
+        };
+        Update: {
+          business_id?: string;
+          closed?: boolean;
+          closes?: number;
+          id?: string;
+          local_date?: string;
+          opens?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "availability_exceptions_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      availability_rules: {
+        Row: {
+          business_id: string;
+          closes: number;
+          id: string;
+          opens: number;
+          weekday: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          business_id: string;
+          closes: number;
+          id?: string;
+          opens: number;
+          weekday: number;
+        };
+        Update: {
+          business_id?: string;
+          closes?: number;
+          id?: string;
+          opens?: number;
+          weekday?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "availability_rules_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      booking_addresses: {
+        Row: {
+          booking_id: string;
+          exact_address: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_id: string;
+          exact_address: string;
+        };
+        Update: {
+          booking_id?: string;
+          exact_address?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "booking_addresses_booking_id_fkey";
+            columns: ["booking_id"];
+            isOneToOne: true;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      booking_events: {
+        Row: {
+          actor_id: string | null;
+          created_at: string;
+          id: string;
+          kind: string;
+          new_status: Database["public"]["Enums"]["booking_status"];
+          old_status: Database["public"]["Enums"]["booking_status"] | null;
+          quote_id: string | null;
+          reason: string;
+          request_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id?: string | null;
+          created_at?: string;
+          id?: string;
+          kind: string;
+          new_status: Database["public"]["Enums"]["booking_status"];
+          old_status?: Database["public"]["Enums"]["booking_status"] | null;
+          quote_id?: string | null;
+          reason?: string;
+          request_id: string;
+        };
+        Update: {
+          actor_id?: string | null;
+          created_at?: string;
+          id?: string;
+          kind?: string;
+          new_status?: Database["public"]["Enums"]["booking_status"];
+          old_status?: Database["public"]["Enums"]["booking_status"] | null;
+          quote_id?: string | null;
+          reason?: string;
+          request_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "booking_events_request_id_fkey";
+            columns: ["request_id"];
+            isOneToOne: false;
+            referencedRelation: "booking_requests";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "booking_events_request_id_quote_id_fkey";
+            columns: ["request_id", "quote_id"];
+            isOneToOne: false;
+            referencedRelation: "booking_quotes";
+            referencedColumns: ["request_id", "id"];
+          },
+        ];
+      };
+      booking_invites: {
+        Row: {
+          business_id: string;
+          created_at: string;
+          expires_at: string;
+          id: string;
+          redeemed_at: string | null;
+          redeemed_by: string | null;
+          revoked_at: string | null;
+          token_hash: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          business_id: string;
+          created_at?: string;
+          expires_at: string;
+          id?: string;
+          redeemed_at?: string | null;
+          redeemed_by?: string | null;
+          revoked_at?: string | null;
+          token_hash: string;
+        };
+        Update: {
+          business_id?: string;
+          created_at?: string;
+          expires_at?: string;
+          id?: string;
+          redeemed_at?: string | null;
+          redeemed_by?: string | null;
+          revoked_at?: string | null;
+          token_hash?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "booking_invites_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      booking_quotes: {
+        Row: {
+          buffer_minutes: number;
+          cancellation_terms: string;
+          created_at: string;
+          currency: string;
+          duration_minutes: number;
+          expires_at: string;
+          id: string;
+          labor_cents: number;
+          materials_cents: number;
+          operation_id: string;
+          request_id: string;
+          share_address: boolean;
+          starts_at: string;
+          timezone: string;
+          total_cents: number | null;
+          version: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          buffer_minutes: number;
+          cancellation_terms: string;
+          created_at?: string;
+          currency: string;
+          duration_minutes: number;
+          expires_at: string;
+          id?: string;
+          labor_cents: number;
+          materials_cents: number;
+          operation_id: string;
+          request_id: string;
+          share_address?: boolean;
+          starts_at: string;
+          timezone: string;
+          total_cents?: never;
+          version: number;
+        };
+        Update: {
+          buffer_minutes?: number;
+          cancellation_terms?: string;
+          created_at?: string;
+          currency?: string;
+          duration_minutes?: number;
+          expires_at?: string;
+          id?: string;
+          labor_cents?: number;
+          materials_cents?: number;
+          operation_id?: string;
+          request_id?: string;
+          share_address?: boolean;
+          starts_at?: string;
+          timezone?: string;
+          total_cents?: never;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "booking_quotes_request_id_fkey";
+            columns: ["request_id"];
+            isOneToOne: false;
+            referencedRelation: "booking_requests";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      booking_requests: {
+        Row: {
+          buffer_minutes: number;
+          business_id: string;
+          business_name: string;
+          created_at: string;
+          currency: string;
+          customer_id: string;
+          duration_minutes: number;
+          id: string;
+          intake: string;
+          invite_id: string | null;
+          labor_cents: number;
+          materials_cents: number;
+          pending_quote_id: string | null;
+          request_expires_at: string;
+          requested_start: string;
+          service_id: string | null;
+          service_name: string;
+          status: Database["public"]["Enums"]["booking_status"];
+          timezone: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          buffer_minutes: number;
+          business_id: string;
+          business_name: string;
+          created_at?: string;
+          currency: string;
+          customer_id: string;
+          duration_minutes: number;
+          id: string;
+          intake?: string;
+          invite_id?: string | null;
+          labor_cents: number;
+          materials_cents: number;
+          pending_quote_id?: string | null;
+          request_expires_at: string;
+          requested_start: string;
+          service_id?: string | null;
+          service_name: string;
+          status?: Database["public"]["Enums"]["booking_status"];
+          timezone: string;
+        };
+        Update: {
+          buffer_minutes?: number;
+          business_id?: string;
+          business_name?: string;
+          created_at?: string;
+          currency?: string;
+          customer_id?: string;
+          duration_minutes?: number;
+          id?: string;
+          intake?: string;
+          invite_id?: string | null;
+          labor_cents?: number;
+          materials_cents?: number;
+          pending_quote_id?: string | null;
+          request_expires_at?: string;
+          requested_start?: string;
+          service_id?: string | null;
+          service_name?: string;
+          status?: Database["public"]["Enums"]["booking_status"];
+          timezone?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "booking_requests_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "booking_requests_invite_id_fkey";
+            columns: ["invite_id"];
+            isOneToOne: true;
+            referencedRelation: "booking_invites";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "booking_requests_pending_quote_fk";
+            columns: ["id", "pending_quote_id"];
+            isOneToOne: false;
+            referencedRelation: "booking_quotes";
+            referencedColumns: ["request_id", "id"];
+          },
+          {
+            foreignKeyName: "booking_requests_service_id_fkey";
+            columns: ["service_id"];
+            isOneToOne: false;
+            referencedRelation: "services";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      booking_reservations: {
+        Row: {
+          business_id: string;
+          expires_at: string | null;
+          id: string;
+          occupied: unknown;
+          quote_id: string;
+          request_id: string;
+          status: Database["public"]["Enums"]["reservation_status"];
+        };
+        ComputedFields: never;
+        Insert: {
+          business_id: string;
+          expires_at?: string | null;
+          id?: string;
+          occupied: unknown;
+          quote_id: string;
+          request_id: string;
+          status: Database["public"]["Enums"]["reservation_status"];
+        };
+        Update: {
+          business_id?: string;
+          expires_at?: string | null;
+          id?: string;
+          occupied?: unknown;
+          quote_id?: string;
+          request_id?: string;
+          status?: Database["public"]["Enums"]["reservation_status"];
+        };
+        Relationships: [
+          {
+            foreignKeyName: "booking_reservations_business_id_request_id_fkey";
+            columns: ["business_id", "request_id"];
+            isOneToOne: false;
+            referencedRelation: "booking_requests";
+            referencedColumns: ["business_id", "id"];
+          },
+          {
+            foreignKeyName: "booking_reservations_request_id_quote_id_fkey";
+            columns: ["request_id", "quote_id"];
+            isOneToOne: false;
+            referencedRelation: "booking_quotes";
+            referencedColumns: ["request_id", "id"];
+          },
+        ];
+      };
+      booking_settings: {
+        Row: {
+          business_id: string;
+          cancellation_terms: string;
+          hold_minutes: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          business_id: string;
+          cancellation_terms?: string;
+          hold_minutes?: number;
+        };
+        Update: {
+          business_id?: string;
+          cancellation_terms?: string;
+          hold_minutes?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "booking_settings_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: true;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      bookings: {
+        Row: {
+          active_quote_id: string;
+          ends_at: string;
+          first_confirmed_at: string;
+          id: string;
+          starts_at: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active_quote_id: string;
+          ends_at: string;
+          first_confirmed_at?: string;
+          id: string;
+          starts_at: string;
+          updated_at?: string;
+        };
+        Update: {
+          active_quote_id?: string;
+          ends_at?: string;
+          first_confirmed_at?: string;
+          id?: string;
+          starts_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "bookings_id_active_quote_id_fkey";
+            columns: ["id", "active_quote_id"];
+            isOneToOne: false;
+            referencedRelation: "booking_quotes";
+            referencedColumns: ["request_id", "id"];
+          },
+          {
+            foreignKeyName: "bookings_id_fkey";
+            columns: ["id"];
+            isOneToOne: true;
+            referencedRelation: "booking_requests";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       business_private_details: {
         Row: {
           business_id: string;
@@ -86,6 +551,7 @@ export type Database = {
         Row: {
           active: boolean;
           booking_mode: Database["public"]["Enums"]["booking_mode"];
+          buffer_minutes: number;
           business_id: string;
           created_at: string;
           currency: string;
@@ -100,6 +566,7 @@ export type Database = {
         Insert: {
           active?: boolean;
           booking_mode?: Database["public"]["Enums"]["booking_mode"];
+          buffer_minutes?: number;
           business_id: string;
           created_at?: string;
           currency?: string;
@@ -113,6 +580,7 @@ export type Database = {
         Update: {
           active?: boolean;
           booking_mode?: Database["public"]["Enums"]["booking_mode"];
+          buffer_minutes?: number;
           business_id?: string;
           created_at?: string;
           currency?: string;
@@ -138,6 +606,94 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      booking_invite_create: { Args: { valid_hours: number }; Returns: string };
+      booking_invite_redeem: { Args: { token: string }; Returns: string };
+      booking_invite_revoke: { Args: { wanted: string }; Returns: undefined };
+      booking_menu: {
+        Args: { private_link: boolean; wanted_slug: string };
+        Returns: {
+          buffer_minutes: number;
+          city: string;
+          currency: string;
+          description: string;
+          duration_minutes: number;
+          is_demo: boolean;
+          labor_cents: number;
+          materials_cents: number;
+          name: string;
+          professional_name: string;
+          region: string;
+          service_id: string;
+          service_name: string;
+          timezone: string;
+        }[];
+      };
+      booking_owner_slots: {
+        Args: { local_day: string; minutes: number; wanted_request: string };
+        Returns: {
+          starts_at: string;
+        }[];
+      };
+      booking_quote_accept: {
+        Args: { version_id: string; wanted: string };
+        Returns: string;
+      };
+      booking_quote_offer: {
+        Args: {
+          disclose_address: boolean;
+          labor: number;
+          materials: number;
+          minutes: number;
+          operation: string;
+          starts: string;
+          wanted: string;
+        };
+        Returns: string;
+      };
+      booking_request_create: {
+        Args: {
+          intake_notes: string;
+          private_link: boolean;
+          request_key: string;
+          starts: string;
+          wanted_service: string;
+          wanted_slug: string;
+        };
+        Returns: string;
+      };
+      booking_schedule_change: {
+        Args: {
+          closes: number;
+          hold_minutes: number;
+          local_day: string;
+          opens: number;
+          operation: string;
+          row_id: string;
+          terms: string;
+          weekday: number;
+        };
+        Returns: undefined;
+      };
+      booking_slots: {
+        Args: {
+          local_day: string;
+          private_link: boolean;
+          wanted_service: string;
+          wanted_slug: string;
+        };
+        Returns: {
+          starts_at: string;
+        }[];
+      };
+      booking_transition: {
+        Args: {
+          operation: string;
+          reason: string;
+          version_id: string;
+          wanted: string;
+        };
+        Returns: Database["public"]["Enums"]["booking_status"];
+      };
       exact_name_lookup: {
         Args: { full_name: string };
         Returns: {
@@ -181,8 +737,20 @@ export type Database = {
     };
     Enums: {
       booking_mode: "request" | "instant";
+      booking_status:
+        | "requested"
+        | "awaiting_confirmation"
+        | "confirmed"
+        | "in_progress"
+        | "completed"
+        | "declined"
+        | "expired"
+        | "cancelled_customer"
+        | "cancelled_professional"
+        | "no_show";
       profile_status: "draft" | "published" | "suspended";
       profile_visibility: "invite_only" | "public" | "marketplace_opt_in";
+      reservation_status: "held" | "confirmed" | "released";
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -314,8 +882,21 @@ export const Constants = {
   public: {
     Enums: {
       booking_mode: ["request", "instant"],
+      booking_status: [
+        "requested",
+        "awaiting_confirmation",
+        "confirmed",
+        "in_progress",
+        "completed",
+        "declined",
+        "expired",
+        "cancelled_customer",
+        "cancelled_professional",
+        "no_show",
+      ],
       profile_status: ["draft", "published", "suspended"],
       profile_visibility: ["invite_only", "public", "marketplace_opt_in"],
+      reservation_status: ["held", "confirmed", "released"],
     },
   },
 } as const;

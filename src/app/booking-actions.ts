@@ -1,0 +1,95 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { invalid, type ActionState } from "@/lib/action-state";
+import { bookingInput, inviteToken, quoteInput, transitionInput } from "@/lib/booking-validation";
+import { requireIdentity } from "@/lib/session";
+import { rowId, slug } from "@/lib/validation";
+
+const emptyId = "00000000-0000-0000-0000-000000000000";
+const unavailable = "This time is no longer available. Refresh the times and choose another.";
+
+function refreshBooking(id: string) {
+  revalidatePath(`/bookings/${id}`);
+  revalidatePath(`/pro/calendar/${id}`);
+  revalidatePath("/pro/calendar");
+  revalidatePath("/account");
+}
+
+export async function makeBookingRequest(
+  pageSlug: string, serviceId: string, requestKey: string, privateLink: boolean, _: ActionState, form: FormData,
+): Promise<ActionState> {
+  const { client } = await requireIdentity();
+  if (!slug.safeParse(pageSlug).success || !rowId.safeParse(serviceId).success || !rowId.safeParse(requestKey).success) {
+    return { message: "This booking page is unavailable." };
+  }
+  const parsed = bookingInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return invalid(parsed.error);
+  const { data, error } = await client.rpc("booking_request_create", {
+    request_key: requestKey, wanted_slug: pageSlug, wanted_service: serviceId, private_link: privateLink,
+    starts: parsed.data.starts, intake_notes: parsed.data.intake,
+  });
+  if (error?.code === "23P01" || error?.code === "22023") return { message: unavailable };
+  if (!data || error) return { message: error?.code === "42501"
+    ? "You can’t request this appointment with this account or invitation." : "Couldn't send the request." };
+  refreshBooking(data);
+  redirect(`/bookings/${data}`);
+}
+
+export async function offerBookingQuote(id: string, operationId: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const { client } = await requireIdentity();
+  if (!rowId.safeParse(id).success || !rowId.safeParse(operationId).success) return { message: "This booking is unavailable." };
+  const parsed = quoteInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return invalid(parsed.error);
+  const { data, error } = await client.rpc("booking_quote_offer", {
+    wanted: id, operation: operationId, starts: parsed.data.starts, minutes: parsed.data.duration,
+    labor: parsed.data.labor, materials: parsed.data.materials, disclose_address: parsed.data.share === "on",
+  });
+  if (error?.code === "23P01") return { message: unavailable };
+  if (error?.code === "22023") return { message: error.message };
+  if (error) return { message: "Couldn't send the quote." };
+  refreshBooking(id);
+  return data ? { ok: true, message: "Quote sent. The customer must accept before the hold expires." }
+    : { message: "The request or hold expired. The customer can send a new request." };
+}
+
+export async function acceptBookingQuote(id: string, quote: string): Promise<ActionState> {
+  const { client } = await requireIdentity();
+  if (!rowId.safeParse(id).success || !rowId.safeParse(quote).success) return { message: "This quote is unavailable." };
+  const { data, error } = await client.rpc("booking_quote_accept", { wanted: id, version_id: quote });
+  if (error) return { message: "Couldn't confirm this appointment." };
+  refreshBooking(id);
+  return data ? { ok: true, message: "Appointment confirmed." } : { message: "This quote was replaced or the hold expired." };
+}
+
+export async function changeBooking(
+  id: string, operation: string, versionId: string | undefined, _: ActionState, form: FormData,
+): Promise<ActionState> {
+  const { client } = await requireIdentity();
+  const parsed = transitionInput.safeParse(operation);
+  const reason = form.get("reason") ?? "";
+  if (!rowId.safeParse(id).success || !parsed.success || typeof reason !== "string" || reason.trim().length > 500 ||
+      (versionId !== undefined && !rowId.safeParse(versionId).success)) {
+    return { message: "Check the booking and reason, then try again." };
+  }
+  const { data, error } = await client.rpc("booking_transition", {
+    wanted: id, operation: parsed.data, reason: reason.trim(), version_id: versionId ?? emptyId,
+  });
+  if (error) return { message: "This action is unavailable." };
+  refreshBooking(id);
+  const done = {
+    cancel: ["cancelled_professional", "cancelled_customer"], decline: ["declined"],
+    start: ["in_progress"], complete: ["completed"], no_show: ["no_show"],
+    refresh: [data], reject_alternate: ["confirmed"],
+  }[parsed.data].some((status) => status === data);
+  return done ? { ok: true, message: "Booking updated." } : { message: "The booking has changed. Check its current status." };
+}
+
+export async function openInvitation(token: string): Promise<ActionState> {
+  const { client } = await requireIdentity();
+  if (!inviteToken.safeParse(token).success) return { message: "This invitation is unavailable." };
+  const { data, error } = await client.rpc("booking_invite_redeem", { token });
+  if (error || !data) return { message: "This invitation is unavailable. Ask your professional for a new link." };
+  redirect(`/book/private/${data}`);
+}

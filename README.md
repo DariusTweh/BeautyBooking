@@ -1,6 +1,6 @@
-# Beauty Booking · Pass A
+# Beauty Booking · Pass B
 
-A local Next.js and Supabase app for exact-name lookup, public professional profiles, and professional service management. **Beauty Booking** is the temporary display name. [Product blueprint](docs/Beauty_Marketplace_Product_Blueprint.md)
+A local Next.js and Supabase app for exact-name lookup, public professional profiles, and scheduling-only appointments. **Beauty Booking** is the temporary display name. [Product blueprint](docs/Beauty_Marketplace_Product_Blueprint.md)
 
 ## Local setup
 
@@ -20,9 +20,15 @@ Use `--runtime native` to explicitly select local processes on a supported host.
 1. Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Use this hostname and port for the app so confirmation cookies stay on the same origin.
 2. Try **Desert Braid Studio** to see two fictional profiles in different cities, or **Mara Vale** to see one professional.
 3. Create an account with an email reserved for local testing, such as `local-pro@example.test`. Open [the Mailpit inbox](http://127.0.0.1:54324), find the confirmation for that address and follow its link.
-4. From your account, switch to professional mode. Create a draft, add a service, set the visibility to Public profile and publish. You can open the published profile and booking entry as a guest.
+4. From your account, switch to professional mode. Create a draft, add a service, set the visibility to Public profile and publish.
+5. Open **Calendar → Manage availability** to add weekly hours or a date exception. Customers can then pick a time from the booking page. Use a second confirmed local account to send a request. In the professional calendar, send a quote and switch back to the customer account to accept it.
+6. For a private booking, publish an **Invite only** profile. Open **Calendar → Manage invitations** and create a link for the intended customer.
 
 Set `NEXT_PUBLIC_BRAND_NAME` in `.env.local` and restart the app, or rebuild for `npm run start`. The [site config](src/lib/site.ts) also accepts an optional logo path. [CSS variables](src/app/globals.css) define the theme.
+
+## Update an existing local stack
+
+Run `supabase migration up` from this repository while the local stack is running. This applies pending migrations and keeps the existing local accounts, profiles and service data. The new service buffer defaults to zero. Use the same `SUPABASE_HOME` if your stack was started on the temporary RAM volume described in the [Pass A report](docs/PASS_A_REPORT.md).
 
 ## Verification commands
 
@@ -37,10 +43,11 @@ npm run test:e2e
 supabase db advisors --level warn --fail-on warn
 ```
 
-The database tests use real PostgreSQL and roll back their changes. The browser suite starts the production build on port 3000 and creates disposable local Auth users. Stop any running Next.js server on that port first. Set `PASS_A_BROWSER_CHANNEL=chrome` to use an existing Google Chrome installation. `supabase db reset --yes` recreates the **local** database from the migration and seed and clears any local accounts and businesses you created.
+The database tests use real PostgreSQL. Most roll back transactions. The concurrent booking test commits disposable fixture accounts and removes them at teardown. The browser suite starts the production build on port 3000 and creates disposable local Auth users. Stop any running Next.js server on that port first. Set `PASS_A_BROWSER_CHANNEL=chrome` to use an existing Google Chrome installation. `supabase db reset --yes` recreates the **local** database from the migration and seed and clears any local accounts and businesses you created.
 
 ## Implementation notes
 
 - [Schema and access rules](supabase/README.md)
 - [Pass A implementation report and actual test results](docs/PASS_A_REPORT.md)
-- [Pass B handoff](docs/NEXT_STEPS.md)
+- [Pass B implementation report and actual test results](docs/PASS_B_REPORT.md)
+- [Pass C handoff](docs/NEXT_STEPS.md)

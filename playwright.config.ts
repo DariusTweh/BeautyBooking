@@ -10,6 +10,7 @@ export default defineConfig({
   use: {
     ...devices["Desktop Chrome"],
     baseURL,
+    actionTimeout: 10000,
     channel: process.env.PASS_A_BROWSER_CHANNEL || undefined,
     trace: "retain-on-failure",
   },
