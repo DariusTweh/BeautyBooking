@@ -48,3 +48,12 @@ export const serviceInput = z.object({
 
 export const privateDetailsInput = z.object({ exact_address: z.string().trim().max(300) });
 export const rowId = z.uuid();
+
+export function hasAllowedImageSignature(type: string, bytes: Uint8Array) {
+  if (type === "image/png") {
+    const signature = [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a];
+    return signature.every((value, index) => bytes[index] === value);
+  }
+  if (type === "image/jpeg") return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  return false;
+}

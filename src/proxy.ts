@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseEnv } from "@/lib/supabase-env";
-import { requestLimit, requestLimitKey } from "@/lib/request-limits";
+import { requestLimitDistributed, requestLimitKey } from "@/lib/request-limits";
 
 export async function proxy(request: NextRequest) {
   const isAuth = request.nextUrl.pathname === "/sign-in" || request.nextUrl.pathname === "/sign-up";
@@ -10,7 +10,7 @@ export async function proxy(request: NextRequest) {
   // bucket. Hosted staging/production use the conservative edge defaults.
   const local = (process.env.F1_DEPLOYMENT_ENV ?? "local") === "local";
   const limit = local ? (isAuth ? 1_000 : isMutation ? 2_000 : 3_000) : (isAuth ? 20 : isMutation ? 120 : 300);
-  const window = requestLimit(requestLimitKey(request), limit);
+  const window = await requestLimitDistributed(requestLimitKey(request), limit);
   if (!window.allowed) {
     return new NextResponse("Too many requests. Try again shortly.", {
       status: 429,

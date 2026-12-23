@@ -47,8 +47,8 @@ main:focus { outline: none; }
 .unlisted { list-style: none; padding: 0; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
 
-.skip-link { position: absolute; z-index: 2; left: 1rem; top: .75rem; padding: .6rem 1rem; background: var(--panel); transform: translateY(-160%); }
-.skip-link:focus { transform: translateY(0); }
+.skip-link { position: absolute; z-index: 2; left: 1rem; top: .75rem; padding: .6rem 1rem; background: var(--panel); opacity: 0; clip-path: inset(50%); white-space: nowrap; }
+.skip-link:focus { opacity: 1; clip-path: none; }
 .site-header { border-bottom: 1px solid var(--line); }
 .header-inner, .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem 1.75rem; }
 .header-inner { min-height: 5rem; padding-block: .5rem; }

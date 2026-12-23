@@ -619,6 +619,8 @@ export type Database = {
       finance_review_queue: { Args: Record<string, never>; Returns: Json }
       set_notification_preferences: { Args: { email_allowed: boolean; sms_allowed: boolean; phone: string; consent_sms: boolean; opt_out_sms: boolean }; Returns: Json }
       finance_review_decide: { Args: { wanted: string; approve: boolean; note: string }; Returns: string }
+      finance_execution_queue: { Args: { wanted: string }; Returns: string }
+      pilot_booking_status: { Args: { wanted_slug: string; cap: number; regions: string[] }; Returns: Json }
       attachment_read: { Args: { wanted: string }; Returns: Json }
       booking_invite_create: { Args: { valid_hours: number }; Returns: string };
       booking_invite_redeem: { Args: { token: string }; Returns: string };

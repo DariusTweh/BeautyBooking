@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireIdentity } from "@/lib/session";
 import type { Json } from "@/lib/database.types";
 import type { ActionState } from "@/lib/action-state";
-import { slug } from "@/lib/validation";
+import { hasAllowedImageSignature, slug } from "@/lib/validation";
 
 const commands = z.enum(["message","review","report","impersonation","verification_request","verification_decide","case_evidence","case_decide","notice_read"]);
 const field = (data: FormData, key: string) => {
@@ -29,10 +29,11 @@ export async function writeTrust(command: string, target: string, operation: str
   }
   const attachment = data.get("attachment");
   if (command === "message" && attachment instanceof File && attachment.size) {
-    if (!["image/png","image/jpeg"].includes(attachment.type) || attachment.size > 204800)
+    const bytes = new Uint8Array(await attachment.arrayBuffer());
+    if (!["image/png","image/jpeg"].includes(attachment.type) || attachment.size > 204800 || !hasAllowedImageSignature(attachment.type, bytes))
       return { message: "Attach a PNG or JPEG up to 200 KB." };
     payload.mime = attachment.type;
-    payload.content = Buffer.from(await attachment.arrayBuffer()).toString("base64");
+    payload.content = Buffer.from(bytes).toString("base64");
   }
   const { error } = await client.rpc("trust_write", { command, payload });
   if (error) return { message: error.code === "23505" ? "This item was already submitted or has an open case."

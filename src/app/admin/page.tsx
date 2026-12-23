@@ -34,7 +34,7 @@ export default async function StaffDashboard() {
       {financeReviews.length ? financeReviews.map(review => <details className="panel stack" key={review.id}>
         <summary>{review.subject_kind.replaceAll("_", " ")} · ${((review.requested_cents ?? 0) / 100).toFixed(2)} · {trustLabel(review.status)}</summary>
         <p>{review.reason}</p><p className="small">Event {review.event_id} · {trustTime(review.created_at)}</p>
-        {roles.includes("finance") && review.status === "pending" && <FinanceReviewForm id={review.id} />}
+        {roles.includes("finance") && (review.status === "pending" || review.status === "approved") && <FinanceReviewForm id={review.id} status={review.status} />}
       </details>) : <p>No group finance reviews.</p>}
     </section>}
     {roles.includes("verification") && <section className="panel stack">

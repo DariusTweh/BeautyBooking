@@ -10,6 +10,7 @@ type OutboxRow = {
   purpose: string;
   payload: Record<string, unknown>;
   attempts: number;
+  provider_id: string | null;
 };
 
 function htmlEscape(value: string) {
@@ -43,7 +44,9 @@ async function sendEmail(row: OutboxRow, env: ReturnType<typeof runtimeEnv>) {
     },
     body: JSON.stringify({ from: env.EMAIL_FROM, to: [row.email], reply_to: env.EMAIL_REPLY_TO, subject: message.subject, text: message.text, html: message.html }),
   });
+  const payload = await response.json().catch(() => ({})) as { id?: unknown };
   if (!response.ok) throw new Error(`email provider returned ${response.status}`);
+  return typeof payload.id === "string" ? payload.id : null;
 }
 
 async function sendSms(row: OutboxRow, env: ReturnType<typeof runtimeEnv>) {
@@ -58,7 +61,9 @@ async function sendSms(row: OutboxRow, env: ReturnType<typeof runtimeEnv>) {
     headers: { Authorization: `Basic ${authorization}`, "Content-Type": "application/x-www-form-urlencoded" },
     body,
   });
+  const payload = await response.json().catch(() => ({})) as { sid?: unknown };
   if (!response.ok) throw new Error(`SMS provider returned ${response.status}`);
+  return typeof payload.sid === "string" ? payload.sid : null;
 }
 
 async function claim(client: PoolClient, limit: number) {
@@ -90,9 +95,8 @@ export async function dispatchNotifications(limit = 25) {
     let dispatched = 0;
     for (const row of rows) {
       try {
-        if (row.channel === "email") await sendEmail(row, env);
-        else await sendSms(row, env);
-        await client.query(`update platform_ops.notification_outbox set status='sent',sent_at=clock_timestamp(),updated_at=clock_timestamp(),last_error=null where id=$1`, [row.id]);
+        const providerId = row.channel === "email" ? await sendEmail(row, env) : await sendSms(row, env);
+        await client.query(`update platform_ops.notification_outbox set status='sent',provider_id=coalesce($2,provider_id),sent_at=clock_timestamp(),updated_at=clock_timestamp(),last_error=null where id=$1`, [row.id, providerId]);
         dispatched += 1;
       } catch (error) {
         const message = error instanceof Error ? error.message.slice(0, 500) : "provider error";

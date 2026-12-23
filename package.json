@@ -13,7 +13,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/unit/*.test.ts",
     "test:e2e": "playwright test",
-    "test:db": "node scripts/test-db.mjs && node scripts/test-booking-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-payments-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-stripe-sandbox-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-trust-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-group-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-group-pay-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-group-policy-db.mjs",
+    "test:db": "node scripts/test-db.mjs && node scripts/test-booking-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-payments-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-stripe-sandbox-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-trust-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-group-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-group-pay-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-group-policy-db.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-f2-hardening-db.mjs",
     "setup:env": "node scripts/setup-env.mjs",
     "simulate:payments": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/simulate-payments.mjs",
     "compare:commission": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/compare-commission.mjs",

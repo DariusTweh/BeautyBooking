@@ -1,5 +1,6 @@
 import { dispatchNotifications } from "@/lib/notification-dispatch";
 import { runtimeEnv } from "@/lib/runtime-env";
+import { reportOperationalError } from "@/lib/observability";
 
 export const runtime = "nodejs";
 
@@ -12,7 +13,8 @@ export async function POST(request: Request) {
   try {
     const result = await dispatchNotifications();
     return Response.json(result, { status: result.status === "unconfigured" ? 503 : 200, headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    await reportOperationalError("notification_dispatch_failed", error);
     return new Response(null, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 }

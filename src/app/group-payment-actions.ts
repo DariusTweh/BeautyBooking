@@ -9,6 +9,7 @@ import { rowId } from "@/lib/validation";
 import { assertSandboxPlatform, sandboxConfig, stripeClient } from "@/lib/stripe-sandbox/config";
 import { sandboxDb, one } from "@/lib/stripe-sandbox/store";
 import { assertTestObject } from "@/lib/stripe-sandbox/config";
+import { paymentCollectionSuspended } from "@/lib/pilot";
 
 const modes = z.enum(["organizer","guests"]);
 const phases = z.enum(["deposit","balance"]);
@@ -62,6 +63,7 @@ export async function openGroupCheckout(id: string, phase: string, _: ActionStat
     return { message: "Confirm the sandbox installment before continuing." };
   }
   const { client, userId } = await requireIdentity();
+  if (paymentCollectionSuspended()) return { message: "Payment collection is temporarily suspended by support." };
   const config = sandboxConfig();
   if (!config) return { message: "Stripe sandbox is unavailable." };
   let destination: string;

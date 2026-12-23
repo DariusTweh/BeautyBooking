@@ -9,9 +9,11 @@ import { assertSandboxPlatform, sandboxConfig, stripeClient } from "@/lib/stripe
 import { ensureCheckout } from "@/lib/stripe-sandbox/checkout";
 import { acceptInstant, quoteInstant } from "@/lib/stripe-sandbox/payouts";
 import { one, sandboxDb } from "@/lib/stripe-sandbox/store";
+import { paymentCollectionSuspended } from "@/lib/pilot";
 
 export async function openSandboxCheckout(booking: string, quote: string, phase: string, _: ActionState, form: FormData): Promise<ActionState> {
   const { userId } = await requireIdentity();
+  if (paymentCollectionSuspended()) return { message: "Payment collection is temporarily suspended by support." };
   const installment = z.enum(["deposit","balance"]).safeParse(phase);
   if (!rowId.safeParse(booking).success || !rowId.safeParse(quote).success || !installment.success || form.get("sandbox-consent") !== "on") {
     return { message: "Confirm the sandbox amount and terms before opening checkout." };

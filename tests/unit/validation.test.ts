@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { businessInput, lookup, registration, serviceInput, slug } from "../../src/lib/validation.ts";
+import { businessInput, hasAllowedImageSignature, lookup, registration, serviceInput, slug } from "../../src/lib/validation.ts";
 
 const business = {
   name: "Nu Style", professional_name: "A Nunez", slug: "nu-style",
@@ -57,4 +57,11 @@ test("registration requires a valid email and a 12-character password", () => {
   assert.equal(registration.safeParse({ email: "test@example.test", password: "a-long-password" }).success, true);
   assert.equal(registration.safeParse({ email: "invalid", password: "a-long-password" }).success, false);
   assert.equal(registration.safeParse({ email: "test@example.test", password: "short" }).success, false);
+});
+
+test("attachment validation checks file signatures, not only browser MIME labels", () => {
+  assert.equal(hasAllowedImageSignature("image/png", new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a])), true);
+  assert.equal(hasAllowedImageSignature("image/jpeg", new Uint8Array([0xff,0xd8,0xff,0xe0])), true);
+  assert.equal(hasAllowedImageSignature("image/png", new Uint8Array([0xff,0xd8,0xff])), false);
+  assert.equal(hasAllowedImageSignature("image/svg+xml", new Uint8Array([0x3c,0x73,0x76])), false);
 });

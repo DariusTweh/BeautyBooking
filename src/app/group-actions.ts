@@ -8,6 +8,7 @@ import { price, rowId, slug } from "@/lib/validation";
 import { inviteToken } from "@/lib/booking-validation";
 import type { Json } from "@/lib/database.types";
 import type { ActionState } from "@/lib/action-state";
+import { enforcePilotBooking } from "@/lib/pilot";
 
 type GroupAction = ActionState & { invitePath?: string };
 const commands = z.enum(["create","revise","offer","accept","reject_offer","decline","decline_changes","cancel","complete","invite","revoke_invite","join","guest_cancel","guest_intake"]);
@@ -32,6 +33,8 @@ export async function writeGroup(command: string,target: string,operation: strin
     if (!slug.safeParse(target).success) return invalid;
     payload.slug = target;
     payload.private = text(form,"private") === "true";
+    const pilot = await enforcePilotBooking(client, target, payload.private === true);
+    if (!pilot.ok) return { message: pilot.message };
   } else {
     if (!rowId.safeParse(target).success) return invalid;
     payload.id = target;

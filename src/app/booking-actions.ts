@@ -6,6 +6,7 @@ import { invalid, type ActionState } from "@/lib/action-state";
 import { bookingInput, inviteToken, quoteInput, transitionInput } from "@/lib/booking-validation";
 import { requireIdentity } from "@/lib/session";
 import { rowId, slug } from "@/lib/validation";
+import { enforcePilotBooking } from "@/lib/pilot";
 
 const emptyId = "00000000-0000-0000-0000-000000000000";
 const unavailable = "This time is no longer available. Refresh the times and choose another.";
@@ -26,6 +27,8 @@ export async function makeBookingRequest(
   }
   const parsed = bookingInput.safeParse(Object.fromEntries(form));
   if (!parsed.success) return invalid(parsed.error);
+  const pilot = await enforcePilotBooking(client, pageSlug, privateLink);
+  if (!pilot.ok) return { message: pilot.message };
   const { data, error } = await client.rpc("booking_request_create", {
     request_key: requestKey, wanted_slug: pageSlug, wanted_service: serviceId, private_link: privateLink,
     starts: parsed.data.starts, intake_notes: parsed.data.intake,
