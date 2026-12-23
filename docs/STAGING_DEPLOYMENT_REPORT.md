@@ -39,4 +39,4 @@ Required owner action:
 | Staging Preview | dedicated hosted staging project | disabled until a separately approved sandbox test configuration exists | disabled | disabled |
 | Production | not configured in F1 | no key or account connected | disabled | disabled |
 
-The application now fails closed if `LIVE_PAYMENTS_ENABLED=true`, `MARKETPLACE_DISCOVERY_ENABLED=true`, or a hosted deployment uses a non-HTTPS origin. The committed `.env.example` contains placeholders only. Any previously exposed test credentials must be rotated outside this repository before a hosted deployment.
+The application now fails closed if `LIVE_PAYMENTS_ENABLED=true`, `MARKETPLACE_DISCOVERY_ENABLED=true`, or a hosted deployment uses a non-HTTPS origin. The committed `.env.example` contains placeholders only. A local Supabase API-key diagnostic exposed a legacy service-role value in the terminal session; rotate the legacy Supabase API keys in the dashboard even though none were committed or sent to Vercel. The Vercel smoke check also created an automation-bypass secret; revoke that secret in Project Settings → Deployment Protection after verification.

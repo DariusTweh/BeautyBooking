@@ -20,6 +20,7 @@ Pass F1 is implemented locally and ready for review. The local Supabase database
 3. Approve the notification provider choices (Resend sender/domain and optional Twilio account) and retention-purge schedule.
 4. Confirm that the beauty marketplace will have its own Stripe platform account and separate sandbox before any live-money pilot.
 5. Provide an iPhone Safari/WebKit QA environment or accept that item as a staging gate.
+6. Rotate the Supabase legacy API keys and revoke the temporary Vercel automation-bypass secret created for the protected smoke check.
 
 ## Next authorized pass
 
