@@ -12,7 +12,7 @@ The separation plan follows [Supabase Branching](https://supabase.com/docs/guide
 - Created a separate project named `beauty-booking-staging` (project ID `prj_MA2iS5XmENwiwv1aXgo42YwGe4cR`). It has no Production deployment or payment credentials.
 - Vercel created the project with SSO deployment protection enabled. This is the intended staging access boundary.
 - Preview configuration is present: `F1_DEPLOYMENT_ENV=staging`, the hosted Supabase URL and publishable key, `NEXT_PUBLIC_APP_ORIGIN`, and explicit `false` gates for live payments, marketplace discovery, Stripe sandbox activation and SMS. F2 adds pilot, payment-suspension, distributed-rate-limit, Resend webhook and error-ingest variables; server-only provider credentials remain intentionally unset.
-- Stable Preview alias: `https://beauty-booking-staging-preview.vercel.app`. Latest ready Preview deployment: `https://beauty-booking-staging-cqp0u9k6q-nyoni-desgin-agency.vercel.app`.
+- Stable Preview alias: `https://beauty-booking-staging-preview.vercel.app`. Latest F2 ready Preview deployment: `https://beauty-booking-staging-9a02g5jsx-nyoni-desgin-agency.vercel.app` (protected by Vercel Authentication).
 
 Remaining owner actions:
 
