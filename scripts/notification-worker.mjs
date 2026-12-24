@@ -27,12 +27,19 @@ if (!dispatchUrl || dispatchUrl.protocol !== "https:" || dispatchUrl.pathname !=
     redirect: "manual",
   });
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  const diagnostics = JSON.stringify({
+    contentType: contentType || null,
+    xVercelError: response.headers.get("x-vercel-error"),
+    xVercelId: response.headers.get("x-vercel-id"),
+    xMatchedPath: response.headers.get("x-matched-path"),
+    locationPresent: Boolean(response.headers.get("location")),
+  });
 
   if (response.status >= 300 && response.status < 400) {
     console.error(`Notification worker failed: unexpected redirect (HTTP ${response.status}). Check Vercel Trusted Sources and the OIDC audience/claims.`);
     process.exitCode = 1;
   } else if (!response.ok) {
-    console.error(`Notification worker failed with HTTP ${response.status} (${contentType || "missing content type"}).`);
+    console.error(`Notification worker failed with HTTP ${response.status} (${contentType || "missing content type"}); headers=${diagnostics}.`);
     process.exitCode = 1;
   } else if (!contentType.includes("application/json")) {
     console.error(`Notification worker failed: expected application/json, received ${contentType || "missing content type"}.`);
