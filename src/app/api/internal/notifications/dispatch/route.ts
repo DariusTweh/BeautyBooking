@@ -14,17 +14,14 @@ export async function POST(request: Request) {
   if (!configured || authorization !== `Bearer ${configured}`) {
     // Temporary diagnostics are deliberately limited to presence/length and are
     // removed after the hosted auth path is verified. Never return secret data.
-    const trustedRequest = Boolean(request.headers.get("x-vercel-trusted-oidc-idp-token"));
     const response = new Response(null, { status: 401 });
-    if (trustedRequest) {
-      response.headers.set("x-notification-auth-debug", JSON.stringify({
-        configuredPresent: Boolean(configured),
-        configuredLength: configured?.length ?? 0,
-        receivedPresent: Boolean(authorization),
-        receivedLength: authorization?.length ?? 0,
-        headerSource: request.headers.has("x-notification-authorization") ? "custom" : request.headers.has("authorization") ? "standard" : "none",
-      }));
-    }
+    response.headers.set("x-notification-auth-debug", JSON.stringify({
+      configuredPresent: Boolean(configured),
+      configuredLength: configured?.length ?? 0,
+      receivedPresent: Boolean(authorization),
+      receivedLength: authorization?.length ?? 0,
+      headerSource: request.headers.has("x-notification-authorization") ? "custom" : request.headers.has("authorization") ? "standard" : "none",
+    }));
     return response;
   }
   try {
