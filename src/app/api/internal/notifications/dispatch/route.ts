@@ -8,7 +8,9 @@ export async function POST(request: Request) {
   let env;
   try { env = runtimeEnv(); } catch { return new Response(null, { status: 503 }); }
   const configured = env.F1_CRON_SECRET;
-  const authorization = request.headers.get("authorization");
+  // Keep the app credential separate from the standard Authorization header,
+  // which Vercel Deployment Protection may consume before forwarding a request.
+  const authorization = request.headers.get("x-notification-authorization") ?? request.headers.get("authorization");
   if (!configured || authorization !== `Bearer ${configured}`) return new Response(null, { status: 401 });
   try {
     const result = await dispatchNotifications();

@@ -16,7 +16,7 @@ if (!dispatchUrl || dispatchUrl.protocol !== "https:" || dispatchUrl.pathname !=
   process.exitCode = 78;
 } else {
   const headers = {
-    Authorization: `Bearer ${secret}`,
+    "x-notification-authorization": `Bearer ${secret}`,
     Accept: "application/json",
     "Cache-Control": "no-store",
     "x-vercel-trusted-oidc-idp-token": oidc,
