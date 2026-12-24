@@ -81,8 +81,19 @@ export async function syncCharge(db: Client, stripe: Stripe, config: SandboxConf
     throw new Error("Captured charge and balance transaction disagree.");
   }
   await db.query(`update stripe_sandbox.charges set balance_txn=coalesce(balance_txn,$2),
-      external_refunded=greatest(external_refunded,$3), receipt_url=coalesce(receipt_url,$4) where id=$1`,
-    [charge.id, cash?.id ?? null, charge.amount_refunded, charge.receipt_url ?? null]);
+      external_refunded=greatest(external_refunded,$3) where id=$1`,
+    [charge.id, cash?.id ?? null, charge.amount_refunded]);
+  // Receipt persistence was added for hosted UI deployments. Keep the worker
+  // compatible with an older local database until that additive migration is
+  // applied; never make payment reconciliation fail just because the optional
+  // presentation column is not there yet.
+  const receiptColumn = await one<{ exists: boolean }>(db, `select exists(
+    select 1 from information_schema.columns
+    where table_schema='stripe_sandbox' and table_name='charges' and column_name='receipt_url'
+  ) as exists`);
+  if (receiptColumn?.exists) {
+    await db.query("update stripe_sandbox.charges set receipt_url=coalesce(receipt_url,$2) where id=$1", [charge.id, charge.receipt_url ?? null]);
+  }
 }
 
 export async function syncRefund(db: Client, stripe: Stripe, config: SandboxConfig, refund: Stripe.Refund) {
