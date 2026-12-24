@@ -6,7 +6,7 @@ import type { ActionState } from "@/lib/action-state";
 import { getOwnBusiness, requireIdentity } from "@/lib/session";
 import { rowId } from "@/lib/validation";
 import { assertSandboxPlatform, sandboxConfig, stripeClient } from "@/lib/stripe-sandbox/config";
-import { createSandboxConnectedAccount, createSandboxDashboardLink, createSandboxOnboardingLink, inspectConnectedAccount } from "@/lib/stripe-sandbox/connect";
+import { createSandboxConnectedAccount, createSandboxDashboardLink, createSandboxOnboardingLink, findSandboxConnectedAccount, inspectConnectedAccount } from "@/lib/stripe-sandbox/connect";
 import { ensureCheckout, ensureRecoveryCheckout } from "@/lib/stripe-sandbox/checkout";
 import { acceptInstant, quoteInstant } from "@/lib/stripe-sandbox/payouts";
 import { one, sandboxDb } from "@/lib/stripe-sandbox/store";
@@ -125,6 +125,8 @@ async function ensureSellerForOwner() {
   const existing = await sandboxDb(config, db => one<{ account_id: string }>(db,
     "select account_id from stripe_sandbox.sellers where business_id=$1", [business.id]));
   if (existing) return { business, config, stripe, accountId: existing.account_id };
+  const recovered = await findSandboxConnectedAccount(stripe, config, business.id, typeof email === "string" ? email : undefined);
+  if (recovered) return { business, config, stripe, accountId: recovered };
   const created = await createSandboxConnectedAccount(stripe, config, {
     businessId: business.id, displayName: business.name, email: typeof email === "string" ? email : undefined,
   });

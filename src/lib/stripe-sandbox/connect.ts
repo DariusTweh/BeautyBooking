@@ -89,6 +89,23 @@ export async function createSandboxConnectedAccount(
   return account;
 }
 
+/** Reuses an account created by this app when the database write was interrupted. */
+export async function findSandboxConnectedAccount(stripe: Stripe, config: SandboxConfig, businessId: string, email?: string) {
+  await assertSandboxPlatform(stripe, config);
+  try {
+    const page = await stripe.v2.core.accounts.list({ limit: 100 });
+    const match = page.data.find((account) => account.livemode === false &&
+      account.metadata?.beauty_business_id === businessId);
+    if (match) return match.id;
+  } catch {
+    // Fall back to the v1 list for accounts created before the v2 migration.
+  }
+  const page = await stripe.accounts.list({ limit: 100 });
+  const match = page.data.find((account) => account.metadata?.beauty_business_id === businessId &&
+    (!email || account.email === email));
+  return match?.id;
+}
+
 export async function createSandboxOnboardingLink(stripe: Stripe, accountId: string, origin: string) {
   const refresh = new URL("/pro/earnings?connect=refresh", origin).href;
   const returned = new URL("/pro/earnings?connect=return", origin).href;
