@@ -11,18 +11,18 @@ import { TrustNotifications } from "@/components/trust-panels";
 import { SandboxConnectPanel } from "@/components/sandbox-connect-panel";
 
 async function readinessLabel(business: string, local: string) {
-  if (process.env.STRIPE_SANDBOX_ENABLED !== "true") return { label: "Sandbox payments are disabled.", accountId: undefined };
-  if (local !== "sandbox_ready") return { label: trustLabel(local), accountId: undefined };
+  if (process.env.STRIPE_SANDBOX_ENABLED !== "true") return { label: "Sandbox payments are disabled.", accountId: undefined, ready: false };
+  if (local !== "sandbox_ready") return { label: trustLabel(local), accountId: undefined, ready: false };
   try {
     const config = sandboxConfig();
-    if (!config) return { label: "Sandbox payments are disabled.", accountId: undefined };
+    if (!config) return { label: "Sandbox payments are disabled.", accountId: undefined, ready: false };
     const seller = await sandboxDb(config, db => one<{ account_id: string; active: boolean; paused_reason: string | null }>(db,
       "select account_id,active,paused_reason from stripe_sandbox.sellers where business_id=$1", [business]));
-    if (!seller) return { label: "No Stripe sandbox connected account is linked yet.", accountId: undefined };
+    if (!seller) return { label: "No Stripe sandbox connected account is linked yet.", accountId: undefined, ready: false };
     const readiness = await inspectConnectedAccount(stripeClient(config), config, seller.account_id);
-    return { label: readiness.ready ? readiness.reason : (seller.paused_reason ?? readiness.reason), accountId: seller.account_id };
+    return { label: readiness.ready ? readiness.reason : (seller.paused_reason ?? readiness.reason), accountId: seller.account_id, ready: readiness.ready };
   } catch {
-    return { label: "Stripe sandbox readiness could not be checked. Try again shortly.", accountId: undefined };
+    return { label: "Stripe sandbox readiness could not be checked. Try again shortly.", accountId: undefined, ready: false };
   }
 }
 
@@ -37,7 +37,7 @@ export default async function ProfessionalTrustPage() {
     <section className="panel stack">
       <h2>Stripe sandbox readiness</h2>
       <p>{readiness.label}</p>
-      <SandboxConnectPanel accountId={readiness.accountId} status={readiness.label} />
+      <SandboxConnectPanel accountId={readiness.accountId} status={readiness.label} ready={readiness.ready} />
       {data.pauseReason && <p role="status">{data.pauseReason}</p>}
       {data.restrictedCases.map(item => <p key={item.id}><Link href={`/support/${item.id}`}>{trustLabel(item.kind)}</Link> · {trustLabel(item.status)}</p>)}
     </section>

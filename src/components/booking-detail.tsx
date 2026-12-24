@@ -106,7 +106,14 @@ export async function BookingDetail({ id, professional, search }: {
   const started = !!confirmed && Date.parse(confirmed.starts_at) <= now;
   const ended = !!confirmed && Date.parse(confirmed.ends_at) <= now;
   const active = status === "requested" || status === "awaiting_confirmation" || status === "confirmed";
-  const sandbox = await loadSandboxBooking(request, currentOffer).catch(() => null);
+  let sandbox: Awaited<ReturnType<typeof loadSandboxBooking>> | null = null;
+  let sandboxError = false;
+  try {
+    sandbox = await loadSandboxBooking(request, currentOffer, accepted);
+  } catch (error) {
+    sandboxError = true;
+    console.error("[sandbox-booking-load]", error instanceof Error ? error.message.slice(0, 180) : "unknown error");
+  }
   const previous = quotes.filter((quote) => quote.id !== accepted?.id && quote.id !== currentOffer?.id);
   return <>
     <Link className="back-link" href={professional ? "/pro/calendar" : "/account"}>
@@ -116,7 +123,7 @@ export async function BookingDetail({ id, professional, search }: {
       <p className="eyebrow">{professional ? "Professional calendar" : request.business_name}</p>
       <h1>{request.service_name}</h1>
       <p className="profile-byline"><strong className="status">{statusLabels[status]}</strong></p>
-      <p>{sandbox?.enrolled && !confirmed ? "Awaiting sandbox deposit before financial confirmation." : sandbox?.checkoutStarted || sandbox?.history.length ? "Booking with Stripe sandbox test payments." : "Scheduling only. No payment is collected here."}</p>
+      <p>{sandboxError ? "Payment status is temporarily unavailable. Refresh to retry." : sandbox?.paymentRequired && !confirmed ? "Payment required: accept the quote and pay the deposit before confirmation." : sandbox?.checkoutStarted || sandbox?.history.length ? "Booking with Stripe sandbox test payments." : "Scheduling-only booking. No payment is collected here."}</p>
     </section>
     <section className="panel stack">
       <h2>{confirmed ? "Appointment time" : "Requested time"}</h2>
@@ -136,7 +143,8 @@ export async function BookingDetail({ id, professional, search }: {
         {confirmed && <BookingCommand id={id} command="reject_alternate" version={currentOffer.id} label="Keep original time" />}
       </>}
     </section>}
-    {sandbox && <SandboxBookingPanel request={request} offer={currentOffer} state={sandbox} professional={professional} />}
+    {sandboxError && <section className="panel stack"><h2>Payment status unavailable</h2><p role="status">We could not load the sandbox payment state. Refresh this booking; if the problem continues, support should verify the hosted payment migration and worker connection.</p></section>}
+    {sandbox && <SandboxBookingPanel request={request} offer={currentOffer} accepted={accepted} state={sandbox} professional={professional} />}
     {professional && active && future && <Offer detail={detail} search={search ?? {}} />}
     {(active || status === "in_progress" || (pending && !currentOffer) || (status === "expired" && request.status !== "expired")) &&
       <section className="panel stack">

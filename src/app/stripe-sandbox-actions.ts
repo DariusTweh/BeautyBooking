@@ -6,8 +6,8 @@ import type { ActionState } from "@/lib/action-state";
 import { getOwnBusiness, requireIdentity } from "@/lib/session";
 import { rowId } from "@/lib/validation";
 import { assertSandboxPlatform, sandboxConfig, stripeClient } from "@/lib/stripe-sandbox/config";
-import { inspectConnectedAccount } from "@/lib/stripe-sandbox/connect";
-import { ensureCheckout } from "@/lib/stripe-sandbox/checkout";
+import { createSandboxConnectedAccount, createSandboxDashboardLink, createSandboxOnboardingLink, inspectConnectedAccount } from "@/lib/stripe-sandbox/connect";
+import { ensureCheckout, ensureRecoveryCheckout } from "@/lib/stripe-sandbox/checkout";
 import { acceptInstant, quoteInstant } from "@/lib/stripe-sandbox/payouts";
 import { one, sandboxDb } from "@/lib/stripe-sandbox/store";
 import { paymentCollectionSuspended } from "@/lib/pilot";
@@ -44,6 +44,25 @@ export async function openSandboxCheckout(booking: string, quote: string, phase:
   redirect(destination);
 }
 
+export async function openSandboxRecoveryCheckout(booking: string, quote: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const { userId } = await requireIdentity();
+  if (paymentCollectionSuspended()) return { message: "Payment collection is temporarily suspended by support." };
+  if (!rowId.safeParse(booking).success || !rowId.safeParse(quote).success || form.get("sandbox-consent") !== "on") {
+    return { message: "Confirm the sandbox recovery amount and terms before opening checkout." };
+  }
+  let destination: string;
+  try {
+    const config = sandboxConfig();
+    if (!config) return { message: "Stripe sandbox checkout is unavailable." };
+    const stripe = stripeClient(config);
+    await assertSandboxPlatform(stripe, config);
+    destination = await sandboxDb(config, db => ensureRecoveryCheckout(db, stripe, config, userId, booking, quote));
+  } catch {
+    return { message: "Recovery Checkout could not open. Refresh the booking and try again." };
+  }
+  redirect(destination);
+}
+
 export async function requestInstantQuote() {
   const business = await getOwnBusiness();
   let id: string;
@@ -75,28 +94,57 @@ export async function approveInstantQuote(quote: string, form: FormData) {
   redirect("/pro/earnings?notice=queued");
 }
 
+async function upsertSeller(config: NonNullable<ReturnType<typeof sandboxConfig>>, businessId: string, accountId: string, active: boolean, reason: string) {
+  await sandboxDb(config, async (db) => {
+    await db.query("begin");
+    try {
+      await db.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [`seller:${businessId}`]);
+      const existing = await one<{ account_id: string }>(db, "select account_id from stripe_sandbox.sellers where business_id=$1 for update", [businessId]);
+      if (existing && existing.account_id !== accountId) throw new Error("A different verified Stripe sandbox account is already associated with this business.");
+      if (existing) {
+        await db.query("update stripe_sandbox.sellers set active=$2,paused_reason=$3 where business_id=$1", [businessId, active, active ? null : reason]);
+      } else {
+        await db.query(`insert into stripe_sandbox.sellers(business_id,account_id,active,standard_after,paused_reason)
+          values($1,$2,$3,clock_timestamp(),$4)`, [businessId, accountId, active, active ? null : reason]);
+      }
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+  });
+}
+
+async function ensureSellerForOwner() {
+  const { email } = await requireIdentity();
+  const business = await getOwnBusiness();
+  const config = sandboxConfig();
+  if (!business || !config) throw new Error("Create a business and enable the hosted Stripe sandbox first.");
+  const stripe = stripeClient(config);
+  await assertSandboxPlatform(stripe, config);
+  const existing = await sandboxDb(config, db => one<{ account_id: string }>(db,
+    "select account_id from stripe_sandbox.sellers where business_id=$1", [business.id]));
+  if (existing) return { business, config, stripe, accountId: existing.account_id };
+  const created = await createSandboxConnectedAccount(stripe, config, {
+    businessId: business.id, displayName: business.name, email: typeof email === "string" ? email : undefined,
+  });
+  await upsertSeller(config, business.id, created.id, false, "Complete Stripe sandbox onboarding, then refresh readiness.");
+  return { business, config, stripe, accountId: created.id };
+}
+
 export async function startSandboxConnect(form: FormData) {
-  const { client } = await requireIdentity();
-  const account = z.string().regex(/^acct_[A-Za-z0-9]+$/).safeParse(form.get("account-id"));
-  if (!account.success) redirect("/pro/earnings?connect=invalid");
+  void form;
   let destination: string;
   try {
-    const config = sandboxConfig();
-    if (!config) throw new Error();
-    const stripe = stripeClient(config);
-    const readiness = await inspectConnectedAccount(stripe, config, account.data);
+    const { business, config, stripe, accountId } = await ensureSellerForOwner();
+    const readiness = await inspectConnectedAccount(stripe, config, accountId);
+    // Register first even when Stripe says the account is already ready. This
+    // is the recovery path for the previously skipped ready-account branch.
+    await upsertSeller(config, business.id, accountId, readiness.ready, readiness.reason);
     if (readiness.ready) {
-      const result = await client.rpc("stripe_sandbox_set_seller_status", { wanted_account: account.data, ready: true, reason: readiness.reason });
-      if (result.error) throw result.error;
       destination = "/pro/earnings?connect=ready";
     } else {
-      const result = await client.rpc("stripe_sandbox_register_seller", { wanted_account: account.data });
-      if (result.error || result.data !== true) throw result.error ?? new Error("The sandbox seller could not be linked.");
-      const refresh = new URL("/pro/earnings?connect=refresh", config.origin).href;
-      const returned = new URL("/pro/earnings?connect=return", config.origin).href;
-      const link = await stripe.accountLinks.create({ account: account.data, refresh_url: refresh, return_url: returned, type: "account_onboarding" });
-      if (!link.url) throw new Error("The onboarding link was invalid.");
-      destination = link.url;
+      destination = await createSandboxOnboardingLink(stripe, accountId, config.origin);
     }
   } catch {
     redirect("/pro/earnings?connect=unavailable");
@@ -105,7 +153,6 @@ export async function startSandboxConnect(form: FormData) {
 }
 
 export async function refreshSandboxConnect() {
-  const { client } = await requireIdentity();
   let destination: string;
   try {
     const config = sandboxConfig();
@@ -115,13 +162,29 @@ export async function refreshSandboxConnect() {
       "select account_id from stripe_sandbox.sellers where business_id=$1", [business.id]));
     if (!seller) throw new Error();
     const readiness = await inspectConnectedAccount(stripeClient(config), config, seller.account_id);
-    const result = await client.rpc("stripe_sandbox_set_seller_status", {
-      wanted_account: seller.account_id, ready: readiness.ready, reason: readiness.reason,
-    });
-    if (result.error) throw result.error;
+    await upsertSeller(config, business.id, seller.account_id, readiness.ready, readiness.reason);
     destination = `/pro/earnings?connect=${readiness.ready ? "ready" : "restricted"}`;
   } catch {
     redirect("/pro/earnings?connect=unavailable");
+  }
+  redirect(destination!);
+}
+
+export async function openSandboxDashboard() {
+  let destination: string;
+  try {
+    const business = await getOwnBusiness();
+    const config = sandboxConfig();
+    if (!business || !config) throw new Error();
+    const seller = await sandboxDb(config, db => one<{ account_id: string; active: boolean; paused_reason: string | null }>(db,
+      "select account_id,active,paused_reason from stripe_sandbox.sellers where business_id=$1", [business.id]));
+    if (!seller || !seller.active || seller.paused_reason) throw new Error("Complete sandbox onboarding before opening the Express dashboard.");
+    const stripe = stripeClient(config);
+    const readiness = await inspectConnectedAccount(stripe, config, seller.account_id);
+    if (!readiness.ready) throw new Error("Stripe has not marked this account ready for dashboard access.");
+    destination = await createSandboxDashboardLink(stripe, seller.account_id, config.origin);
+  } catch {
+    redirect("/pro/earnings?connect=dashboard-unavailable");
   }
   redirect(destination!);
 }

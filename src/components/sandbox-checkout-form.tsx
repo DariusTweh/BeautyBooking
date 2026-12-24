@@ -1,16 +1,19 @@
 "use client";
 
-import { openSandboxCheckout } from "@/app/stripe-sandbox-actions";
+import { openSandboxCheckout, openSandboxRecoveryCheckout } from "@/app/stripe-sandbox-actions";
 import { ActionForm, Submit } from "./forms";
 
-export function SandboxCheckoutForm({ booking, quote, balance, total }: { booking: string; quote: string; balance: boolean; total: string }) {
-  return <ActionForm action={openSandboxCheckout.bind(null, booking, quote, balance ? "balance" : "deposit")}>
+export function SandboxCheckoutForm({ booking, quote, balance, total, recovery = false }: { booking: string; quote: string; balance: boolean; total: string; recovery?: boolean }) {
+  const action = recovery ? openSandboxRecoveryCheckout.bind(null, booking, quote) : openSandboxCheckout.bind(null, booking, quote, balance ? "balance" : "deposit");
+  return <ActionForm action={action}>
     {(_, pending) => <>
       <label className="check-label">
         <input type="checkbox" name="sandbox-consent" required />
-        I accept this {total} sandbox installment and the test refund terms.
+        {balance ? `I accept this ${total} sandbox balance and the test refund terms.`
+          : recovery ? `I accept this ${total} sandbox recovery deposit and the test refund terms.`
+          : `I accept this quote and ${total} sandbox deposit, including the test refund terms.`}
       </label>
-      <Submit pending={pending}>{balance ? "Open sandbox balance checkout" : "Open sandbox deposit checkout"}</Submit>
+      <Submit pending={pending}>{recovery ? "Recover sandbox deposit checkout" : balance ? "Open sandbox balance checkout" : "Accept quote and pay deposit"}</Submit>
     </>}
   </ActionForm>;
 }

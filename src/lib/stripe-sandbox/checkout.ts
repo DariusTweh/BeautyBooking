@@ -55,3 +55,26 @@ export async function ensureCheckout(
   if (url.origin !== "https://checkout.stripe.com" || url.username || url.password) throw new Error("Unexpected Checkout origin.");
   return url.href;
 }
+
+export async function ensureRecoveryCheckout(
+  db: Client, stripe: Stripe, config: SandboxConfig, actor: string, booking: string, quote: string,
+) {
+  const prepared = await one<{ id: string }>(db,
+    "select stripe_sandbox.recover_confirmed_checkout($1,$2,$3) as id", [actor, booking, quote]);
+  if (!prepared) throw new Error("The confirmed booking is not eligible for sandbox payment recovery.");
+  const row = await one<CheckoutRow>(db, `${checkoutSelect} where c.id=$1 and s.customer_id=$2`, [prepared.id, actor]);
+  if (!row || row.expires_at.getTime() <= Date.now()) throw new Error("The recovery checkout deadline passed.");
+  const session = row.session_id ? await stripe.checkout.sessions.retrieve(row.session_id) :
+    await stripe.checkout.sessions.create(checkoutParameters(row, config.origin), { idempotencyKey: `sandbox-recovery:${row.id}` });
+  assertTestObject(session);
+  if (!session.id.startsWith("cs_test_") || session.client_reference_id !== row.id ||
+      session.metadata?.c2_attempt !== row.id || session.amount_total !== row.amount || session.currency !== row.currency) {
+    throw new Error("Stripe returned a different sandbox recovery Checkout Session.");
+  }
+  await db.query(`update stripe_sandbox.checkouts set session_id=coalesce(session_id,$2),
+    status=case when status='creating' then 'open' else status end where id=$1 and (session_id is null or session_id=$2)`, [row.id, session.id]);
+  if (session.status !== "open" || !session.url) throw new Error("The recovery Checkout is already closed. Refresh the booking.");
+  const url = new URL(session.url);
+  if (url.origin !== "https://checkout.stripe.com" || url.username || url.password) throw new Error("Unexpected Checkout origin.");
+  return url.href;
+}

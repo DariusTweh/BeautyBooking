@@ -17,32 +17,31 @@ export default async function Earnings({ searchParams }: { searchParams: Promise
   const config = sandboxConfig();
   if (!business) notFound();
   if (!config) return <><h1>Sandbox earnings</h1><section className="panel stack"><p>Stripe sandbox payments are disabled for this staging environment.</p></section></>;
-  const data = await sandboxDb(config, async (db) => {
-    const seller = await one<Seller>(db, "select * from stripe_sandbox.sellers where business_id=$1", [business.id]);
-    const payouts = await db.query<{ job_id: string; method: string; gross: number; net: number; status: string; arrival_at: Date | null }>(
-      "select job_id,method,gross,net,status,arrival_at from stripe_sandbox.payouts where business_id=$1 order by created_at desc limit 30",
-      [business.id],
-    );
-    const lots = seller ? await eligibleLots(db, business.id) : [];
-    const quote = rowId.safeParse(query.cashout).success ? await one<{ id: string; gross: number; fee: number; net: number; destination_last4: string | null }>(db,
-      `select id,gross,fee,net,destination_last4 from stripe_sandbox.payout_quotes
-      where id=$1 and business_id=$2 and expires_at>now() and consent_at is null`, [query.cashout, business.id]) : undefined;
-    const pending = await one<{ cents: number }>(db, `select coalesce(sum(case when c.phase='deposit' then s.deposit else s.labor+s.materials-s.deposit end),0)::integer cents
-      from stripe_sandbox.charges c join stripe_sandbox.checkouts ck on ck.id=c.checkout_id
-      join stripe_sandbox.snapshots s on s.id=ck.snapshot_id join stripe_sandbox.booking_status b on b.id=c.booking_id
-      left join stripe_sandbox.transfers t on t.charge_id=c.id where s.business_id=$1 and b.status='completed'
-      and c.disposition='accepted' and c.external_refunded=0 and (t.job_id is null or (t.amount>0 and not t.connected_available))`, [business.id]);
-    const charges = seller ? (await db.query<{ id: string; phase: string; gross: number; disposition: string; recorded_at: Date; receipt_url: string | null; external_refunded: number }>(
-      "select c.id,c.phase,c.gross,c.disposition,c.recorded_at,to_jsonb(c)->>'receipt_url' receipt_url,c.external_refunded from stripe_sandbox.charges c join stripe_sandbox.checkouts ck on ck.id=c.checkout_id join stripe_sandbox.snapshots s on s.id=ck.snapshot_id where s.business_id=$1 order by c.recorded_at desc limit 30",
-      [business.id],
-    )).rows : [];
-    return { seller, payouts: payouts.rows, charges, available: lots.reduce((sum, lot) => sum + lot.available, 0), pending: pending?.cents ?? 0, quote };
-  });
-  if (!data.seller) return <><h1>Sandbox earnings</h1><SandboxConnectPanel status="Connect a Stripe test account to enable payment readiness, checkout and payouts." notice={query.connect} /></>;
-  const trust = await readTrust("professional",business.id);
+  let data: Awaited<ReturnType<typeof loadEarnings>>;
+  try {
+    data = await loadEarnings(config, business.id, query);
+  } catch (error) {
+    console.error("[sandbox-earnings-load]", error instanceof Error ? error.message.slice(0, 180) : "unknown error");
+    return <><h1>Sandbox earnings</h1><section className="panel stack"><h2>Payment data unavailable</h2>
+      <p role="status">We could not load sandbox payment data. Refresh this page; if it continues, confirm the hosted database migration and worker connection.</p>
+      <SandboxConnectPanel status="Payment readiness could not be checked." notice={query.connect} />
+    </section></>;
+  }
+  const connectionStatus = !data.seller ? "Not connected" : data.seller.paused_reason ? "Action required" : data.seller.active ? "Ready" : "Onboarding incomplete";
+  const connectionReason = data.seller?.paused_reason ?? "Create a Stripe sandbox account to enable payment-required bookings.";
+  const trust = data.seller ? await readTrust("professional", business.id) : { restrictedCases: [], providerRestrictions: [] };
   return <>
     <Link className="back-link" href="/pro/calendar">← Back to calendar</Link>
     <h1>Sandbox earnings</h1>
+    <section className="panel stack">
+      <h2>Payment readiness</h2>
+      <p><strong>{connectionStatus}</strong> · {connectionReason}</p>
+      <p>{money(data.pending)} pending funds · {money(data.available)} available funds</p>
+      <p>{data.payouts.length} payout records · {data.charges.length} transactions</p>
+      {!data.seller && <SandboxConnectPanel status="No Stripe sandbox account is associated yet." notice={query.connect} />}
+      {data.seller && <SandboxConnectPanel accountId={data.seller.account_id} status={connectionReason} notice={query.connect} ready={data.seller.active && !data.seller.paused_reason} />}
+    </section>
+    {!data.seller ? <section className="panel stack"><h2>Sandbox payout history</h2><p>No sandbox payouts yet.</p></section> : <>
     <section className="panel stack">
       <p>{money(data.pending)} gross service funds pending settlement or release</p>
       <p>{money(data.available)} released booking funds before provider eligibility checks</p>
@@ -87,5 +86,29 @@ export default async function Earnings({ searchParams }: { searchParams: Promise
         {item.arrival_at && ` · Stripe estimate ${bookingTime(item.arrival_at.toISOString(), business.timezone)}`}
       </p>)}
     </section>
-  </>;
+    </>}</>;
+}
+
+async function loadEarnings(config: NonNullable<ReturnType<typeof sandboxConfig>>, businessId: string, query: { cashout?: string }) {
+  return sandboxDb(config, async (db) => {
+    const seller = await one<Seller>(db, "select * from stripe_sandbox.sellers where business_id=$1", [businessId]);
+    const payouts = await db.query<{ job_id: string; method: string; gross: number; net: number; status: string; arrival_at: Date | null }>(
+      "select job_id,method,gross,net,status,arrival_at from stripe_sandbox.payouts where business_id=$1 order by created_at desc limit 30",
+      [businessId],
+    );
+    const lots = seller ? await eligibleLots(db, businessId) : [];
+    const quote = rowId.safeParse(query.cashout).success ? await one<{ id: string; gross: number; fee: number; net: number; destination_last4: string | null }>(db,
+      `select id,gross,fee,net,destination_last4 from stripe_sandbox.payout_quotes
+      where id=$1 and business_id=$2 and expires_at>now() and consent_at is null`, [query.cashout, businessId]) : undefined;
+    const pending = await one<{ cents: number }>(db, `select coalesce(sum(case when c.phase='deposit' then s.deposit else s.labor+s.materials-s.deposit end),0)::integer cents
+      from stripe_sandbox.charges c join stripe_sandbox.checkouts ck on ck.id=c.checkout_id
+      join stripe_sandbox.snapshots s on s.id=ck.snapshot_id join stripe_sandbox.booking_status b on b.id=c.booking_id
+      left join stripe_sandbox.transfers t on t.charge_id=c.id where s.business_id=$1 and b.status='completed'
+      and c.disposition='accepted' and c.external_refunded=0 and (t.job_id is null or (t.amount>0 and not t.connected_available))`, [businessId]);
+    const charges = seller ? (await db.query<{ id: string; phase: string; gross: number; disposition: string; recorded_at: Date; receipt_url: string | null; external_refunded: number }>(
+      "select c.id,c.phase,c.gross,c.disposition,c.recorded_at,to_jsonb(c)->>'receipt_url' receipt_url,c.external_refunded from stripe_sandbox.charges c join stripe_sandbox.checkouts ck on ck.id=c.checkout_id join stripe_sandbox.snapshots s on s.id=ck.snapshot_id where s.business_id=$1 order by c.recorded_at desc limit 30",
+      [businessId],
+    )).rows : [];
+    return { seller, payouts: payouts.rows, charges, available: lots.reduce((sum, lot) => sum + lot.available, 0), pending: pending?.cents ?? 0, quote };
+  });
 }

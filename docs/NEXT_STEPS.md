@@ -33,3 +33,17 @@ After these decisions, the next pass may configure encrypted staging secrets, ru
 `HOSTED_STRIPE_SANDBOX_REPORT.md` and [HOSTED_PAYMENT_UI_REPORT.md](HOSTED_PAYMENT_UI_REPORT.md) document the isolated staging receiver, worker and repaired hosted payment UI. Apply the new Supabase migrations (including `20261224150000_hosted_stripe_sandbox_ui.sql`), provision the restricted `beauty_sandbox_worker` login, deploy the `stripe-sandbox-webhook` Edge Function, create the Stripe **sandbox** webhook endpoint, and add the encrypted Vercel/GitHub sandbox variables. Then use the exact professional/customer navigation in those reports for the invitation-only test-card walkthrough. Require a signed webhook, a successful protected-worker JSON response, exact-cent reconciliation, and normal settlement/eligibility gates before testing refunds, transfers or payouts. Keep live keys, marketplace discovery, pilot enrollment and external access disabled.
 
 Do not authorize live payment keys, customer payouts, marketplace discovery or production deployment from this document. Stop for review before a live-money pilot.
+
+## Hosted payment journey repair (current review)
+
+See [HOSTED_PAYMENT_JOURNEY_REPAIR_REPORT.md](HOSTED_PAYMENT_JOURNEY_REPAIR_REPORT.md). The local implementation now creates/reuses sandbox Connect associations server-side, exposes zero-transaction earnings/readiness and an Express Dashboard link, separates scheduling-only bookings, and provides a constrained recovery checkout for confirmed unpaid test bookings.
+
+Before calling this complete, the owner must:
+
+1. Apply and verify migration `20261224170000_hosted_payment_journey_repair.sql` on Supabase project `yexvdwjftmwnykexmgda` using an authorized migration path.
+2. Deploy the latest commit to the protected staging alias and confirm the production-target environment contains the restricted worker database URI and sandbox Stripe variables.
+3. As the professional, open `/pro/earnings`, create or refresh the sandbox Connect association, complete test onboarding if required, and verify the Express Dashboard button.
+4. As the customer, open the confirmed unpaid test booking, use “Recover sandbox deposit checkout” (or accept a new quote with “Accept quote and pay deposit”), complete Stripe’s test-card Checkout, and wait for the signed webhook worker.
+5. Verify the stylist earnings page shows the captured transaction and pending funds, then record the Checkout Session, charge and ledger IDs without exposing secrets.
+
+The final hosted transaction remains an explicit review gate. Do not enable live money, marketplace discovery, external pilot access or production deployment.
