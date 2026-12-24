@@ -8,7 +8,7 @@ try {
   dispatchUrl = null;
 }
 
-if (!dispatchUrl || dispatchUrl.protocol !== "https:" || dispatchUrl.pathname !== "/api/internal/notifications/dispatch") {
+if (!dispatchUrl || dispatchUrl.protocol !== "https:" || dispatchUrl.pathname !== "/api/internal/notifications/dispatch" || dispatchUrl.search || dispatchUrl.hash || dispatchUrl.username || dispatchUrl.password) {
   console.error("NOTIFICATION_DISPATCH_URL must be an HTTPS URL ending in /api/internal/notifications/dispatch.");
   process.exitCode = 78;
 } else if (!secret || !oidc) {

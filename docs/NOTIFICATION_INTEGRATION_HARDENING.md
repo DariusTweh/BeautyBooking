@@ -54,7 +54,7 @@ Owner dashboard steps:
 3. Scope it to repository `DariusTweh/BeautyBooking`; target environment `Preview` only.
 4. Set the Trusted Source audience to `https://github.com/DariusTweh`. If claim restrictions are available, restrict `repository` to `DariusTweh/BeautyBooking` and `workflow_ref` to `.github/workflows/notification-worker.yml` on `refs/heads/main`.
 5. Do not enable Protection Bypass for Automation for this integration and do not put a bypass token in any URL.
-6. In GitHub → repository Settings → Secrets and variables → Actions, set `NOTIFICATION_DISPATCH_URL` to `https://beauty-booking-staging-preview.vercel.app/api/internal/notifications/dispatch` and `F2_CRON_SECRET` to a new random value of at least 24 characters.
+6. In GitHub → repository Settings → Secrets and variables → Actions, set `NOTIFICATION_DISPATCH_URL` to `https://beauty-booking-staging-preview.vercel.app/api/internal/notifications/dispatch` (no query string) and `F2_CRON_SECRET` to the exact same random value of at least 24 characters used by the encrypted Vercel `F1_CRON_SECRET` variable in the target deployment environment. A mismatch returns 401 by design.
 
 ## 3. Resend webhook receiver
 
