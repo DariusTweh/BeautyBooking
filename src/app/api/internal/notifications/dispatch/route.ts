@@ -34,6 +34,9 @@ export async function POST(request: Request) {
     return Response.json(result, { status: result.status === "unconfigured" ? 503 : 200, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     await reportOperationalError("notification_dispatch_failed", error);
-    return new Response(null, { status: 503, headers: { "Cache-Control": "no-store", "x-notification-error-stage": "dispatch" } });
+    const response = new Response(null, { status: 503, headers: { "Cache-Control": "no-store", "x-notification-error-stage": "dispatch" } });
+    const message = error instanceof Error ? error.message.replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "postgres://[redacted]").slice(0, 240) : "unknown";
+    response.headers.set("x-notification-dispatch-debug", message);
+    return response;
   }
 }

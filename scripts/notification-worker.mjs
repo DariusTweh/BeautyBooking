@@ -36,6 +36,7 @@ if (!dispatchUrl || dispatchUrl.protocol !== "https:" || dispatchUrl.pathname !=
     xNotificationAuthDebug: response.headers.get("x-notification-auth-debug"),
     xNotificationErrorStage: response.headers.get("x-notification-error-stage"),
     xNotificationEnvDebug: response.headers.get("x-notification-env-debug"),
+    xNotificationDispatchDebug: response.headers.get("x-notification-dispatch-debug"),
     locationPresent: Boolean(response.headers.get("location")),
     body: body.slice(0, 240),
   });
