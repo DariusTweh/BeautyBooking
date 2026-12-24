@@ -33,10 +33,6 @@ if (!dispatchUrl || dispatchUrl.protocol !== "https:" || dispatchUrl.pathname !=
     xVercelError: response.headers.get("x-vercel-error"),
     xVercelId: response.headers.get("x-vercel-id"),
     xMatchedPath: response.headers.get("x-matched-path"),
-    xNotificationAuthDebug: response.headers.get("x-notification-auth-debug"),
-    xNotificationErrorStage: response.headers.get("x-notification-error-stage"),
-    xNotificationEnvDebug: response.headers.get("x-notification-env-debug"),
-    xNotificationDispatchDebug: response.headers.get("x-notification-dispatch-debug"),
     locationPresent: Boolean(response.headers.get("location")),
     body: body.slice(0, 240),
   });

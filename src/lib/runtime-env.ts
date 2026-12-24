@@ -31,10 +31,7 @@ export type RuntimeEnv = z.infer<typeof definition>;
 
 export function runtimeEnv(env: Readonly<Record<string, string | undefined>> = process.env): RuntimeEnv {
   const parsed = definition.safeParse(env);
-  if (!parsed.success) {
-    const keys = parsed.error.issues.map(issue => issue.path.join(".")).filter(Boolean).join(",");
-    throw new Error(`Invalid deployment configuration keys: ${keys || "unknown"}`);
-  }
+  if (!parsed.success) throw new Error("Invalid deployment configuration. Check the F1 environment variables.");
   const value = parsed.data;
   if (value.LIVE_PAYMENTS_ENABLED === "true") {
     throw new Error("Live payment collection is disabled during Pass F1.");

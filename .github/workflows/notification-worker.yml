@@ -29,11 +29,6 @@ jobs:
           VERCEL_OIDC_AUDIENCE: https://github.com/DariusTweh
           VERCEL_TRUSTED_OIDC_IDP_TOKEN: ${{ steps.vercel-oidc.outputs.token }}
         run: node scripts/verify-github-oidc-claims.mjs
-      - name: Check bearer secret shape without printing it
-        env:
-          F2_CRON_SECRET: ${{ secrets.F2_CRON_SECRET }}
-        run: |
-          node -e 'const secret = process.env.F2_CRON_SECRET ?? ""; console.log(JSON.stringify({length: secret.length, leadingWhitespace: /^\\s/.test(secret), trailingWhitespace: /\\s$/.test(secret)}));'
       - name: Dispatch notification outbox
         env:
           NOTIFICATION_DISPATCH_URL: ${{ secrets.NOTIFICATION_DISPATCH_URL }}
