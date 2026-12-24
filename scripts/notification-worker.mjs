@@ -26,6 +26,7 @@ if (!dispatchUrl || dispatchUrl.protocol !== "https:" || dispatchUrl.pathname !=
     headers,
     redirect: "manual",
   });
+  const body = await response.text();
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   const diagnostics = JSON.stringify({
     contentType: contentType || null,
@@ -34,6 +35,7 @@ if (!dispatchUrl || dispatchUrl.protocol !== "https:" || dispatchUrl.pathname !=
     xMatchedPath: response.headers.get("x-matched-path"),
     xNotificationAuthDebug: response.headers.get("x-notification-auth-debug"),
     locationPresent: Boolean(response.headers.get("location")),
+    body: body.slice(0, 240),
   });
 
   if (response.status >= 300 && response.status < 400) {
@@ -46,7 +48,6 @@ if (!dispatchUrl || dispatchUrl.protocol !== "https:" || dispatchUrl.pathname !=
     console.error(`Notification worker failed: expected application/json, received ${contentType || "missing content type"}.`);
     process.exitCode = 1;
   } else {
-    const body = await response.text();
     let payload;
     try {
       payload = JSON.parse(body);
