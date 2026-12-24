@@ -24,9 +24,19 @@ try {
 
   const grants = await db.query(`select has_function_privilege('beauty_sandbox_worker','platform_ops.claim_finance_execution(integer)','execute') as claim,
     has_function_privilege('beauty_sandbox_worker','platform_ops.finish_finance_execution(uuid,text,text,text)','execute') as finish,
-    has_function_privilege('authenticated','platform_ops.queue_finance_execution(uuid)','execute') as queue`);
-  assert.deepEqual(grants.rows[0], { claim: true, finish: true, queue: true });
-  console.log(JSON.stringify({ operational_tables: tableNames.length, private_bucket: storageEnabled, retention_trigger: true, finance_worker_grants: true }));
+    has_function_privilege('authenticated','platform_ops.queue_finance_execution(uuid)','execute') as queue,
+    has_function_privilege('beauty_notification_worker','platform_ops.notification_claim(integer)','execute') as notification_claim,
+    has_function_privilege('beauty_notification_worker','platform_ops.notification_mark_sent(uuid,text)','execute') as notification_sent,
+    has_function_privilege('beauty_notification_worker','platform_ops.notification_mark_failed(uuid,text)','execute') as notification_failed,
+    has_function_privilege('beauty_notification_worker','platform_ops.notification_apply_delivery(text,text,text,jsonb,timestamptz)','execute') as notification_delivery,
+    has_table_privilege('beauty_notification_worker','platform_ops.notification_outbox','select') as notification_table_select,
+    has_table_privilege('beauty_notification_worker','auth.users','select') as auth_table_select`);
+  assert.deepEqual(grants.rows[0], {
+    claim: true, finish: true, queue: true,
+    notification_claim: true, notification_sent: true, notification_failed: true,
+    notification_delivery: true, notification_table_select: false, auth_table_select: false,
+  });
+  console.log(JSON.stringify({ operational_tables: tableNames.length, private_bucket: storageEnabled, retention_trigger: true, finance_worker_grants: true, restricted_notification_role: true }));
 } finally {
   await db.end();
 }

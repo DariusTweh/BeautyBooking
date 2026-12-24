@@ -8,10 +8,18 @@ Pass F2 hardens the existing staging code and hosted Supabase project. Marketpla
 
 ## Delivered
 
+### Notification integration hardening follow-up
+
+- Added migration `20261224033113_f2_notification_worker_rpcs.sql`, creating the dedicated `beauty_notification_worker` role as `NOLOGIN`, `NOINHERIT`, `NOBYPASSRLS`. The dispatcher now uses restricted claim/sent/failed RPCs and never directly reads `auth.users` or notification tables.
+- Added a service-role-only `public.resend_webhook_ingest` wrapper and a dedicated Supabase Edge Function receiver at `/functions/v1/resend-webhook`. Resend can reach this receiver without a Vercel bypass URL; the receiver validates Svix signatures before calling the database wrapper.
+- Updated GitHub Actions to request a short-lived OIDC token and send `x-vercel-trusted-oidc-idp-token` to the protected Vercel dispatch route. Vercel Trusted Sources are supported on Hobby; the app-level `F2_CRON_SECRET` remains a second check.
+
+These integration changes are committed but await owner dashboard configuration and a provider delivery test. They do not enable live payments.
+
 ### Security and operations
 
 - Added an Upstash Redis-compatible distributed request limiter. It uses an atomic `INCR`/`EXPIRE` pipeline when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are configured, with a bounded fail-safe local limiter when they are absent or unavailable. Hosted Redis enforcement is implemented but not active until the owner provisions it.
-- Applied migrations `20261223231136_pass_f2_hardening`, `20261223231737_pass_f2_advisor_fix` and `20261223232754_pass_f2_pilot_controls` to Supabase project `yexvdwjftmwnykexmgda`. Remote migration history matches all 19 repository migrations.
+- Applied migrations `20261223231136_pass_f2_hardening`, `20261223231737_pass_f2_advisor_fix`, `20261223232754_pass_f2_pilot_controls`, `20261224033113_f2_notification_worker_rpcs` and `20261224033813_f2_resend_receiver_wrapper` to Supabase project `yexvdwjftmwnykexmgda`. Remote migration history matches all 21 repository migrations.
 - Verified hosted RLS on `platform_ops.finance_executions`, `platform_ops.notification_delivery_events`, `platform_ops.operational_alerts` and `trust_ops.attachments`.
 - Verified the hosted `booking-attachments` bucket is private, limited to 2 MB, and restricted to PNG/JPEG MIME types. F2 adds PNG/JPEG magic-byte validation before accepting an attachment and purges expired private objects before deleting metadata.
 - Added operational alert records, redacted optional error-ingest reporting, audit entries for finance execution queueing, and worker-only claim/finish functions. Contested money actions still require finance-staff approval; AI has no final financial authority.
@@ -21,7 +29,7 @@ Pass F2 hardens the existing staging code and hosted Supabase project. Marketpla
 
 - Resend dispatch now stores the provider message ID, preserves idempotent outbox dedupe and retry behavior, and accepts signed Svix/Resend delivery, bounce, complaint and failure webhooks. Delivery events are unique by provider event ID and raise an operational alert on failure.
 - Replaced the Vercel Hobby daily cron with `.github/workflows/notification-worker.yml`, scheduled every five minutes and available by manual dispatch. The worker remains inert until the owner configures `NOTIFICATION_DISPATCH_URL` and `F2_CRON_SECRET` GitHub secrets.
-- Actual Resend delivery, retry against a live provider, bounce handling and webhook receipt were **not claimed** because no Resend key, verified sender/domain, webhook secret or notification database URL was supplied in this pass. Unit signature and outbox behavior are covered.
+- Actual Resend delivery, retry against a live provider, bounce handling and webhook receipt remain **owner-configuration gates**. The dedicated receiver is implemented, but it has not been deployed or given its signing secret in this pass.
 - SMS remains optional and disabled; no provider credentials or consent state was enabled.
 
 ### Financial operations
@@ -53,7 +61,7 @@ Pass F2 hardens the existing staging code and hosted Supabase project. Marketpla
 | Chromium browser suite | **10 passed** |
 | WebKit browser suite | **10 passed** |
 | Pixel 7 / Android Chrome emulation | **1 passed** |
-| Hosted migration history | **19/19 matched** |
+| Hosted migration history | **21/21 matched** |
 | Hosted RLS/Storage inspection | **passed** |
 
 ## Unresolved owner actions and risks
@@ -61,7 +69,7 @@ Pass F2 hardens the existing staging code and hosted Supabase project. Marketpla
 1. Rotate the legacy Supabase API keys exposed in the earlier local CLI diagnostic. None were committed or sent to Vercel, but rotation is still required.
 2. Revoke the temporary Vercel automation-bypass secret created by the protected smoke check under Project Settings → Deployment Protection.
 3. Configure Upstash credentials before relying on distributed rate limiting across multiple instances; the current fallback is intentionally conservative but process-local.
-4. Configure and verify Resend sender/domain, API key, webhook secret, notification DB URL and GitHub worker secrets. Confirm bounce/complaint support and duplicate delivery behavior with provider test events.
+4. Follow `NOTIFICATION_INTEGRATION_HARDENING.md`: set the dedicated role password/SSL URI, configure GitHub Trusted Sources/OIDC, deploy the Supabase Edge receiver, and configure Resend sender/domain, API key and webhook secret. Confirm bounce/complaint support and duplicate delivery behavior with provider test events.
 5. Verify Supabase Auth redirect allow-list entries for the protected Preview URL in the dashboard. The public Auth settings endpoint was healthy, but the allow-list itself was not inferred from that endpoint.
 6. Configure an error-ingest destination and on-call alert routing, or document an equivalent hosted monitor.
 7. Run Storage backup/restore and retention-purge drills; assign recovery RTO/RPO owners. No backup or restore automation was enabled by F2.
@@ -72,7 +80,7 @@ Pass F2 hardens the existing staging code and hosted Supabase project. Marketpla
 
 - No live Stripe keys, real payments, customer payouts, live transfers or deployment to production.
 - No marketplace discovery activation.
-- No claim of actual Resend delivery or real-device Safari testing.
+- No claim of actual Resend delivery or real-device Safari testing; both remain owner verification gates.
 - No automatic or AI-controlled financial decision that removes money from a customer or professional.
 
 See [PILOT_READINESS_CHECKLIST.md](PILOT_READINESS_CHECKLIST.md) and [NEXT_STEPS.md](NEXT_STEPS.md) for the review gate.

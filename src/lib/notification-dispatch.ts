@@ -1,4 +1,4 @@
-import { Pool, type PoolClient } from "pg";
+import { Pool } from "pg";
 import { runtimeEnv } from "@/lib/runtime-env";
 
 type OutboxRow = {
@@ -66,46 +66,27 @@ async function sendSms(row: OutboxRow, env: ReturnType<typeof runtimeEnv>) {
   return typeof payload.sid === "string" ? payload.sid : null;
 }
 
-async function claim(client: PoolClient, limit: number) {
-  await client.query("begin");
-  const { rows } = await client.query<OutboxRow>(`
-    select o.id,o.recipient,u.email,p.phone_e164 as phone,o.channel,o.purpose,o.payload,o.attempts
-    from platform_ops.notification_outbox o
-    join auth.users u on u.id=o.recipient
-    left join platform_ops.notification_preferences p on p.user_id=o.recipient
-    where (o.status in ('queued','failed') or (o.status='sending' and o.updated_at<clock_timestamp()-interval '10 minutes'))
-      and o.next_attempt_at<=clock_timestamp() and o.attempts<8
-    order by o.created_at for update of o skip locked limit $1`, [limit]);
-  if (rows.length) {
-    await client.query(`update platform_ops.notification_outbox set status='sending',attempts=attempts+1,updated_at=clock_timestamp() where id=any($1::uuid[])`, [rows.map(row => row.id)]);
-  }
-  await client.query("commit");
-  return rows;
-}
-
 export async function dispatchNotifications(limit = 25) {
   const env = runtimeEnv();
   if (!env.F1_NOTIFICATION_DATABASE_URL || !env.RESEND_API_KEY || !env.EMAIL_FROM) {
     return { status: "unconfigured" as const, dispatched: 0, message: "Notification database, Resend key and sender are required." };
   }
   const pool = new Pool({ connectionString: env.F1_NOTIFICATION_DATABASE_URL, max: 2, connectionTimeoutMillis: 5_000 });
-  const client = await pool.connect();
   try {
-    const rows = await claim(client, Math.max(1, Math.min(limit, 100)));
+    const { rows } = await pool.query<OutboxRow>("select * from platform_ops.notification_claim($1)", [Math.max(1, Math.min(limit, 100))]);
     let dispatched = 0;
     for (const row of rows) {
       try {
         const providerId = row.channel === "email" ? await sendEmail(row, env) : await sendSms(row, env);
-        await client.query(`update platform_ops.notification_outbox set status='sent',provider_id=coalesce($2,provider_id),sent_at=clock_timestamp(),updated_at=clock_timestamp(),last_error=null where id=$1`, [row.id, providerId]);
+        await pool.query("select platform_ops.notification_mark_sent($1,$2)", [row.id, providerId]);
         dispatched += 1;
       } catch (error) {
         const message = error instanceof Error ? error.message.slice(0, 500) : "provider error";
-        await client.query(`update platform_ops.notification_outbox set status='failed',last_error=$2,next_attempt_at=clock_timestamp()+make_interval(mins=>least(60,power(2,attempts)::integer)),updated_at=clock_timestamp() where id=$1`, [row.id, message]);
+        await pool.query("select platform_ops.notification_mark_failed($1,$2)", [row.id, message]);
       }
     }
     return { status: "ok" as const, dispatched, claimed: rows.length };
   } finally {
-    client.release();
     await pool.end();
   }
 }
