@@ -19,7 +19,7 @@ This pass prepares the existing C2/E2.5 payment engine for isolated hosted stagi
 - `npm run lint`: passing.
 - `npm run typecheck`: passing.
 - `git diff --check`: passing.
-- An unauthenticated request to the stable staging worker returned the expected Vercel Deployment Protection `401` JSON. No bypass was created. The authenticated OIDC workflow cannot be claimed successful until the owner applies the migration/function and supplies the staging secrets below.
+- An unauthenticated request to the stable staging worker returned the expected Vercel Deployment Protection `401` JSON. A Vercel CLI probe briefly created an automation-bypass secret automatically; it was revoked immediately and the project was rechecked with zero bypass secrets. The authenticated OIDC workflow cannot be claimed successful until the owner applies the migration/function and supplies the staging secrets below.
 
 ## Owner configuration required
 
