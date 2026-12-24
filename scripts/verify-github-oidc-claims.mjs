@@ -33,6 +33,15 @@ const issuerMatches = claims.iss === expectedIssuer;
 const subjectMatches = claims.sub === expectedSubject;
 
 if (!audienceMatches || !repositoryMatches || !issuerMatches || !subjectMatches || !workflowRef.endsWith(expectedWorkflowSuffix)) {
+  console.error(JSON.stringify({
+    iss: claims.iss ?? null,
+    sub: claims.sub ?? null,
+    aud: claims.aud ?? null,
+    repository: claims.repository ?? null,
+    workflow_ref: claims.workflow_ref ?? null,
+    ref: claims.ref ?? null,
+    matches: { audienceMatches, repositoryMatches, issuerMatches, subjectMatches, workflowRefMatches: workflowRef.endsWith(expectedWorkflowSuffix) },
+  }));
   console.error("GitHub OIDC claims did not match the configured Vercel Trusted Source.");
   process.exit(1);
 }
