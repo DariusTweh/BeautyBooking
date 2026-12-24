@@ -35,7 +35,13 @@ export async function POST(request: Request) {
   } catch (error) {
     await reportOperationalError("notification_dispatch_failed", error);
     const response = new Response(null, { status: 503, headers: { "Cache-Control": "no-store", "x-notification-error-stage": "dispatch" } });
-    const message = error instanceof Error ? error.message.replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "postgres://[redacted]").slice(0, 240) : "unknown";
+    const diagnostic = error && typeof error === "object" ? error as { message?: unknown; detail?: unknown; hint?: unknown; code?: unknown } : {};
+    const message = JSON.stringify({
+      message: typeof diagnostic.message === "string" ? diagnostic.message.replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "postgres://[redacted]").slice(0, 180) : "unknown",
+      detail: typeof diagnostic.detail === "string" ? diagnostic.detail.slice(0, 180) : null,
+      hint: typeof diagnostic.hint === "string" ? diagnostic.hint.slice(0, 120) : null,
+      code: typeof diagnostic.code === "string" ? diagnostic.code : null,
+    });
     response.headers.set("x-notification-dispatch-debug", message);
     return response;
   }
