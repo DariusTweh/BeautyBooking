@@ -29,8 +29,10 @@ const workflowRef = typeof claims.workflow_ref === "string" ? claims.workflow_re
 const expectedWorkflowSuffix = ".github/workflows/notification-worker.yml@refs/heads/main";
 const repositoryMatches = claims.repository === expectedRepository;
 const issuerMatches = claims.iss === expectedIssuer;
+const [expectedOwner, expectedRepo] = expectedRepository.split("/");
 const subjectMatches = typeof claims.sub === "string" &&
-  claims.sub.includes(expectedRepository) &&
+  claims.sub.startsWith(`repo:${expectedOwner}@`) &&
+  claims.sub.includes(`/${expectedRepo}@`) &&
   claims.sub.endsWith(":ref:refs/heads/main");
 
 if (!audienceMatches || !repositoryMatches || !issuerMatches || !subjectMatches || !workflowRef.endsWith(expectedWorkflowSuffix)) {
