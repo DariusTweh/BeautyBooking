@@ -22,6 +22,18 @@ This pass prepares the existing C2/E2.5 payment engine for isolated hosted stagi
 - `git diff --check`: passing.
 - An unauthenticated request to the stable staging worker returned the expected Vercel Deployment Protection `401` JSON. A Vercel CLI probe briefly created an automation-bypass secret automatically; it was revoked immediately and the project was rechecked with zero bypass secrets. The authenticated OIDC workflow cannot be claimed successful until the owner applies the migration/function and supplies the staging secrets below.
 
+## Hosted worker authentication incident resolved
+
+The failed run returned an empty `401` with no content type. That response shape is the application route's deliberate unauthenticated response, not Vercel Deployment Protection (which returns a JSON protection document). The GitHub OIDC claims and Trusted Sources rule were already correct. The stable custom alias was pinned to an older deployment created before `STRIPE_WORKER_CRON_SECRET` was added, so that deployment saw no configured secret and rejected every request.
+
+The stable alias was moved to the current protected deployment, and the worker script now reports sanitized `content-type`, `x-vercel-error`, `x-vercel-id`, `x-matched-path`, redirect presence and response body diagnostics on failures. The hosted workflow was rerun successfully:
+
+```text
+Stripe sandbox worker completed: {"status":"ok","busy":false,"inbox":0,"submitted":0}
+```
+
+The run also verified the exact Trusted Sources claims: issuer `https://token.actions.githubusercontent.com`, audience `https://github.com/DariusTweh`, repository `DariusTweh/BeautyBooking`, main-branch subject, and workflow ref `.github/workflows/stripe-sandbox-worker.yml@refs/heads/main`.
+
 ## Owner configuration required
 
 1. Apply all migrations to project `yexvdwjftmwnykexmgda`, including `20261224120000_hosted_stripe_sandbox_receiver.sql`.
