@@ -12,6 +12,7 @@ This pass prepares the existing C2/E2.5 payment engine for isolated hosted stagi
 - Added a separate public Supabase Edge Function at `https://yexvdwjftmwnykexmgda.supabase.co/functions/v1/stripe-sandbox-webhook`. It verifies Stripe's raw-body signature and timestamp, rejects live/unsupported/conflicting events, and inserts only an idempotent event identity into the private inbox through a service-role RPC. Stripe never needs a Vercel Deployment Protection bypass.
 - Added GitHub Actions OIDC dispatch for the worker using the existing Vercel Trusted Sources configuration. Redirects, non-2xx responses, HTML, invalid JSON, and contract mismatches fail the job.
 - Added the restricted-role/RPC migration `20261224120000_hosted_stripe_sandbox_receiver.sql` and the Supabase function configuration. Existing ledger, settlement, commission, refund, transfer, payout, and idempotency code was not bypassed or rewritten.
+- Published commit `1a34ca4` as Vercel deployment `dpl_En5eh6JfkUUU4R6RHz5yVREDWJDC`; `beauty-booking-staging-preview.vercel.app` points to that protected deployment. The documentation follow-up is commit `6539297`.
 
 ## Verification
 
