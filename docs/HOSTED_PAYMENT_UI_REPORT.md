@@ -27,6 +27,7 @@ The missing hosted payment journey was repaired using the existing C2/E2.5 ledge
 - `npm run typecheck`: passing.
 - `npm run build`: passing locally.
 - `npm run test:e2e`: 12 passing, including the new mobile quote-breakdown/Checkout-entry test, booking regression, invitation privacy, accessibility, responsive layouts and Android Chrome emulation.
+- Targeted `scripts/test-stripe-sandbox-db.mjs`: 7 passing, covering signed Checkout capture, expired holds/refunds, cancellation refunds, settled-only transfers, instant payout guards and dispute reversals. The full `npm run test:db` chain also passed its public, booking, finance, Stripe sandbox, trust and group infrastructure sections; its pre-existing group-pay fixture is not isolated from stale local plans and reported 12 expired plans instead of the one created by that test. No hosted data was changed by this local-only failure.
 - Commit: `a124a52`.
 - Protected staging alias: `https://beauty-booking-staging-preview.vercel.app`.
 - The stable alias points to ready deployment `dpl_BKnpre42vnjSXpas16DCmhqy2Wbw` with Vercel Authentication enabled and zero protection-bypass secrets.
