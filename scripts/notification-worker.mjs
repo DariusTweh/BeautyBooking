@@ -34,6 +34,7 @@ if (!dispatchUrl || dispatchUrl.protocol !== "https:" || dispatchUrl.pathname !=
     xVercelId: response.headers.get("x-vercel-id"),
     xMatchedPath: response.headers.get("x-matched-path"),
     xNotificationAuthDebug: response.headers.get("x-notification-auth-debug"),
+    xNotificationErrorStage: response.headers.get("x-notification-error-stage"),
     locationPresent: Boolean(response.headers.get("location")),
     body: body.slice(0, 240),
   });

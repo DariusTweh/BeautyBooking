@@ -6,7 +6,11 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   let env;
-  try { env = runtimeEnv(); } catch { return new Response(null, { status: 503 }); }
+  try { env = runtimeEnv(); } catch {
+    const response = new Response(null, { status: 503 });
+    response.headers.set("x-notification-error-stage", "runtime-env");
+    return response;
+  }
   const configured = env.F1_CRON_SECRET;
   // Keep the app credential separate from the standard Authorization header,
   // which Vercel Deployment Protection may consume before forwarding a request.
@@ -29,6 +33,6 @@ export async function POST(request: Request) {
     return Response.json(result, { status: result.status === "unconfigured" ? 503 : 200, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     await reportOperationalError("notification_dispatch_failed", error);
-    return new Response(null, { status: 503, headers: { "Cache-Control": "no-store" } });
+    return new Response(null, { status: 503, headers: { "Cache-Control": "no-store", "x-notification-error-stage": "dispatch" } });
   }
 }
