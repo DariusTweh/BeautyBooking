@@ -81,7 +81,8 @@ export async function syncCharge(db: Client, stripe: Stripe, config: SandboxConf
     throw new Error("Captured charge and balance transaction disagree.");
   }
   await db.query(`update stripe_sandbox.charges set balance_txn=coalesce(balance_txn,$2),
-      external_refunded=greatest(external_refunded,$3) where id=$1`, [charge.id, cash?.id ?? null, charge.amount_refunded]);
+      external_refunded=greatest(external_refunded,$3), receipt_url=coalesce(receipt_url,$4) where id=$1`,
+    [charge.id, cash?.id ?? null, charge.amount_refunded, charge.receipt_url ?? null]);
 }
 
 export async function syncRefund(db: Client, stripe: Stripe, config: SandboxConfig, refund: Stripe.Refund) {

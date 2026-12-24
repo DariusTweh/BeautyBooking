@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Client } from "pg";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { addDays, localDate } from "../../src/lib/booking-format";
@@ -46,6 +47,17 @@ async function makeProfessional(page: Page, request: APIRequestContext, visibili
   await exceptions.getByRole("button", { name: "Save date exception" }).click();
   await expect(exceptions.getByText(`${day} · 9:00 AM to 5:00 PM`)).toBeVisible();
   return { slug, businessName, professional, suffix };
+}
+
+async function enrollSandboxSeller(slug: string, account: string) {
+  const connectionString = process.env.PASS_A_TEST_DB_URL;
+  if (!connectionString || new URL(connectionString).hostname !== "127.0.0.1") throw new Error("The fixture needs local Supabase.");
+  const db = new Client({ connectionString });
+  await db.connect();
+  try {
+    await db.query(`insert into stripe_sandbox.sellers(business_id,account_id,standard_after)
+      select id,$2,now() from public.businesses where slug=$1`, [slug, account]);
+  } finally { await db.end(); }
 }
 
 async function selectDay(page: Page) {
@@ -149,6 +161,38 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
     expect(errors).toEqual([]);
   } finally {
     await context.close();
+  }
+});
+
+test("hosted-style sandbox payment UI exposes the quote breakdown and checkout entry on mobile", async ({ browser, page: owner, request }) => {
+  test.skip(process.env.STRIPE_SANDBOX_ENABLED !== "true", "Run with the local sandbox engine enabled.");
+  test.setTimeout(90000);
+  const pro = await makeProfessional(owner, request, "public");
+  await enrollSandboxSeller(pro.slug, `acct_UI${pro.suffix.replaceAll("-", "")}`);
+  await owner.goto("/pro/earnings");
+  await expect(owner.getByRole("heading", { name: "Sandbox earnings" })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "Transaction history" })).toBeVisible();
+  const customerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const customer = await customerContext.newPage();
+  try {
+    await confirmAccount(customer, request, `pass-sandbox-customer-${pro.suffix}@example.test`);
+    await customer.goto(`/book/${pro.slug}`);
+    await selectDay(customer);
+    const bookingPath = await requestAppointment(customer, "10:00 AM UTC");
+    await owner.goto("/pro/calendar");
+    await owner.getByRole("link", { name: "Protective twists", exact: true }).click();
+    await owner.getByLabel("Quoted labor price (USD)").fill("82");
+    await owner.getByRole("button", { name: "Send quote and hold time" }).click();
+    await expect(owner.getByRole("heading", { name: "Quote awaiting acceptance" })).toBeVisible();
+    await customer.goto(bookingPath);
+    await expect(customer.getByRole("heading", { name: "Stripe sandbox payments" })).toBeVisible();
+    await expect(customer.getByText("Payment breakdown before confirmation")).toBeVisible();
+    await expect(customer.getByText("Deposit due now", { exact: false })).toBeVisible();
+    await expect(customer.getByText("One booking protection fee", { exact: false })).toBeVisible();
+    await expect(customer.getByRole("button", { name: "Open sandbox deposit checkout" })).toBeVisible();
+    expect(await customer.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  } finally {
+    await customerContext.close();
   }
 });
 

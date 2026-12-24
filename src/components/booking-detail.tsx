@@ -116,7 +116,7 @@ export async function BookingDetail({ id, professional, search }: {
       <p className="eyebrow">{professional ? "Professional calendar" : request.business_name}</p>
       <h1>{request.service_name}</h1>
       <p className="profile-byline"><strong className="status">{statusLabels[status]}</strong></p>
-      <p>{sandbox?.checkoutStarted || sandbox?.history.length ? "Booking with Stripe sandbox test payments." : "Scheduling only. No payment is collected here."}</p>
+      <p>{sandbox?.enrolled && !confirmed ? "Awaiting sandbox deposit before financial confirmation." : sandbox?.checkoutStarted || sandbox?.history.length ? "Booking with Stripe sandbox test payments." : "Scheduling only. No payment is collected here."}</p>
     </section>
     <section className="panel stack">
       <h2>{confirmed ? "Appointment time" : "Requested time"}</h2>
@@ -132,7 +132,7 @@ export async function BookingDetail({ id, professional, search }: {
       <p className="muted">Held until {bookingTime(currentOffer.expires_at, currentOffer.timezone)}.</p>
       <QuoteSummary quote={currentOffer} />
       {!professional && <>
-        {(!sandbox?.checkoutStarted || confirmed) && <AcceptQuoteForm request={id} quote={currentOffer.id} reschedule={!!confirmed} />}
+        {(!sandbox?.enrolled && (!sandbox?.checkoutStarted || confirmed)) && <AcceptQuoteForm request={id} quote={currentOffer.id} reschedule={!!confirmed} />}
         {confirmed && <BookingCommand id={id} command="reject_alternate" version={currentOffer.id} label="Keep original time" />}
       </>}
     </section>}

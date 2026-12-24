@@ -612,6 +612,8 @@ export type Database = {
       group_payment_complete: { Args: { wanted: string; place: string }; Returns: Json }
       group_payment_prepare: { Args: { wanted: string; installment: string }; Returns: Json }
       group_payment_external: { Args: { wanted: string; place: string; action: string }; Returns: Json }
+      stripe_sandbox_register_seller: { Args: { wanted_account: string }; Returns: boolean }
+      stripe_sandbox_set_seller_status: { Args: { wanted_account: string; ready: boolean; reason: string }; Returns: boolean }
       group_read: { Args: { scope: string; target?: string; private_link?: boolean }; Returns: Json }
       group_write: { Args: { command: string; payload: Json }; Returns: Json }
       trust_read: { Args: { scope: string; target?: string }; Returns: Json }

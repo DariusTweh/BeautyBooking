@@ -6,6 +6,7 @@ import type { ActionState } from "@/lib/action-state";
 import { getOwnBusiness, requireIdentity } from "@/lib/session";
 import { rowId } from "@/lib/validation";
 import { assertSandboxPlatform, sandboxConfig, stripeClient } from "@/lib/stripe-sandbox/config";
+import { inspectConnectedAccount } from "@/lib/stripe-sandbox/connect";
 import { ensureCheckout } from "@/lib/stripe-sandbox/checkout";
 import { acceptInstant, quoteInstant } from "@/lib/stripe-sandbox/payouts";
 import { one, sandboxDb } from "@/lib/stripe-sandbox/store";
@@ -72,4 +73,55 @@ export async function approveInstantQuote(quote: string, form: FormData) {
     redirect("/pro/earnings?notice=unavailable");
   }
   redirect("/pro/earnings?notice=queued");
+}
+
+export async function startSandboxConnect(form: FormData) {
+  const { client } = await requireIdentity();
+  const account = z.string().regex(/^acct_[A-Za-z0-9]+$/).safeParse(form.get("account-id"));
+  if (!account.success) redirect("/pro/earnings?connect=invalid");
+  let destination: string;
+  try {
+    const config = sandboxConfig();
+    if (!config) throw new Error();
+    const stripe = stripeClient(config);
+    const readiness = await inspectConnectedAccount(stripe, config, account.data);
+    if (readiness.ready) {
+      const result = await client.rpc("stripe_sandbox_set_seller_status", { wanted_account: account.data, ready: true, reason: readiness.reason });
+      if (result.error) throw result.error;
+      destination = "/pro/earnings?connect=ready";
+    } else {
+      const result = await client.rpc("stripe_sandbox_register_seller", { wanted_account: account.data });
+      if (result.error || result.data !== true) throw result.error ?? new Error("The sandbox seller could not be linked.");
+      const refresh = new URL("/pro/earnings?connect=refresh", config.origin).href;
+      const returned = new URL("/pro/earnings?connect=return", config.origin).href;
+      const link = await stripe.accountLinks.create({ account: account.data, refresh_url: refresh, return_url: returned, type: "account_onboarding" });
+      if (!link.url) throw new Error("The onboarding link was invalid.");
+      destination = link.url;
+    }
+  } catch {
+    redirect("/pro/earnings?connect=unavailable");
+  }
+  redirect(destination!);
+}
+
+export async function refreshSandboxConnect() {
+  const { client } = await requireIdentity();
+  let destination: string;
+  try {
+    const config = sandboxConfig();
+    const business = await getOwnBusiness();
+    if (!config || !business) throw new Error();
+    const seller = await sandboxDb(config, db => one<{ account_id: string }>(db,
+      "select account_id from stripe_sandbox.sellers where business_id=$1", [business.id]));
+    if (!seller) throw new Error();
+    const readiness = await inspectConnectedAccount(stripeClient(config), config, seller.account_id);
+    const result = await client.rpc("stripe_sandbox_set_seller_status", {
+      wanted_account: seller.account_id, ready: readiness.ready, reason: readiness.reason,
+    });
+    if (result.error) throw result.error;
+    destination = `/pro/earnings?connect=${readiness.ready ? "ready" : "restricted"}`;
+  } catch {
+    redirect("/pro/earnings?connect=unavailable");
+  }
+  redirect(destination!);
 }

@@ -10,6 +10,8 @@ This pass prepares the existing C2/E2.5 payment engine for isolated hosted stagi
 - Added strict Supabase TLS handling for the dedicated `beauty_sandbox_worker` login (including the Supabase pooler username form), certificate validation, HTTPS origin validation, and removal of connection-string SSL query options before passing the CA to `pg`.
 - Added a protected Vercel worker route at `/api/internal/stripe-sandbox/worker`. It requires a dedicated bearer secret, validates the sandbox platform account and `livemode=false`, then runs the existing idempotent C2/E2.5 worker. It returns only a sanitized JSON worker contract.
 - Added a separate public Supabase Edge Function at `https://yexvdwjftmwnykexmgda.supabase.co/functions/v1/stripe-sandbox-webhook`. It verifies Stripe's raw-body signature and timestamp, rejects live/unsupported/conflicting events, and inserts only an idempotent event identity into the private inbox through a service-role RPC. Stripe never needs a Vercel Deployment Protection bypass.
+- Added the hosted customer and professional payment surfaces without creating a second payment engine. Professionals can link an existing Stripe test connected account from Trust and payment readiness, open hosted Connect onboarding, refresh capability status, and review earnings, transactions, receipts, standard payout state and instant-cashout eligibility. Customers can see the service/deposit/protection-fee/balance breakdown, open the existing sandbox Checkout, see pending verification and retry states, and distinguish scheduling acceptance from financial confirmation.
+- Added `20261224150000_hosted_stripe_sandbox_ui.sql`. It exposes only owner-scoped, authenticated RPCs to register a test seller and refresh its readiness; it does not expose `auth.users`, service-role access or arbitrary seller updates. Charge receipt URLs are stored only after this migration is applied.
 - Added GitHub Actions OIDC dispatch for the worker using the existing Vercel Trusted Sources configuration. Redirects, non-2xx responses, HTML, invalid JSON, and contract mismatches fail the job.
 - Added the restricted-role/RPC migration `20261224120000_hosted_stripe_sandbox_receiver.sql` and the Supabase function configuration. Existing ledger, settlement, commission, refund, transfer, payout, and idempotency code was not bypassed or rewritten.
 - Published commit `1a34ca4` as Vercel deployment `dpl_En5eh6JfkUUU4R6RHz5yVREDWJDC`; `beauty-booking-staging-preview.vercel.app` points to that protected deployment. The documentation follow-up is commit `6539297`.
@@ -20,6 +22,7 @@ This pass prepares the existing C2/E2.5 payment engine for isolated hosted stagi
 - `npm run lint`: passing.
 - `npm run typecheck`: passing.
 - `git diff --check`: passing.
+- `npm run test:e2e`: 12 passing, including the mobile hosted-style quote-breakdown/checkout-entry journey, booking regression, invite privacy, accessibility and Android Chrome responsive coverage. This is a local browser test of the hosted-shaped UI; it is not a claim that a hosted Stripe charge completed.
 - An unauthenticated request to the stable staging worker returned the expected Vercel Deployment Protection `401` JSON. A Vercel CLI probe briefly created an automation-bypass secret automatically; it was revoked immediately and the project was rechecked with zero bypass secrets. The authenticated OIDC workflow cannot be claimed successful until the owner applies the migration/function and supplies the staging secrets below.
 
 ## Hosted worker authentication incident resolved
@@ -36,7 +39,7 @@ The run also verified the exact Trusted Sources claims: issuer `https://token.ac
 
 ## Owner configuration required
 
-1. Apply all migrations to project `yexvdwjftmwnykexmgda`, including `20261224120000_hosted_stripe_sandbox_receiver.sql`.
+1. Apply all migrations to project `yexvdwjftmwnykexmgda`, including `20261224120000_hosted_stripe_sandbox_receiver.sql` and `20261224150000_hosted_stripe_sandbox_ui.sql`. The second migration is required before Connect registration/readiness refresh can work in the hosted UI.
 2. In Supabase SQL Editor, generate a strong password locally and set the restricted worker login (never commit the password):
 
    ```sql
@@ -63,8 +66,10 @@ The run also verified the exact Trusted Sources claims: issuer `https://token.ac
 
 ## Manual walkthrough after configuration
 
-Use an invitation-only staging booking and accepted quote. Customer opens the sandbox Checkout and uses `4242 4242 4242 4242` with any future expiry/CVC/ZIP. Confirm the Edge Function returns 200, run the `Stripe sandbox worker` workflow, and require its sanitized JSON response (`status=ok`, integer `inbox` and `submitted`). Complete the appointment through the normal authorization path, collect the remaining balance in a second Checkout, run the worker again, and verify the existing ledger's exact cents, settlement delay, commission policy, transfer eligibility and payout restrictions. No pending balance may be advanced.
+1. Professional: sign in, open **For professionals → Trust and payment readiness** (or **Sandbox earnings**), enter the existing `acct_...` test connected-account ID, choose **Open Stripe sandbox onboarding**, complete only Stripe's test onboarding prompts, return to the app and choose **Refresh payment readiness**. Open **Sandbox earnings** to see pending/available/paid amounts, transaction history, receipt links and payout restrictions.
+2. Customer: use the invitation-only staging booking, request the appointment and wait for the stylist quote. Open the booking from the customer workspace, review **Payment breakdown before confirmation**, and choose **Open sandbox deposit checkout**. Use `4242 4242 4242 4242` with any future expiry/CVC/ZIP. Return through Stripe's success link; the booking remains in pending verification until the signed webhook/worker reconciles it, then becomes financially confirmed. A failed or expired Checkout can be retried from the same booking without duplicating the ledger entry.
+3. Complete the appointment through the normal authorization path. The customer then opens **Pay remaining balance** and uses a second test Checkout. Run the protected `Stripe sandbox worker` workflow after each event and require its sanitized JSON response (`status=ok`, integer `inbox` and `submitted`). Verify the existing ledger's exact cents, settlement delay, commission policy, transfer eligibility and payout restrictions. No pending balance may be advanced.
 
 ## Blockers and non-claims
 
-The hosted Stripe path has not been declared end-to-end successful yet: the migration, Edge deployment, Stripe sandbox webhook endpoint, restricted key, worker URI/password and worker secret are owner-controlled configuration. Until those are supplied and a workflow returns the worker JSON contract, no hosted charge, transfer or payout test is claimed. Stripe official guidance requires raw-body signature verification and webhook-driven fulfillment; the implementation follows those constraints.
+The hosted Stripe path has not been declared end-to-end successful yet: the new UI migration, Edge deployment, Stripe sandbox webhook endpoint, restricted key, worker URI/password and worker secret are owner-controlled configuration. The protected worker's JSON health response proves worker reachability only; it does not prove a Checkout charge, transfer or payout. Until the owner completes the walkthrough above and a real hosted test-card event is reconciled, no hosted transaction is claimed. Stripe official guidance requires raw-body signature verification and webhook-driven fulfillment; the implementation follows those constraints.

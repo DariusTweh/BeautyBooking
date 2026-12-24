@@ -3,32 +3,26 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getOwnBusiness } from "@/lib/session";
 import { checkKinds, checkLabels, readTrust, trustLabel } from "@/lib/trust";
-import { assertSandboxPlatform, sandboxConfig, stripeClient } from "@/lib/stripe-sandbox/config";
+import { sandboxConfig, stripeClient } from "@/lib/stripe-sandbox/config";
+import { inspectConnectedAccount } from "@/lib/stripe-sandbox/connect";
 import { one, sandboxDb } from "@/lib/stripe-sandbox/store";
 import { TrustForm } from "@/components/trust-form";
 import { TrustNotifications } from "@/components/trust-panels";
+import { SandboxConnectPanel } from "@/components/sandbox-connect-panel";
 
 async function readinessLabel(business: string, local: string) {
-  if (process.env.STRIPE_SANDBOX_ENABLED !== "true") return "Sandbox payments are disabled.";
-  if (local !== "sandbox_ready") return trustLabel(local);
+  if (process.env.STRIPE_SANDBOX_ENABLED !== "true") return { label: "Sandbox payments are disabled.", accountId: undefined };
+  if (local !== "sandbox_ready") return { label: trustLabel(local), accountId: undefined };
   try {
     const config = sandboxConfig();
-    if (!config) return "Sandbox payments are disabled.";
-    const seller = await sandboxDb(config, db => one<{ account_id: string }>(db,
-      "select account_id from stripe_sandbox.sellers where business_id=$1 and active and paused_reason is null", [business]));
-    if (!seller) return "Sandbox payments are restricted.";
-    const stripe = stripeClient(config);
-    await assertSandboxPlatform(stripe, config);
-    const [account,balance,settings] = await Promise.all([
-      stripe.accounts.retrieve(seller.account_id), stripe.balance.retrieve({}, {stripeAccount:seller.account_id}),
-      stripe.balanceSettings.retrieve({}, {stripeAccount:seller.account_id}),
-    ]);
-    if (balance.livemode !== false || account.id !== seller.account_id || !account.payouts_enabled ||
-      account.capabilities?.transfers !== "active" || settings.payments?.payouts?.schedule?.interval !== "manual")
-      return "Stripe reports that transfers, payouts, or manual scheduling are restricted.";
-    return "Ready for Stripe sandbox payments and standard payouts.";
+    if (!config) return { label: "Sandbox payments are disabled.", accountId: undefined };
+    const seller = await sandboxDb(config, db => one<{ account_id: string; active: boolean; paused_reason: string | null }>(db,
+      "select account_id,active,paused_reason from stripe_sandbox.sellers where business_id=$1", [business]));
+    if (!seller) return { label: "No Stripe sandbox connected account is linked yet.", accountId: undefined };
+    const readiness = await inspectConnectedAccount(stripeClient(config), config, seller.account_id);
+    return { label: readiness.ready ? readiness.reason : (seller.paused_reason ?? readiness.reason), accountId: seller.account_id };
   } catch {
-    return "Stripe sandbox readiness could not be checked. Try again shortly.";
+    return { label: "Stripe sandbox readiness could not be checked. Try again shortly.", accountId: undefined };
   }
 }
 
@@ -42,7 +36,8 @@ export default async function ProfessionalTrustPage() {
       <p className="muted">Professional checks are reviewed separately from payment setup. Scheduling remains available for published profiles.</p></div>
     <section className="panel stack">
       <h2>Stripe sandbox readiness</h2>
-      <p>{readiness}</p>
+      <p>{readiness.label}</p>
+      <SandboxConnectPanel accountId={readiness.accountId} status={readiness.label} />
       {data.pauseReason && <p role="status">{data.pauseReason}</p>}
       {data.restrictedCases.map(item => <p key={item.id}><Link href={`/support/${item.id}`}>{trustLabel(item.kind)}</Link> · {trustLabel(item.status)}</p>)}
     </section>
