@@ -16,7 +16,7 @@ This repair is limited to the protected staging Stripe sandbox journey. Live Str
 
 ## Migration
 
-`supabase/migrations/20261224170000_hosted_payment_journey_repair.sql` revokes browser access to mutable seller RPCs, grants the restricted worker only the seller columns it needs, adds the confirmed-booking recovery function, and extends signed capture reconciliation for the recovery path. It was applied to the local Supabase test database successfully. The hosted project still needs an authorized migration application/verification because the available Supabase connector currently returns `MCP error -32600: You do not have permission` and the local CLI exits with code 137.
+`supabase/migrations/20261224170000_hosted_payment_journey_repair.sql` revokes browser access to mutable seller RPCs, grants the restricted worker only the seller columns it needs, adds the confirmed-booking recovery function, and extends signed capture reconciliation for the recovery path. It was applied to the local Supabase test database successfully. The production Vercel environment contains a reachable hosted worker URI, but that role correctly receives `permission denied for schema stripe_sandbox` when asked to apply DDL. The available Supabase connector also returns `MCP error -32600: You do not have permission` and the local CLI exits with code 137. The migration must therefore be run once by the Supabase project owner/postgres migration path.
 
 ## Verification
 
