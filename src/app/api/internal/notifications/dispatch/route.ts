@@ -6,9 +6,10 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   let env;
-  try { env = runtimeEnv(); } catch {
+  try { env = runtimeEnv(); } catch (error) {
     const response = new Response(null, { status: 503 });
     response.headers.set("x-notification-error-stage", "runtime-env");
+    response.headers.set("x-notification-env-debug", error instanceof Error ? error.message.slice(0, 240) : "unknown");
     return response;
   }
   const configured = env.F1_CRON_SECRET;
