@@ -1,11 +1,6 @@
 import { Pool } from "pg";
 import type { RuntimeEnv } from "@/lib/runtime-env";
-
-function connectionStringWithoutSslOptions(value: string) {
-  const url = new URL(value);
-  for (const key of ["sslmode", "sslrootcert", "sslcert", "sslkey"]) url.searchParams.delete(key);
-  return url.toString();
-}
+import { connectionStringWithoutSslOptions } from "@/lib/postgres-tls";
 
 export function createNotificationPool(env: RuntimeEnv, max: number) {
   if (!env.F1_NOTIFICATION_DATABASE_URL) throw new Error("notification database is not configured");

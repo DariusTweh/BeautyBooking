@@ -26,7 +26,8 @@ const audienceMatches = Array.isArray(claims.aud)
   ? claims.aud.includes(expectedAudience)
   : claims.aud === expectedAudience;
 const workflowRef = typeof claims.workflow_ref === "string" ? claims.workflow_ref : "";
-const expectedWorkflowSuffix = ".github/workflows/notification-worker.yml@refs/heads/main";
+const expectedWorkflowPath = process.env.VERCEL_EXPECTED_WORKFLOW?.trim() ?? ".github/workflows/notification-worker.yml";
+const expectedWorkflowSuffix = `${expectedWorkflowPath}@refs/heads/main`;
 const repositoryMatches = claims.repository === expectedRepository;
 const issuerMatches = claims.iss === expectedIssuer;
 const [expectedOwner, expectedRepo] = expectedRepository.split("/");

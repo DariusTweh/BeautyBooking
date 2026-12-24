@@ -1,8 +1,13 @@
 import { Client, type QueryResultRow } from "pg";
 import type { SandboxConfig } from "./config.ts";
+import { connectionStringWithoutSslOptions } from "../postgres-tls.ts";
 
 export async function openSandboxDb(config: SandboxConfig) {
-  const db = new Client({ connectionString: config.database, connectionTimeoutMillis: 5000 });
+  const db = new Client({
+    connectionString: connectionStringWithoutSslOptions(config.database),
+    connectionTimeoutMillis: 5000,
+    ...(config.databaseCa ? { ssl: { ca: config.databaseCa, rejectUnauthorized: true } } : {}),
+  });
   await db.connect();
   return db;
 }

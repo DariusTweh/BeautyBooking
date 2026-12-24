@@ -22,7 +22,8 @@
   "studio": { "enabled": false },
   "edge_runtime": { "enabled": false },
   "functions": {
-    "resend-webhook": { "verify_jwt": false }
+    "resend-webhook": { "verify_jwt": false },
+    "stripe-sandbox-webhook": { "verify_jwt": false }
   },
   "analytics": { "enabled": false },
   "local_smtp": { "enabled": true, "port": 54324 },

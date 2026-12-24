@@ -28,6 +28,29 @@ test("sandbox configuration fails closed for live keys, remote databases and pri
   ]) assert.throws(() => sandboxConfig({ ...env, ...overrides }));
 });
 
+test("hosted sandbox requires explicit staging, restricted TLS database and HTTPS origin", () => {
+  const hosted = sandboxConfig({
+    ...env,
+    F1_DEPLOYMENT_ENV: "staging",
+    STRIPE_SANDBOX_HOSTED_ENABLED: "true",
+    STRIPE_SANDBOX_DATABASE_URL: "postgresql://beauty_sandbox_worker.yexvdwjftmwnykexmgda:fixture@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=verify-full",
+    STRIPE_SANDBOX_DATABASE_CA: "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----",
+    STRIPE_SANDBOX_APP_ORIGIN: "https://beauty-booking-staging-preview.vercel.app",
+    NEXT_PUBLIC_APP_ORIGIN: "https://beauty-booking-staging-preview.vercel.app",
+  });
+  assert.equal(hosted?.origin, "https://beauty-booking-staging-preview.vercel.app");
+  assert.equal(hosted?.databaseCa?.startsWith("-----BEGIN CERTIFICATE-----"), true);
+  assert.throws(() => sandboxConfig({
+    ...env,
+    F1_DEPLOYMENT_ENV: "staging",
+    STRIPE_SANDBOX_HOSTED_ENABLED: "false",
+    STRIPE_SANDBOX_DATABASE_URL: "postgresql://beauty_sandbox_worker.yexvdwjftmwnykexmgda:fixture@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=verify-full",
+    STRIPE_SANDBOX_DATABASE_CA: "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----",
+    STRIPE_SANDBOX_APP_ORIGIN: "https://beauty-booking-staging-preview.vercel.app",
+    NEXT_PUBLIC_APP_ORIGIN: "https://beauty-booking-staging-preview.vercel.app",
+  }));
+});
+
 test("strictly signed raw test events pass; stale, altered, unsigned and live events fail", () => {
   const stripe = new Stripe(config.key);
   const raw = JSON.stringify({

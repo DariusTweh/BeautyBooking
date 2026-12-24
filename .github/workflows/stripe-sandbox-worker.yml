@@ -1,0 +1,38 @@
+name: Stripe sandbox worker
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - name: Request GitHub OIDC token for Vercel Trusted Sources
+        id: vercel-oidc
+        env:
+          VERCEL_OIDC_AUDIENCE: https://github.com/DariusTweh
+        run: node scripts/github-oidc-token.mjs
+      - name: Verify GitHub OIDC claims
+        env:
+          VERCEL_OIDC_AUDIENCE: https://github.com/DariusTweh
+          VERCEL_EXPECTED_WORKFLOW: .github/workflows/stripe-sandbox-worker.yml
+          VERCEL_TRUSTED_OIDC_IDP_TOKEN: ${{ steps.vercel-oidc.outputs.token }}
+        run: node scripts/verify-github-oidc-claims.mjs
+      - name: Dispatch Stripe sandbox worker
+        env:
+          STRIPE_WORKER_URL: ${{ secrets.STRIPE_WORKER_URL }}
+          STRIPE_WORKER_CRON_SECRET: ${{ secrets.STRIPE_WORKER_CRON_SECRET }}
+          VERCEL_TRUSTED_OIDC_IDP_TOKEN: ${{ steps.vercel-oidc.outputs.token }}
+        run: node scripts/stripe-sandbox-worker.mjs
