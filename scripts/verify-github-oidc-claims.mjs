@@ -1,6 +1,8 @@
 const token = process.env.VERCEL_TRUSTED_OIDC_IDP_TOKEN?.trim();
 const expectedAudience = process.env.VERCEL_OIDC_AUDIENCE?.trim();
 const expectedRepository = process.env.GITHUB_REPOSITORY?.trim();
+const expectedIssuer = "https://token.actions.githubusercontent.com";
+const expectedSubject = `repo:${expectedRepository}:ref:refs/heads/main`;
 
 if (!token || !expectedAudience || !expectedRepository) {
   console.error("OIDC claim verification variables are missing.");
@@ -27,14 +29,18 @@ const audienceMatches = Array.isArray(claims.aud)
 const workflowRef = typeof claims.workflow_ref === "string" ? claims.workflow_ref : "";
 const expectedWorkflowSuffix = ".github/workflows/notification-worker.yml@refs/heads/main";
 const repositoryMatches = claims.repository === expectedRepository;
+const issuerMatches = claims.iss === expectedIssuer;
+const subjectMatches = claims.sub === expectedSubject;
 
-if (!audienceMatches || !repositoryMatches || !workflowRef.endsWith(expectedWorkflowSuffix)) {
+if (!audienceMatches || !repositoryMatches || !issuerMatches || !subjectMatches || !workflowRef.endsWith(expectedWorkflowSuffix)) {
   console.error("GitHub OIDC claims did not match the configured Vercel Trusted Source.");
   process.exit(1);
 }
 
 console.log(JSON.stringify({
+  iss: claims.iss,
   aud: claims.aud,
+  sub: claims.sub,
   repository: claims.repository,
   workflow_ref: claims.workflow_ref,
   ref: claims.ref,
