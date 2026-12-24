@@ -8,6 +8,7 @@ const definition = z.object({
   SMS_NOTIFICATIONS_ENABLED: z.enum(["true", "false"]).default("false"),
   F1_CRON_SECRET: z.string().min(24).optional(),
   F1_NOTIFICATION_DATABASE_URL: z.string().min(1).optional(),
+  F1_NOTIFICATION_DATABASE_CA: z.string().startsWith("-----BEGIN CERTIFICATE-----").optional(),
   RESEND_API_KEY: z.string().startsWith("re_").optional(),
   EMAIL_FROM: z.string().email().optional(),
   EMAIL_REPLY_TO: z.string().email().optional(),
@@ -44,6 +45,9 @@ export function runtimeEnv(env: Readonly<Record<string, string | undefined>> = p
   if (value.F1_DEPLOYMENT_ENV !== "local") {
     const origin = new URL(value.NEXT_PUBLIC_APP_ORIGIN);
     if (origin.protocol !== "https:") throw new Error("Staging and production require an HTTPS app origin.");
+  }
+  if (value.F1_DEPLOYMENT_ENV !== "local" && value.F1_NOTIFICATION_DATABASE_URL && !value.F1_NOTIFICATION_DATABASE_CA) {
+    throw new Error("Hosted notification database connections require F1_NOTIFICATION_DATABASE_CA.");
   }
   if (value.SMS_NOTIFICATIONS_ENABLED === "true" &&
       (!value.TWILIO_ACCOUNT_SID || !value.TWILIO_AUTH_TOKEN || !value.TWILIO_MESSAGING_SERVICE_SID)) {

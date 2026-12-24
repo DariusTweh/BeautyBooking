@@ -1,5 +1,5 @@
-import { Pool } from "pg";
 import { runtimeEnv } from "@/lib/runtime-env";
+import { createNotificationPool } from "@/lib/notification-db";
 
 type OutboxRow = {
   id: string;
@@ -71,7 +71,7 @@ export async function dispatchNotifications(limit = 25) {
   if (!env.F1_NOTIFICATION_DATABASE_URL || !env.RESEND_API_KEY || !env.EMAIL_FROM) {
     return { status: "unconfigured" as const, dispatched: 0, message: "Notification database, Resend key and sender are required." };
   }
-  const pool = new Pool({ connectionString: env.F1_NOTIFICATION_DATABASE_URL, max: 2, connectionTimeoutMillis: 5_000 });
+  const pool = createNotificationPool(env, 2);
   try {
     const { rows } = await pool.query<OutboxRow>("select * from platform_ops.notification_claim($1)", [Math.max(1, Math.min(limit, 100))]);
     let dispatched = 0;

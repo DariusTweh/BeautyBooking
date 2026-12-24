@@ -1,5 +1,5 @@
-import { Pool } from "pg";
 import { runtimeEnv } from "@/lib/runtime-env";
+import { createNotificationPool } from "@/lib/notification-db";
 import { reportOperationalError } from "@/lib/observability";
 import { validResendSignature } from "@/lib/resend-webhook";
 
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const type = typeof payload.type === "string" ? payload.type : "unknown";
   const providerId = typeof payload.data?.email_id === "string" ? payload.data.email_id :
     typeof payload.data?.id === "string" ? payload.data.id : null;
-  const pool = new Pool({ connectionString: env.F1_NOTIFICATION_DATABASE_URL, max: 1, connectionTimeoutMillis: 5_000 });
+  const pool = createNotificationPool(env, 1);
   try {
     await pool.query("select platform_ops.notification_apply_delivery($1,$2,$3,$4::jsonb,$5)", [
       "resend", id, type, JSON.stringify({ provider_id: providerId, payload }), new Date(Number(timestamp) * 1000),
