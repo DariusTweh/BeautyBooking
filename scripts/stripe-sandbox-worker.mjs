@@ -21,14 +21,22 @@ if (!endpoint || endpoint.protocol !== "https:" || endpoint.pathname !== "/api/i
   });
   const body = await response.text();
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  const diagnostics = JSON.stringify({
+    contentType: contentType || null,
+    xVercelError: response.headers.get("x-vercel-error"),
+    xVercelId: response.headers.get("x-vercel-id"),
+    xMatchedPath: response.headers.get("x-matched-path"),
+    locationPresent: Boolean(response.headers.get("location")),
+    body: body.slice(0, 240),
+  });
   if (response.status >= 300 && response.status < 400) {
-    console.error(`Stripe sandbox worker failed: unexpected redirect (HTTP ${response.status}).`);
+    console.error(`Stripe sandbox worker failed: unexpected redirect (HTTP ${response.status}). Check Vercel Trusted Sources and the OIDC audience/claims; headers=${diagnostics}.`);
     process.exitCode = 1;
   } else if (!response.ok) {
-    console.error(`Stripe sandbox worker failed with HTTP ${response.status} (${contentType || "missing content type"}); body=${body.slice(0, 240)}`);
+    console.error(`Stripe sandbox worker failed with HTTP ${response.status} (${contentType || "missing content type"}); headers=${diagnostics}.`);
     process.exitCode = 1;
   } else if (!contentType.includes("application/json")) {
-    console.error(`Stripe sandbox worker failed: expected application/json, received ${contentType || "missing content type"}.`);
+    console.error(`Stripe sandbox worker failed: expected application/json, received ${contentType || "missing content type"}; headers=${diagnostics}.`);
     process.exitCode = 1;
   } else {
     let payload;
