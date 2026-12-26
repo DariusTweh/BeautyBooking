@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { publicProfile, publicSalonLocation, publicServices } from "@/lib/directory";
+import { Container } from "@/components/customer/sections";
 import { ProfilePreview } from "@/components/profile-preview";
 import { getIdentity } from "@/lib/session";
 import { publicTrust } from "@/lib/trust";
@@ -18,7 +19,7 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
   const [services, trust, identity, salonAddress] = await Promise.all([publicServices(slug), publicTrust(slug), getIdentity(), publicSalonLocation(slug)]);
 
   return (
-    <div className="wrap narrow page-space stack">
+    <Container className="page-space stack">
       <Link className="back-link" href="/find">← Find by name</Link>
       <ProfilePreview profile={profile} services={services} salonAddress={salonAddress} />
       <PublicTrustPanel profile={trust} />
@@ -27,6 +28,6 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
           <TrustText label="What makes this profile look like impersonation?" />
         </TrustForm> : <Link href="/sign-in">Sign in to report a profile</Link>}
       </details>
-    </div>
+    </Container>
   );
 }

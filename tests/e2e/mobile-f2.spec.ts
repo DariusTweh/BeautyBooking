@@ -4,7 +4,7 @@ test.use({ ...devices["Pixel 7"] });
 
 test("Android Chrome pilot surfaces remain usable without horizontal overflow", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Find your beauty professional." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Find your next favorite." })).toBeVisible();
   await page.getByRole("searchbox", { name: "Professional or business name" }).fill("desert BRAID studio");
   await page.getByRole("searchbox", { name: "Professional or business name" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Matching profiles" })).toBeVisible();

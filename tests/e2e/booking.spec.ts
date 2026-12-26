@@ -97,6 +97,7 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
     await customer.getByRole("checkbox", { name: /Curly ends/ }).check();
     await customer.getByRole("checkbox", { name: /Hair included on request/ }).check();
     await selectDay(customer);
+    await customer.getByRole("button", { name: "Your appointment" }).click();
     await expect(customer.getByRole("complementary", { name: "Your appointment" }).getByText("Curly ends", { exact: true })).toBeVisible();
     await expect(customer.getByRole("region", { name: "Available times" }).getByText("10:00 AM UTC", { exact: true })).toBeVisible();
     await customer.getByRole("radio", { name: "10:00 AM UTC", exact: true }).check();
@@ -105,6 +106,7 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
     await signUp(customer, `pass-b-customer-${pro.suffix}@example.test`);
     await customer.goto(await confirmEmail(request, `pass-b-customer-${pro.suffix}@example.test`));
     await expect(customer).toHaveURL(new RegExp(`/book/${pro.slug}.*date=${day}`));
+    await customer.getByRole("button", { name: "Your appointment" }).click();
     await expect(customer.getByRole("complementary", { name: "Your appointment" }).getByText("Hair included on request", { exact: true })).toBeVisible();
 
     await expect(customer.getByRole("radio", { name: "10:00 AM UTC", exact: true })).toBeChecked();

@@ -1,0 +1,33 @@
+:root {
+  --favored-bg: #faf7f2;
+  --favored-surface: #fffefa;
+  --favored-subtle: #f1e9ed;
+  --favored-ink: #252326;
+  --favored-muted: #645761;
+  --favored-primary: #43283f;
+  --favored-hover: #30202e;
+  --favored-mauve: #c4a5b5;
+  --favored-border: #ded2d8;
+  --favored-border-strong: #a68e9f;
+  --favored-focus: #694459;
+  --favored-error: #842d3a;
+  --favored-success: #31543d;
+  --paper: var(--favored-bg);
+  --panel: var(--favored-surface);
+  --ink: var(--favored-ink);
+  --muted: var(--favored-muted);
+  --accent: var(--favored-primary);
+  --accent-hover: var(--favored-hover);
+  --line: var(--favored-border);
+  --blush: var(--favored-subtle);
+}
+body:has(.ws-shell) { background: #f7f5f0; }
+:focus-visible { outline-color: var(--favored-focus); }
+.button { border-radius: 999px; padding-inline: 1.25rem; }
+.button.secondary { border-color: var(--favored-border-strong); }
+input, select, textarea { background: var(--favored-surface); border-color: var(--favored-border-strong); }
+.feedback, .field-error { color: var(--favored-error); }
+.feedback.success { color: var(--favored-success); }
+.favored-wordmark { width: 8.85rem; min-height: 2.75rem; position: relative; isolation: isolate; }
+.favored-wordmark > span { display: block; position: relative; isolation: isolate; width: 100%; aspect-ratio: 560 / 128; overflow: hidden; mix-blend-mode: multiply; }
+.favored-wordmark img { position: absolute; max-width: none; width: 121.43%; height: auto; inset: -209% auto auto -10.7%; }

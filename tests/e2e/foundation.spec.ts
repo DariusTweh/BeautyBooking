@@ -17,7 +17,7 @@ async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 
-for (const width of [320, 390, 768, 1440]) {
+for (const width of [320, 360, 390, 430, 768, 1440]) {
   test(`signed-out exact search and booking entry at ${width}px`, async ({ page }) => {
     const errors = consoleErrors(page);
     await page.setViewportSize({ width, height: 900 });
@@ -37,6 +37,10 @@ for (const width of [320, 390, 768, 1440]) {
     await search.press("Enter");
     await expect(page.getByRole("heading", { name: "Matching profiles" })).toBeVisible();
     await expect(page.getByText("Sol Arden · Henderson, NV")).toBeVisible();
+    await page.getByLabel("Location (optional)").fill("Las Vegas");
+    await page.getByLabel("Service (optional)").fill("knotless");
+    await page.getByRole("button", { name: "Search" }).click();
+    await expect(page.getByText("Sol Arden · Henderson, NV")).toHaveCount(0);
     await noOverflow(page);
     await page.getByRole("link", { name: "View profile for Desert Braid Studio in Las Vegas" }).click();
     await expect(page.getByRole("heading", { name: "Desert Braid Studio", level: 1 })).toBeVisible();
@@ -60,7 +64,7 @@ for (const width of [320, 390, 768, 1440]) {
 test("public surfaces have accessible names, color contrast and keyboard focus", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [path, heading] of [
-    ["/", "Find your beauty professional."],
+    ["/", "Find your next favorite."],
     ["/find?name=Mara%20Vale", "Matching profiles"],
     ["/p/desert-braid-studio", "Desert Braid Studio"],
     ["/book/desert-braid-studio", "Booking with Mara Vale"],

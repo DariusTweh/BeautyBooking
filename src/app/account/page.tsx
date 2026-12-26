@@ -6,6 +6,8 @@ import { bookingStatus, statusLabels } from "@/lib/bookings";
 import { money } from "@/lib/format";
 import { bookingPaymentsForList } from "@/lib/stripe-sandbox/booking-payment";
 import { requireIdentity } from "@/lib/session";
+import { Container, PageHero } from "@/components/customer/sections";
+import styles from "@/components/customer/customer.module.css";
 import { TrustNotifications } from "@/components/trust-panels";
 
 export const metadata: Metadata = { title: "Customer account" };
@@ -21,28 +23,41 @@ export default async function Account({ searchParams }: { searchParams: Promise<
     ...request, quote: request.bookings?.quote ?? request.pending,
   })));
 
+  const activeStatuses = new Set(["requested", "awaiting_confirmation", "confirmed", "in_progress"]);
+  const visits = result.data.map(request => ({
+    request,
+    status: bookingStatus(request, request.pending),
+    payment: payments?.get(request.id),
+  }));
+  const isOpen = ({ status, payment }: typeof visits[number]) => activeStatuses.has(status) || payment?.payBalance;
+  const active = visits.filter(isOpen);
+  const past = visits.filter(visit => !isOpen(visit));
+
+  function appointmentList(items: typeof visits) {
+    return <ul className="unlisted stack">
+      {items.map(({ request, status, payment }) => {
+        const { pending } = request;
+        const alternate = request.bookings && pending && Date.parse(pending.expires_at) > Date.now();
+        return <li key={request.id} className={styles.appointmentRow}>
+          <Link href={`/bookings/${request.id}`}>{request.service_name} · {request.business_name}</Link>
+          <p>{bookingTime(request.bookings?.starts_at ?? pending?.starts_at ?? request.requested_start, request.bookings?.quote?.timezone ?? pending?.timezone ?? request.timezone)} · {statusLabels[status]}</p>
+          {alternate && <p>Alternate time offered</p>}
+          {payment?.service != null && <p>{payment.label} · {money(payment.captured - payment.refunded)} paid · {money(payment.remaining)} remaining service balance</p>}
+          {!payments && <p>Payment status temporarily unavailable</p>}
+        </li>;
+      })}
+    </ul>;
+  }
+
   return (
-    <div className="wrap narrow page-space stack">
-      <div>
-        <p className="eyebrow">Customer mode</p>
-        <h1>Your account</h1>
-        <p className="muted">{email}</p>
-      </div>
+    <Container className="page-space stack">
+      <PageHero title="Your account" description={email} />
       <section className="panel stack">
         <h2>Your appointments</h2>
-        {result.data.length ? <ul className="unlisted stack">
-          {result.data.map((request) => {
-            const { pending } = request;
-            const payment = payments?.get(request.id);
-            return <li key={request.id} className="booking-summary">
-              <Link href={`/bookings/${request.id}`}>{request.service_name} · {request.business_name}</Link>
-              <p>{bookingTime(request.bookings?.starts_at ?? pending?.starts_at ?? request.requested_start, request.bookings?.quote?.timezone ?? pending?.timezone ?? request.timezone)} · {statusLabels[bookingStatus(request, pending)]}</p>
-              {request.bookings && pending && Date.parse(pending.expires_at) > Date.now() && <p>Alternate time offered</p>}
-              {payment?.service != null && <p>{payment.label} · {money(payment.captured - payment.refunded)} paid · {money(payment.remaining)} remaining service balance</p>}
-              {!payments && <p>Payment status temporarily unavailable</p>}
-            </li>;
-          })}
-        </ul> : <p>You have no appointments yet. Find your professional to request a time.</p>}
+        {visits.length ? <>
+          <div className="stack"><h3>Open and upcoming</h3>{active.length ? appointmentList(active) : <p>No open appointments.</p>}</div>
+          {!!past.length && <div className="stack"><h3>Past appointments</h3>{appointmentList(past)}</div>}
+        </> : <p>You have no appointments yet. Find your professional to request a time.</p>}
         <Link href="/find" className="button">Find by name</Link>
       </section>
       <TrustNotifications />
@@ -52,6 +67,6 @@ export default async function Account({ searchParams }: { searchParams: Promise<
         <form action={signOut}><button className="button secondary">Sign out</button></form>
       </div>
       {notice === "sign-out" && <p className="feedback error">Sign-out failed. Please try again.</p>}
-    </div>
+    </Container>
   );
 }

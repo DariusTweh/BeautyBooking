@@ -1,0 +1,26 @@
+.progress { display: flex; gap: clamp(.45rem, 2vw, 1.1rem); list-style: none; padding: 0; }
+.progress li { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: .45rem; color: var(--favored-muted); font-size: clamp(.78rem, 1.6vw, .96rem); }
+.progress li[aria-current] { color: var(--favored-primary); font-weight: 750; }
+.track { display: block; height: .16rem; background: var(--favored-border-strong); border-radius: 999px; }
+.progress li:is([data-complete=true], [aria-current]) .track { background: var(--favored-primary); }
+.progress a { min-height: 2rem; display: inline-flex; width: fit-content; align-items: start; }
+.summary { min-width: 0; display: grid; align-content: start; gap: 1rem; align-self: start; position: sticky; top: 1rem; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid var(--favored-border); border-radius: .6rem; background: var(--favored-subtle); }
+.summary h2 { font-size: clamp(2rem, 3vw, 2.5rem); }
+.body { display: grid; gap: .9rem; }
+.body p, .body dl { font-size: .93rem; color: var(--favored-muted); }
+.body dl { display: grid; margin: 0; }
+.body dl > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem .8rem; padding-block: .45rem; border-top: 1px solid var(--favored-border); }
+.body dd { margin: 0; font-weight: 700; color: var(--favored-ink); }
+.body ul { padding-inline-start: 1.2rem; }
+.mobileToggle { display: none; }
+@media (max-width: 720px) {
+  .summary { grid-row: 1; position: static; padding: .65rem .85rem; gap: .75rem; }
+  .summary h2 { display: none; }
+  .mobileToggle { display: flex; justify-content: space-between; align-items: center; gap: .65rem; min-height: 2.75rem; width: 100%; background: transparent; border: 0; cursor: pointer; color: var(--favored-primary); font: 700 .95rem var(--body); text-align: left; }
+  .summary[data-open=false] .body { display: none; }
+}
+.dateGrid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: clamp(.2rem, 1vw, .65rem); margin-block: .3rem; }
+.dateGrid button { display: grid; place-items: center; min-height: 3.25rem; padding: .25rem 0; border: 1px solid var(--favored-border-strong); border-radius: .4rem; background: var(--favored-surface); color: var(--favored-ink); font: .72rem var(--body); cursor: pointer; }
+.dateGrid strong { font-size: 1rem; }
+.dateGrid button:is(:hover, [aria-pressed=true]) { color: var(--favored-surface); background: var(--favored-primary); border-color: var(--favored-primary); }
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

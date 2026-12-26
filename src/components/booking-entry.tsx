@@ -13,6 +13,7 @@ import { publicClient } from "@/lib/supabase";
 import { slug as slugInput } from "@/lib/validation";
 import { RequestForm } from "./booking-forms";
 import styles from "./customer-booking.module.css";
+import { AppointmentSummary, BookingDateField, BookingProgress } from "./customer/booking-chrome";
 
 export type BookingSearch = { service?: string; date?: string; extra?: string | string[]; edit?: string; time?: string };
 
@@ -72,11 +73,7 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
       <p>{profile.name} · {profile.city}, {profile.region}</p>
       {salonAddress && <p>{salonAddress}</p>}
     </header>
-    <nav aria-label="Booking progress" className={styles.progress}>
-      <ol>{steps.map((label, index) => <li key={label} aria-current={stage === index ? "step" : undefined}>
-        {index < stage ? <Link href={index === 0 ? path : optionsPath}>{label}</Link> : <span>{label}</span>}
-      </li>)}</ol>
-    </nav>
+    <BookingProgress steps={steps} active={stage} paths={[path, optionsPath]} />
     <div className={styles.layout}>
       <section className={styles.step} aria-labelledby="request-title">
         <h2 id="request-title">{stage === 0 ? "Choose your style" : stage === 1 ? "Make it yours" : "Request an appointment"}</h2>
@@ -105,11 +102,8 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
                 <span>{option.name}<small>Priced in your quote</small></span>
               </label>)}
             </fieldset>}
-            <div className="field">
-              <label htmlFor="booking-date">Appointment date</label>
-              <input id="booking-date" type="date" name="date" min={today} max={latest} defaultValue={day} required />
-            </div>
-            <button className="button">Show times</button>
+            <BookingDateField initial={day} min={today} max={latest} />
+            <div className={styles.stepAction}><button className="button">Show times</button></div>
           </Form>
         </>}
         {stage === 2 && service && <>
@@ -131,25 +125,26 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
                   </fieldset>
                 </section>
                 <p>Sign in to send your request. We’ll keep your selections.</p>
-                <button className="button">Sign in to request</button>
+                <div className={styles.stepAction}><button className="button">Sign in to request</button></div>
               </form>}
         </>}
       </section>
-      <aside className={styles.summary} aria-labelledby="summary-title">
-        <h2 id="summary-title">Your appointment</h2>
+      <AppointmentSummary>
         {service ? <>
-          <div>
-            <strong>{service.service_name}</strong>
-            <p>{duration(service.duration_minutes)} · {money(service.labor_cents + service.materials_cents)} listed service price</p>
-            {service.description && <p>{service.description}</p>}
-          </div>
-          {stage === 2 && <p>{dateLabel(day)}</p>}
+          <div><strong>{service.service_name}</strong><p>{profile.professional_name}</p></div>
+          <dl>
+            <div><dt>Listed price</dt><dd>{money(service.labor_cents + service.materials_cents)}</dd></div>
+            <div><dt>Service duration</dt><dd>{duration(service.duration_minutes)}</dd></div>
+            {stage === 2 && <div><dt>Date</dt><dd>{dateLabel(day)}</dd></div>}
+            {availableTime && <div><dt>Preferred time</dt><dd>{slotTime(availableTime, profile.timezone)}</dd></div>}
+          </dl>
+          {service.description && <p>{service.description}</p>}
           {!!selectedExtras.length && <div><strong>Requested add-ons</strong>
             <ul>{selectedExtras.map(option => <li key={option.id}>{option.name}</li>)}</ul>
           </div>}
         </> : <p>Choose a style to see its price and duration.</p>}
         <p className={styles.terms}>Your stylist will send the final quote. No payment is collected when you send a request.</p>
-      </aside>
+      </AppointmentSummary>
     </div>
   </div>;
 }

@@ -33,5 +33,6 @@ export function ProfilePreview({ profile, services, salonAddress, owner }: {
         </li>)}
       </ul>}
     </section>
+    {!owner && !!services.length && <div className={styles.profileAction}><Link className="button" href={`/book/${profile.slug}`}>Choose a style</Link></div>}
   </>;
 }

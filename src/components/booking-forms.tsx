@@ -5,6 +5,7 @@ import { acceptBookingQuote, changeBooking, makeBookingRequest, offerBookingQuot
 import { slotTime } from "@/lib/booking-format";
 import type { Tables } from "@/lib/database.types";
 import { ActionForm, Field, Submit, TextAreaField } from "./forms";
+import styles from "./customer-booking.module.css";
 
 type Slots = { starts_at: string }[];
 
@@ -35,8 +36,9 @@ export function RequestForm({ slug, service, requestKey, privateLink, slots, tim
       {extras.map(extra => <input key={extra} type="hidden" name="extra" value={extra} />)}
       <SlotChoice slots={slots} timezone={timezone} selected={selected} error={state.fields?.starts?.[0]} />
       <TextAreaField label="Notes for your professional (optional)" name="intake" rows={3} maxLength={notesLimit}
-        placeholder="Your name, desired style, length or materials you’re bringing" state={state} />
-      <Submit pending={pending}>Request appointment</Submit>
+        placeholder="Desired style, length, or materials you’re bringing" state={state} />
+      <p className="small muted">You can share inspiration photos in your private booking messages after sending the request.</p>
+      <div className={styles.stepAction}><Submit pending={pending}>Request appointment</Submit></div>
     </>}
   </ActionForm>;
 }

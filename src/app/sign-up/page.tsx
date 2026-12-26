@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { PageHero } from "@/components/customer/sections";
+import styles from "@/components/customer/customer.module.css";
 import { AuthForm } from "@/components/auth-form";
 import { getIdentity } from "@/lib/session";
 
@@ -10,9 +12,9 @@ export default async function SignUp({ searchParams }: { searchParams: Promise<{
   const stylist = (await searchParams).intent === "stylist";
   if ((await getIdentity()).userId) redirect(stylist ? "/pro" : "/account");
   return (
-    <div className="wrap auth-width page-space">
+    <div className={styles.authShell}>
       <section className="panel stack">
-        <h1>{stylist ? "Create your stylist account" : "Create an account"}</h1>
+        <PageHero title={stylist ? "Create your stylist account" : "Create an account"} description={stylist ? undefined : "Save your appointments and stay in touch with your professional."} />
         <p className="muted">Use one email for customer and professional mode.</p>
         <AuthForm register stylist={stylist} />
         <p className="muted">Already have an account? <Link href={stylist ? "/sign-in?intent=stylist" : "/sign-in"}>Sign in</Link></p>
