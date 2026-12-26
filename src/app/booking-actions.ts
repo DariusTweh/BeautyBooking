@@ -4,7 +4,8 @@ import { wakeBookingWorkers } from "@/lib/booking-background";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { invalid, type ActionState } from "@/lib/action-state";
-import { bookingInput, inviteToken, quoteInput, transitionInput } from "@/lib/booking-validation";
+import { bookingAddOnId, bookingInput, inviteToken, quoteInput, transitionInput } from "@/lib/booking-validation";
+import { bookingAddOns, requestedAddOnNote } from "@/lib/booking-add-ons";
 import { requireIdentity } from "@/lib/session";
 import { rowId, slug } from "@/lib/validation";
 import { enforcePilotBooking } from "@/lib/pilot";
@@ -34,9 +35,22 @@ export async function makeBookingRequest(
   if (!parsed.success) return invalid(parsed.error);
   const pilot = await enforcePilotBooking(client, pageSlug, privateLink);
   if (!pilot.ok) return { message: pilot.message };
+  let intake = parsed.data.intake;
+  const extras = [...new Set(form.getAll("extra"))];
+  if (extras.length) {
+    if (extras.length > 6 || extras.some(extra => !bookingAddOnId.safeParse(extra).success)) {
+      return { message: "Review the available add-ons before sending this request." };
+    }
+    const menu = await client.rpc("booking_menu", { wanted_slug: pageSlug, private_link: privateLink });
+    const service = menu.data?.find(item => item.service_id === serviceId);
+    const selected = service ? bookingAddOns(service.description).filter(option => extras.includes(option.id)) : [];
+    if (selected.length !== extras.length) return { message: "The service add-ons have changed. Go back and choose from the current list." };
+    intake = [requestedAddOnNote(selected.map(option => option.name)), intake].filter(Boolean).join("\n\n");
+    if (intake.length > 1200) return { message: "Shorten your notes so the add-ons and notes fit in the request." };
+  }
   const { data, error } = await client.rpc("booking_request_create", {
     request_key: requestKey, wanted_slug: pageSlug, wanted_service: serviceId, private_link: privateLink,
-    starts: parsed.data.starts, intake_notes: parsed.data.intake,
+    starts: parsed.data.starts, intake_notes: intake,
   });
   if (error?.code === "23P01" || error?.code === "22023") return { message: unavailable };
   if (!data || error) return { message: error?.code === "42501"

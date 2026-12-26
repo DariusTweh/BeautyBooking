@@ -66,13 +66,15 @@ export function SelectField({ label, state, name, children, ...select }: FieldPr
   );
 }
 
-export function TextAreaField({ label, state, name, ...textarea }: FieldProps & ComponentProps<"textarea">) {
+export function TextAreaField({ label, state, hint, name, ...textarea }: FieldProps & ComponentProps<"textarea">) {
   const id = useId();
   const error = state?.fields?.[name]?.[0];
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <textarea {...textarea} name={name} id={id} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} />
+      {hint && <small id={`${id}-hint`} className="muted">{hint}</small>}
+      <textarea {...textarea} name={name} id={id} aria-invalid={!!error}
+        aria-describedby={[hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined} />
       {error && <small className="field-error" id={`${id}-error`}>{error}</small>}
     </div>
   );

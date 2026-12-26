@@ -151,8 +151,8 @@ export function ServiceForm({ service, template }: { service?: Tables<"services"
                 {hairOptions.map((option) => <option key={option}>{option}</option>)}
               </SelectField>
             </div>}
-            <Field label="Add-on (optional)" name="addOn" state={state} maxLength={160}
-              defaultValue={details?.addOn} hint="For example, curly ends. Create another service for a different fixed-price combination." />
+            <TextAreaField label="Add-on (optional)" name="addOn" state={state} maxLength={160} rows={3}
+              defaultValue={details?.addOn} hint="Enter one add-on per line, such as curly ends or take-down. The pricing choice below applies to this list." />
             <SelectField label="How to price the add-on" name="addOnMode" state={state} defaultValue={details?.addOnMode ?? "quote"}>
               <option value="quote">Confirm price and duration in the quote</option>
               <option value="included">Included in the price and duration above</option>

@@ -39,6 +39,7 @@ async function makeProfessional(page: Page, request: APIRequestContext, visibili
   await page.getByLabel("Labor price (USD)").fill("75.50");
   await page.getByLabel("Materials price (USD)").fill("11");
   await page.getByLabel("Buffer after appointment (minutes)").fill("15");
+  await page.getByLabel("Add-on (optional)").fill("Curly ends\nHair included on request");
   await page.getByRole("button", { name: "Add service" }).click();
   await expect(page.getByRole("article", { name: "Protective twists" })).toBeVisible();
   await page.goto("/pro/calendar/availability");
@@ -61,6 +62,9 @@ async function enrollSandboxSeller(slug: string, account: string, delay = "0 day
 }
 
 async function selectDay(page: Page) {
+  if (!new URL(page.url()).searchParams.has("service")) {
+    await page.getByRole("link", { name: /^Protective twists/ }).click();
+  }
   await page.getByLabel("Appointment date").fill(day);
   await page.getByRole("button", { name: "Show times" }).click();
   await expect(page).toHaveURL(new RegExp(`date=${day}`));
@@ -89,15 +93,21 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
     await customer.getByRole("searchbox").fill(pro.professional);
     await customer.getByRole("button", { name: "Search" }).click();
     await customer.getByRole("link", { name: `View profile for ${pro.businessName} in Des Moines` }).click();
-    await customer.getByRole("link", { name: "Open booking page" }).click();
+    await customer.getByRole("link", { name: /Book this style.*Protective twists/ }).click();
+    await customer.getByRole("checkbox", { name: /Curly ends/ }).check();
+    await customer.getByRole("checkbox", { name: /Hair included on request/ }).check();
     await selectDay(customer);
+    await expect(customer.getByRole("complementary", { name: "Your appointment" }).getByText("Curly ends", { exact: true })).toBeVisible();
     await expect(customer.getByRole("region", { name: "Available times" }).getByText("10:00 AM UTC", { exact: true })).toBeVisible();
+    await customer.getByRole("radio", { name: "10:00 AM UTC", exact: true }).check();
     await customer.getByRole("button", { name: "Sign in to request" }).click();
     await expect(customer).toHaveURL("/sign-in");
     await signUp(customer, `pass-b-customer-${pro.suffix}@example.test`);
     await customer.goto(await confirmEmail(request, `pass-b-customer-${pro.suffix}@example.test`));
     await expect(customer).toHaveURL(new RegExp(`/book/${pro.slug}.*date=${day}`));
+    await expect(customer.getByRole("complementary", { name: "Your appointment" }).getByText("Hair included on request", { exact: true })).toBeVisible();
 
+    await expect(customer.getByRole("radio", { name: "10:00 AM UTC", exact: true })).toBeChecked();
     const audit = await new AxeBuilder({ page: customer }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(audit.violations).toEqual([]);
     const width = await customer.evaluate(() => document.documentElement.scrollWidth);
@@ -109,6 +119,7 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
     await owner.getByRole("link", { name: /Protective twists/ }).click();
     await expect(owner).toHaveURL(/\/pro\/appointments\/[0-9a-f-]+$/);
     await expect(owner.getByRole("dialog", { name: "Appointment details" })).toBeVisible();
+    await expect(owner.getByText(/Requested add-ons for the quote.*Curly ends, Hair included on request/)).toBeVisible();
     const ownerPath = new URL(owner.url()).pathname;
     await owner.getByLabel("Quoted labor price (USD)").fill("82");
     await owner.getByLabel("Share the saved appointment address after confirmation").check();

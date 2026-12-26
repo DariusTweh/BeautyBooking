@@ -26,13 +26,15 @@ function SlotChoice({ slots, timezone, selected, error }: {
   );
 }
 
-export function RequestForm({ slug, service, requestKey, privateLink, slots, timezone }: {
+export function RequestForm({ slug, service, requestKey, privateLink, slots, timezone, selected, extras = [], notesLimit = 1200 }: {
   slug: string; service: string; requestKey: string; privateLink: boolean; slots: Slots; timezone: string;
+  selected?: string; extras?: string[]; notesLimit?: number;
 }) {
   return <ActionForm action={makeBookingRequest.bind(null, slug, service, requestKey, privateLink)}>
     {(state, pending) => <>
-      <SlotChoice slots={slots} timezone={timezone} error={state.fields?.starts?.[0]} />
-      <TextAreaField label="Notes for your professional (optional)" name="intake" rows={3} maxLength={1200}
+      {extras.map(extra => <input key={extra} type="hidden" name="extra" value={extra} />)}
+      <SlotChoice slots={slots} timezone={timezone} selected={selected} error={state.fields?.starts?.[0]} />
+      <TextAreaField label="Notes for your professional (optional)" name="intake" rows={3} maxLength={notesLimit}
         placeholder="Your name, desired style, length or materials you’re bringing" state={state} />
       <Submit pending={pending}>Request appointment</Submit>
     </>}

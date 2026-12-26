@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { invalid, type ActionState } from "@/lib/action-state";
 import { consumeBookingContinuation, setBookingContinuation } from "@/lib/booking-continuation";
+import { bookingInstant } from "@/lib/booking-validation";
 import { sessionClient } from "@/lib/supabase";
 import { credentials, registration } from "@/lib/validation";
 
@@ -41,7 +42,10 @@ export async function signOut() {
   redirect("/");
 }
 
-export async function continueAfterSignIn(path: string) {
-  await setBookingContinuation(path);
+export async function continueAfterSignIn(path: string, form?: FormData) {
+  const time = bookingInstant.safeParse(form?.get("time"));
+  const selection = time.success && path.startsWith("/book/") && path.includes("?")
+    ? `${path}&time=${encodeURIComponent(time.data)}` : path;
+  await setBookingContinuation(selection);
   redirect("/sign-in");
 }

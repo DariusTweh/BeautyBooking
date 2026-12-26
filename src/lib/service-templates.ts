@@ -15,21 +15,27 @@ export const braidSizes = ["Small", "Medium", "Large", "Custom"] as const;
 export const braidLengths = ["Shoulder length", "Mid-back length", "Waist length", "Custom length"] as const;
 export const hairOptions = ["Client brings hair", "Hair included", "Hair can be added to the quote"] as const;
 
+export const quoteAddOnPrefix = "Ask to add to your quote: ";
+
+function addOnLines(value: string) {
+  return [...new Set(value.split(/\r?\n/).map(name => name.trim()).filter(Boolean))];
+}
+
 export const menuDetailsInput = z.object({
   notes: z.string().trim().max(1200),
   size: z.enum(braidSizes).optional(),
   length: z.enum(braidLengths).optional(),
   hair: z.enum(hairOptions).optional(),
-  addOn: z.string().trim().max(160),
+  addOn: z.string().trim().max(160).refine(value => !value.includes(" · ") && addOnLines(value).length <= 6,
+    "Enter up to six add-ons, one per line."),
   addOnMode: z.enum(["included", "quote"]),
 });
 
 export type MenuDetails = z.infer<typeof menuDetailsInput>;
 
 export function serviceMenuDescription(details: MenuDetails) {
-  const addOn = details.addOn && (details.addOnMode === "included"
-    ? `Included add-on: ${details.addOn}`
-    : `Ask to add to your quote: ${details.addOn}`);
-  return [details.notes, details.size && `${details.size} braids`, details.length, details.hair, addOn]
+  const addOns = addOnLines(details.addOn).map(name => details.addOnMode === "included"
+    ? `Included add-on: ${name}` : `${quoteAddOnPrefix}${name}`);
+  return [details.notes, details.size && `${details.size} braids`, details.length, details.hair, ...addOns]
     .filter(Boolean).join(" · ");
 }

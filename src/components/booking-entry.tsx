@@ -3,16 +3,23 @@ import Form from "next/form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { continueAfterSignIn } from "@/app/auth/actions";
+import { bookingAddOns, requestedAddOnNote } from "@/lib/booking-add-ons";
 import { addDays, localDate, slotTime } from "@/lib/booking-format";
-import { bookingDate } from "@/lib/booking-validation";
+import { bookingDate, bookingInstant } from "@/lib/booking-validation";
 import { publicSalonLocation } from "@/lib/directory";
 import { duration, money } from "@/lib/format";
 import { getIdentity } from "@/lib/session";
 import { publicClient } from "@/lib/supabase";
 import { slug as slugInput } from "@/lib/validation";
 import { RequestForm } from "./booking-forms";
+import styles from "./customer-booking.module.css";
 
-export type BookingSearch = { service?: string; date?: string };
+export type BookingSearch = { service?: string; date?: string; extra?: string | string[]; edit?: string; time?: string };
+
+const steps = ["Style", "Add-ons & date", "Time & request"];
+const dateLabel = (day: string) => new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC", weekday: "long", month: "long", day: "numeric",
+}).format(new Date(day));
 
 export async function BookingEntry({ slug, search, privateLink = false }: {
   slug: string; search: BookingSearch; privateLink?: boolean;
@@ -25,75 +32,124 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
   if (error) throw new Error("Couldn't load this booking page.");
   const profile = menu[0];
   if (!profile) notFound();
-  const services = menu.filter((entry) => !!entry.service_id);
-  const service = services.find((entry) => entry.service_id === search.service) ?? services[0];
+
+  const services = menu.filter(entry => !!entry.service_id);
+  const service = services.find(entry => entry.service_id === search.service);
   const path = privateLink ? `/book/private/${slug}` : `/book/${slug}`;
   const today = localDate(new Date(), profile.timezone);
   const latest = addDays(today, 90);
   const selectedDate = bookingDate.safeParse(search.date);
-  const defaultDay = profile.is_demo ? addDays(today, 1) : today;
-  const day = selectedDate.success && selectedDate.data >= today && selectedDate.data <= latest ? selectedDate.data : defaultDay;
+  const dateValid = selectedDate.success && selectedDate.data >= today && selectedDate.data <= latest;
+  const day = dateValid ? selectedDate.data : profile.is_demo ? addDays(today, 1) : today;
+  const options = service ? bookingAddOns(service.description) : [];
+  const submitted = new Set(typeof search.extra === "string" ? [search.extra] : search.extra ?? []);
+  const selectedExtras = options.filter(option => submitted.has(option.id));
+  const selectionChanged = !!service && submitted.size !== selectedExtras.length;
+  const stage = !service ? 0 : dateValid && search.edit !== "1" && !selectionChanged ? 2 : 1;
   const [result, salonAddress] = await Promise.all([
-    service ? client.rpc("booking_slots", {
+    service && stage === 2 ? client.rpc("booking_slots", {
       wanted_slug: slug, wanted_service: service.service_id, local_day: day, private_link: privateLink,
     }) : null,
     privateLink ? null : publicSalonLocation(slug),
   ]);
   if (result?.error) throw new Error("Couldn't load appointment times.");
   const slots = result?.data ?? [];
-  const continuation = service ? `${path}?service=${service.service_id}&date=${day}` : path;
+  const selectedTime = bookingInstant.safeParse(search.time);
+  const availableTime = selectedTime.success
+    ? slots.find(slot => Date.parse(slot.starts_at) === Date.parse(selectedTime.data))?.starts_at
+    : undefined;
+  const params = new URLSearchParams(service ? { service: service.service_id, date: day } : {});
+  for (const option of selectedExtras) params.append("extra", option.id);
+  const selectionPath = `${path}?${params}`;
+  const optionsPath = `${selectionPath}&edit=1`;
+  const notes = requestedAddOnNote(selectedExtras.map(option => option.name));
 
-  return <div className="wrap narrow page-space stack">
-    {!privateLink && <Link className="back-link" href={`/p/${slug}`}>← Back to profile</Link>}
-    <section className="profile-banner">
+  return <div className={`wrap ${styles.page}`}>
+    {!privateLink && <Link className={styles.back} href={`/p/${slug}`}>← Back to profile</Link>}
+    <header className={styles.hero}>
       {profile.is_demo && <p className="eyebrow">Fictional demo</p>}
       <h1>Booking with {profile.professional_name}</h1>
-      <p className="profile-byline">{profile.name} · {profile.city}, {profile.region}</p>
-      {salonAddress && <p className="profile-byline">{salonAddress}</p>}
-      {services.length>0 && <Link href={`/groups/new/${slug}${privateLink ? "?private=1" : ""}`} className="button secondary">Request a group booking</Link>}
-    </section>
-    <section className="panel stack" aria-labelledby="request-title">
-      <div>
-        <h2 id="request-title">Request an appointment</h2>
-        <p className="muted">Scheduling only. Review and accept the professional’s quote to confirm your time. No payment is collected here.</p>
-      </div>
-      {!service ? <p>No services are available to request yet.</p> : <>
-        <Form action={path} className="stack" key={`${service.service_id}-${day}`}>
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="booking-service">Service</label>
-              <select id="booking-service" name="service" defaultValue={service.service_id}>
-                {services.map((entry) => <option key={entry.service_id} value={entry.service_id}>{entry.service_name}</option>)}
-              </select>
-            </div>
+      <p>{profile.name} · {profile.city}, {profile.region}</p>
+      {salonAddress && <p>{salonAddress}</p>}
+    </header>
+    <nav aria-label="Booking progress" className={styles.progress}>
+      <ol>{steps.map((label, index) => <li key={label} aria-current={stage === index ? "step" : undefined}>
+        {index < stage ? <Link href={index === 0 ? path : optionsPath}>{label}</Link> : <span>{label}</span>}
+      </li>)}</ol>
+    </nav>
+    <div className={styles.layout}>
+      <section className={styles.step} aria-labelledby="request-title">
+        <h2 id="request-title">{stage === 0 ? "Choose your style" : stage === 1 ? "Make it yours" : "Request an appointment"}</h2>
+        {stage === 0 && <>
+          <p className="muted">Pick one main service. You can request any available extras in the next step.</p>
+          {!services.length && <p>No services are available to request yet.</p>}
+          <ul className={styles.services}>
+            {services.map(item => <li key={item.service_id}>
+              <Link className={styles.styleChoice} href={`${path}?service=${item.service_id}`}>
+                <span><strong>{item.service_name}</strong><small>{duration(item.duration_minutes)}</small></span>
+                <span><strong>{money(item.labor_cents + item.materials_cents)}</strong><span aria-hidden="true">→</span></span>
+              </Link>
+            </li>)}
+          </ul>
+          {!!services.length && <Link className={styles.back} href={`/groups/new/${slug}${privateLink ? "?private=1" : ""}`}>Request a group booking</Link>}
+        </>}
+        {stage === 1 && service && <>
+          <p className="muted">Choose a date for {service.service_name}. Your stylist will review any extras and confirm the price and time in your quote.</p>
+          {selectionChanged && <p role="status">Some add-ons have changed. Review the current options below.</p>}
+          <Form action={path} className="stack" key={selectionPath}>
+            <input type="hidden" name="service" value={service.service_id} />
+            {!!options.length && <fieldset className={styles.extras}>
+              <legend>Optional add-ons</legend>
+              {options.map(option => <label className={styles.extra} key={option.id}>
+                <input type="checkbox" name="extra" value={option.id} defaultChecked={submitted.has(option.id)} />
+                <span>{option.name}<small>Priced in your quote</small></span>
+              </label>)}
+            </fieldset>}
             <div className="field">
               <label htmlFor="booking-date">Appointment date</label>
               <input id="booking-date" type="date" name="date" min={today} max={latest} defaultValue={day} required />
             </div>
+            <button className="button">Show times</button>
+          </Form>
+        </>}
+        {stage === 2 && service && <>
+          <p className="muted">{dateLabel(day)} · {profile.timezone.replaceAll("_", " ")}</p>
+          <p>Choose a time that works for you. Your appointment is confirmed once you accept the stylist’s quote and pay any required deposit.</p>
+          {!slots.length ? <><p role="status">No available times on this date.</p><Link href={optionsPath} className="button secondary">Choose another date</Link></>
+            : identity.userId ? <RequestForm slug={slug} service={service.service_id} slots={slots} extras={selectedExtras.map(option => option.id)}
+              selected={availableTime} notesLimit={notes ? 1200 - notes.length - 2 : 1200} timezone={profile.timezone} privateLink={privateLink} requestKey={randomUUID()} />
+              : <form className="stack" action={continueAfterSignIn.bind(null, selectionPath)}>
+                <section aria-labelledby="available-times" className="stack">
+                  <h3 id="available-times">Available times</h3>
+                  <fieldset className="slot-fieldset">
+                    <legend>Preferred time</legend>
+                    <div className="slot-grid">{slots.map(({ starts_at }) =>
+                      <label className="slot-choice" key={starts_at}>
+                        <input type="radio" name="time" value={starts_at} />
+                        {slotTime(starts_at, profile.timezone)}
+                      </label>)}</div>
+                  </fieldset>
+                </section>
+                <p>Sign in to send your request. We’ll keep your selections.</p>
+                <button className="button">Sign in to request</button>
+              </form>}
+        </>}
+      </section>
+      <aside className={styles.summary} aria-labelledby="summary-title">
+        <h2 id="summary-title">Your appointment</h2>
+        {service ? <>
+          <div>
+            <strong>{service.service_name}</strong>
+            <p>{duration(service.duration_minutes)} · {money(service.labor_cents + service.materials_cents)} listed service price</p>
+            {service.description && <p>{service.description}</p>}
           </div>
-          <button className="button secondary">Show times</button>
-        </Form>
-        <div className="booking-summary">
-          <strong>{service.service_name}</strong>
-          <p>{duration(service.duration_minutes)} · {money(service.labor_cents + service.materials_cents)} listed service price</p>
-          {service.description && <p>{service.description}</p>}
-          <p className="muted small">Times in {profile.timezone.replaceAll("_", " ")}.</p>
-        </div>
-        {!slots.length ? <p role="status">No available times on this date. Try another date or service.</p>
-          : identity.userId ? <RequestForm slug={slug} service={service.service_id} slots={slots}
-            timezone={profile.timezone} privateLink={privateLink} requestKey={randomUUID()} />
-            : <div className="stack">
-              <section aria-labelledby="available-times" className="stack">
-                <h3 id="available-times">Available times</h3>
-                <ul className="slot-grid slot-preview-list">
-                  {slots.map(({ starts_at }) =>
-                    <li className="slot-preview" key={starts_at}>{slotTime(starts_at, profile.timezone)}</li>)}
-                </ul>
-              </section>
-              <p>Sign in or confirm your email to select a time and send a request.</p>
-              <form action={continueAfterSignIn.bind(null, continuation)}><button className="button">Sign in to request</button></form>
-            </div>}
-      </>}
-    </section>
+          {stage === 2 && <p>{dateLabel(day)}</p>}
+          {!!selectedExtras.length && <div><strong>Requested add-ons</strong>
+            <ul>{selectedExtras.map(option => <li key={option.id}>{option.name}</li>)}</ul>
+          </div>}
+        </> : <p>Choose a style to see its price and duration.</p>}
+        <p className={styles.terms}>Your stylist will send the final quote. No payment is collected when you send a request.</p>
+      </aside>
+    </div>
   </div>;
 }
