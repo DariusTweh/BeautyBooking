@@ -36,24 +36,7 @@ export async function ensureCheckout(
     db, "select stripe_sandbox.prepare_checkout($1,$2,$3,$4) as id", [actor, booking, quote, installment],
   );
   if (!prepared) throw new Error("The checkout could not be prepared.");
-  const row = await one<CheckoutRow>(db, `${checkoutSelect} where c.id=$1 and s.customer_id=$2`, [prepared.id, actor]);
-  if (!row || row.expires_at.getTime() <= Date.now()) throw new Error("The booking checkout deadline passed.");
-  const session = row.session_id ? await stripe.checkout.sessions.retrieve(row.session_id) :
-    await stripe.checkout.sessions.create(checkoutParameters(row, config.origin), { idempotencyKey: `sandbox-checkout:${row.id}` });
-  assertTestObject(session);
-  if (!session.id.startsWith("cs_test_") || session.client_reference_id !== row.id ||
-      session.metadata?.c2_attempt !== row.id || session.amount_total !== row.amount || session.currency !== row.currency) {
-    throw new Error("Stripe returned a different sandbox Checkout Session.");
-  }
-  await db.query(`update stripe_sandbox.checkouts set session_id=coalesce(session_id,$2),
-    status=case when status='creating' then 'open' else status end where id=$1 and (session_id is null or session_id=$2)`, [row.id, session.id]);
-  if (session.status === "expired") {
-    await db.query("update stripe_sandbox.checkouts set status='expired' where id=$1 and status in ('creating','open')", [row.id]);
-  }
-  if (session.status !== "open" || !session.url) throw new Error("Checkout is already closed. Refresh the booking for its status.");
-  const url = new URL(session.url);
-  if (url.origin !== "https://checkout.stripe.com" || url.username || url.password) throw new Error("Unexpected Checkout origin.");
-  return url.href;
+  return openPreparedCheckout(db, stripe, config, actor, prepared.id);
 }
 
 export async function ensureRecoveryCheckout(
@@ -62,18 +45,32 @@ export async function ensureRecoveryCheckout(
   const prepared = await one<{ id: string }>(db,
     "select stripe_sandbox.recover_confirmed_checkout($1,$2,$3) as id", [actor, booking, quote]);
   if (!prepared) throw new Error("The confirmed booking is not eligible for sandbox payment recovery.");
-  const row = await one<CheckoutRow>(db, `${checkoutSelect} where c.id=$1 and s.customer_id=$2`, [prepared.id, actor]);
-  if (!row || row.expires_at.getTime() <= Date.now()) throw new Error("The recovery checkout deadline passed.");
+  return openPreparedCheckout(db, stripe, config, actor, prepared.id);
+}
+
+async function openPreparedCheckout(db: Client, stripe: Stripe, config: SandboxConfig, actor: string, attempt: string) {
+  const row = await one<CheckoutRow>(db, `${checkoutSelect} where c.id=$1 and s.customer_id=$2`, [attempt, actor]);
+  if (!row || row.expires_at.getTime() <= Date.now()) throw new Error("The booking checkout deadline passed.");
+  if (!row.session_id) {
+    const marked = await db.query(`update stripe_sandbox.checkouts set dispatched_at=coalesce(dispatched_at,now())
+      where id=$1 and status in ('creating','open') and expires_at>now()`, [row.id]);
+    if (!marked.rowCount) throw new Error("The checkout is no longer active.");
+  }
+  // Keep the legacy key for recovery-origin snapshots, including requests
+  // whose first provider response was interrupted before session_id was saved.
+  const purpose = row.cancellation_terms.startsWith("Sandbox recovery for") ? "recovery" : "checkout";
   const session = row.session_id ? await stripe.checkout.sessions.retrieve(row.session_id) :
-    await stripe.checkout.sessions.create(checkoutParameters(row, config.origin), { idempotencyKey: `sandbox-recovery:${row.id}` });
+    await stripe.checkout.sessions.create(checkoutParameters(row, config.origin), { idempotencyKey: `sandbox-${purpose}:${row.id}` });
   assertTestObject(session);
   if (!session.id.startsWith("cs_test_") || session.client_reference_id !== row.id ||
       session.metadata?.c2_attempt !== row.id || session.amount_total !== row.amount || session.currency !== row.currency) {
-    throw new Error("Stripe returned a different sandbox recovery Checkout Session.");
+    throw new Error("Stripe returned a different sandbox Checkout Session.");
   }
   await db.query(`update stripe_sandbox.checkouts set session_id=coalesce(session_id,$2),
-    status=case when status='creating' then 'open' else status end where id=$1 and (session_id is null or session_id=$2)`, [row.id, session.id]);
-  if (session.status !== "open" || !session.url) throw new Error("The recovery Checkout is already closed. Refresh the booking.");
+    status=case when status in ('creating','open') and $3 then 'expired'
+      when status='creating' then 'open' else status end
+    where id=$1 and (session_id is null or session_id=$2)`, [row.id, session.id, session.status === "expired"]);
+  if (session.status !== "open" || !session.url) throw new Error("Checkout is already closed. Refresh the booking for its status.");
   const url = new URL(session.url);
   if (url.origin !== "https://checkout.stripe.com" || url.username || url.password) throw new Error("Unexpected Checkout origin.");
   return url.href;

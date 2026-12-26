@@ -119,7 +119,7 @@ test("six-guest wedding has one fee, private split deposits, voluntary coverage 
       assert.equal((await one(db,"select state from group_pay.plans where quote_id=$1",[quote])).state,"review");
       assert.equal((await one(db,"select status from group_ops.reservations where quote_id=$1",[quote])).status,"released");
     });
-    await t.test("seven guests receive the higher fee once on the immutable event quote",async()=>{
+    await t.test("a fully funded replacement confirms from carried payments and queues only excess refunds",async()=>{
       const nextDay=start.slice(0,10);
       const later=new Date(Date.parse(`${nextDay}T00:00:00Z`)+86400000).toISOString().slice(0,10)+"T09:00";
       await role(db,organizer);
@@ -141,6 +141,7 @@ test("six-guest wedding has one fee, private split deposits, voluntary coverage 
       await db.query("update group_pay.checkouts set session_id=$2,state='open' where id=$1",[checkout.id,session]);
       await one(db,"select group_pay.apply_capture($1,$2,$3,$4,$5)",
         [checkout.id,session,`pi_${checkout.id.replaceAll("-","")}`,`ch_${checkout.id.replaceAll("-","")}`,36999]);
+      assert.equal((await one(db,"select state from group_pay.plans where quote_id=$1",[offered])).state,"confirmed");
       await role(db,organizer);
       const before=(await one(db,"select public.group_read('event',$1,false) as value",[seven])).value;
       await command(db,"revise",{id:seven,revision:before.revision,start:later,
@@ -156,6 +157,16 @@ test("six-guest wedding has one fee, private split deposits, voluntary coverage 
       assert.deepEqual(adjustment.rows.map(row=>[row.phase,row.cents,row.status]),[["protection",700,"queued"],["deposit",5000,"review"]]);
       assert.equal((await one(db,"select outcome from group_pay.cancellation_cases where event_id=$1 and guest_id is not null",[seven])).outcome,"guest_revision_review");
       assert.equal((await one(db,"select sum(cents)::integer n from group_pay.allocations where event_id=$1",[seven])).n,36999);
+      // Carried payments cover the replacement protection fee and every
+      // retained guest's deposit before any additional checkout or refund.
+      const funding=await db.query(`select o.phase,o.cents,group_pay.paid($1,o.guest_id,o.phase) as paid
+        from group_pay.obligations o where o.quote_id=$2 and o.phase in ('deposit','protection')
+        order by o.phase`,[seven,replacement]);
+      assert.deepEqual(funding.rows,[
+        ...Array.from({length:6},()=>({phase:"deposit",cents:5000,paid:5000})),
+        {phase:"protection",cents:1299,paid:1999},
+      ]);
+      assert.equal((await one(db,"select state from group_pay.plans where quote_id=$1",[offered])).state,"superseded");
       assert.equal((await one(db,"select state from group_pay.plans where quote_id=$1",[replacement])).state,"confirmed");
       await db.query("update group_pay.plans set deadline=clock_timestamp()-interval '1 minute' where quote_id=$1",[replacement]);
       const completed=changed.guests.find(g=>g.requested).id;

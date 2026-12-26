@@ -31,12 +31,20 @@ async function queue(db: Client, operation: Job["operation"], key: string, input
 }
 
 export async function queueCheckoutExpiryAndRefunds(db: Client, onlyBooking?: string) {
+  await db.query(`update stripe_sandbox.checkouts c set status='expired'
+    from stripe_sandbox.snapshots s join stripe_sandbox.booking_status b on b.id=s.booking_id
+    where c.snapshot_id=s.id and ($1::uuid is null or s.booking_id=$1)
+      and c.status='creating' and c.dispatched_at is null and c.session_id is null
+      and (c.expires_at<=now() or (c.phase='deposit' and b.status='awaiting_confirmation'
+        and b.pending_quote_id is distinct from s.quote_id)
+        or b.status in ('declined','expired','cancelled_customer','cancelled_professional','no_show'))`, [onlyBooking ?? null]);
   await db.query(`insert into stripe_sandbox.jobs (operation,operation_key,input)
     select 'expire','expire:'||c.session_id,jsonb_build_object('session',c.session_id)
     from stripe_sandbox.checkouts c join stripe_sandbox.snapshots s on s.id=c.snapshot_id
     join stripe_sandbox.booking_status b on b.id=s.booking_id
     where ($1::uuid is null or s.booking_id=$1) and c.session_id is not null and c.status in ('creating','open')
-      and (c.expires_at<=now() or b.status in ('declined','expired','cancelled_customer','cancelled_professional','no_show'))
+      and (c.expires_at<=now() or (c.phase='deposit' and b.status='awaiting_confirmation'
+        and b.pending_quote_id is distinct from s.quote_id) or b.status in ('declined','expired','cancelled_customer','cancelled_professional','no_show'))
     on conflict (operation_key) do nothing`, [onlyBooking ?? null]);
   await db.query(`insert into stripe_sandbox.jobs(operation,operation_key,input)
     select 'refund','refund:'||c.id,jsonb_build_object('charge',c.id,'amount',c.gross-c.external_refunded,'reason','sandbox_booking_cancelled')

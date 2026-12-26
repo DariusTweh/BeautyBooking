@@ -1,0 +1,41 @@
+.overview {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+
+.amounts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .55rem .85rem;
+  margin: 0;
+}
+
+.amounts dd {
+  margin: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity {
+  overflow-wrap: anywhere;
+}
+
+.activity summary {
+  cursor: pointer;
+}
+
+@media (min-width: 880px) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+
+.offer {
+  display: grid;
+  gap: .75rem;
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}

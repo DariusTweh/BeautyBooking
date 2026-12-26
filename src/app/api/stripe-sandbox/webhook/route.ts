@@ -1,3 +1,4 @@
+import { wakeBookingWorkers } from "@/lib/booking-background";
 import { sandboxConfig, stripeClient } from "@/lib/stripe-sandbox/config";
 import { sandboxDb } from "@/lib/stripe-sandbox/store";
 import { storeSandboxEvent, verifySandboxEvent } from "@/lib/stripe-sandbox/webhook";
@@ -38,6 +39,7 @@ export async function POST(request: Request) {
   try {
     const platform = config.platform;
     await sandboxDb(config, (db) => storeSandboxEvent(db, event, platform));
+    wakeBookingWorkers(true);
     return new Response(null, { status: 204 });
   } catch {
     return new Response(null, { status: 503 });

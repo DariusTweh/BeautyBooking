@@ -1,5 +1,6 @@
 "use server";
 
+import { wakeBookingWorkers } from "@/lib/booking-background";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { invalid, type ActionState } from "@/lib/action-state";
@@ -36,6 +37,7 @@ export async function makeBookingRequest(
   if (error?.code === "23P01" || error?.code === "22023") return { message: unavailable };
   if (!data || error) return { message: error?.code === "42501"
     ? "You can’t request this appointment with this account or invitation." : "Couldn't send the request." };
+  wakeBookingWorkers();
   refreshBooking(data);
   redirect(`/bookings/${data}`);
 }
@@ -52,6 +54,7 @@ export async function offerBookingQuote(id: string, operationId: string, _: Acti
   if (error?.code === "23P01") return { message: unavailable };
   if (error?.code === "22023") return { message: error.message };
   if (error) return { message: "Couldn't send the quote." };
+  wakeBookingWorkers();
   refreshBooking(id);
   return data ? { ok: true, message: "Quote sent. The customer must accept before the hold expires." }
     : { message: "The request or hold expired. The customer can send a new request." };
@@ -62,6 +65,7 @@ export async function acceptBookingQuote(id: string, quote: string): Promise<Act
   if (!rowId.safeParse(id).success || !rowId.safeParse(quote).success) return { message: "This quote is unavailable." };
   const { data, error } = await client.rpc("booking_quote_accept", { wanted: id, version_id: quote });
   if (error) return { message: "Couldn't confirm this appointment." };
+  wakeBookingWorkers();
   refreshBooking(id);
   return data ? { ok: true, message: "Appointment confirmed." } : { message: "This quote was replaced or the hold expired." };
 }
@@ -80,6 +84,9 @@ export async function changeBooking(
     wanted: id, operation: parsed.data, reason: reason.trim(), version_id: versionId ?? emptyId,
   });
   if (error) return { message: "This action is unavailable." };
+  if (["cancel", "complete", "no_show", "decline"].includes(parsed.data)) {
+    wakeBookingWorkers(["cancel", "complete", "no_show"].includes(parsed.data));
+  }
   refreshBooking(id);
   const done = {
     cancel: ["cancelled_professional", "cancelled_customer"], decline: ["declined"],

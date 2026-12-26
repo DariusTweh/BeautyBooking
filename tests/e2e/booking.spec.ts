@@ -49,14 +49,14 @@ async function makeProfessional(page: Page, request: APIRequestContext, visibili
   return { slug, businessName, professional, suffix };
 }
 
-async function enrollSandboxSeller(slug: string, account: string) {
+async function enrollSandboxSeller(slug: string, account: string, delay = "0 days") {
   const connectionString = process.env.PASS_A_TEST_DB_URL;
   if (!connectionString || new URL(connectionString).hostname !== "127.0.0.1") throw new Error("The fixture needs local Supabase.");
   const db = new Client({ connectionString });
   await db.connect();
   try {
     await db.query(`insert into stripe_sandbox.sellers(business_id,account_id,standard_after)
-      select id,$2,now() from public.businesses where slug=$1`, [slug, account]);
+      select id,$2,now()+$3::interval from public.businesses where slug=$1`, [slug, account, delay]);
   } finally { await db.end(); }
 }
 
@@ -189,8 +189,59 @@ test("hosted-style sandbox payment UI exposes the quote breakdown and checkout e
     await expect(customer.getByText("Payment breakdown before confirmation")).toBeVisible();
     await expect(customer.getByText("Deposit due now", { exact: false })).toBeVisible();
     await expect(customer.getByText("One booking protection fee", { exact: false })).toBeVisible();
-    await expect(customer.getByRole("button", { name: "Open sandbox deposit checkout" })).toBeVisible();
-    expect(await customer.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await expect(customer.getByRole("button", { name: "Accept quote and pay deposit" })).toBeVisible();
+    for (const width of [360, 390, 768, 1440]) {
+      for (const page of [customer, owner]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(page.getByText("Appointment status", { exact: false })).toBeVisible();
+        await expect(page.getByText("Payment status", { exact: false }).filter({ hasText: "Deposit due" })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      }
+    }
+    await expect(owner.getByRole("button", { name: "Accept quote and pay deposit" })).toHaveCount(0);
+    await customer.getByRole("button", { name: "Accept quote and pay deposit" }).focus();
+    await expect(customer.getByRole("button", { name: "Accept quote and pay deposit" })).toBeFocused();
+
+    // Use only local ledger fixtures to exercise return and expiry without a provider charge.
+    const database = process.env.PASS_A_TEST_DB_URL;
+    if (!database || new URL(database).hostname !== "127.0.0.1") throw new Error("Local database required.");
+    const db = new Client({ connectionString: database });
+    await db.connect();
+    try {
+      const id = bookingPath.split("/").at(-1);
+      const { rows: [fixture] } = await db.query(`select r.customer_id, q.id quote, q.expires_at
+        from public.booking_requests r join public.booking_quotes q on q.id=r.pending_quote_id where r.id=$1`, [id]);
+      const { rows: [attempt] } = await db.query("select stripe_sandbox.prepare_checkout($1,$2,$3,'deposit') as id",
+        [fixture.customer_id,id,fixture.quote]);
+      await customer.goto(bookingPath);
+      await expect(customer.getByText("Checkout started", { exact: true })).toBeVisible();
+      await expect(customer.getByRole("button", { name: "Accept quote and pay deposit" })).toBeVisible();
+      await customer.goto(bookingPath + "?sandbox=review");
+      await expect(customer.getByText("Verifying your payment with Stripe…")).toBeVisible();
+      await expect(customer.getByRole("button", { name: "Accept quote and pay deposit" })).toHaveCount(0);
+      await db.query("update public.booking_quotes set expires_at=now() where id=$1", [fixture.quote]);
+      for (const page of [customer, owner]) {
+        await page.reload();
+        await expect(page.getByText("Expired", { exact: true })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Accept quote and pay deposit" })).toHaveCount(0);
+      }
+      await db.query("update public.booking_quotes set expires_at=$2 where id=$1", [fixture.quote, fixture.expires_at]);
+      const suffix = attempt.id.replaceAll("-", "");
+      const { rows: [capture] } = await db.query("select stripe_sandbox.apply_capture($1,$2,$3,5299,'usd') result",
+        [attempt.id, "pi_Detail" + suffix, "ch_Detail" + suffix]);
+      expect(capture.result).toBe("accepted");
+      await db.query("update public.bookings set starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' where id=$1", [id]);
+      await owner.reload();
+      await owner.getByRole("button", { name: "Mark in progress" }).click();
+      await owner.getByRole("button", { name: "Mark completed" }).click();
+      await expect(owner.getByText("Balance due", { exact: true })).toBeVisible();
+      await expect(owner.getByText("Pending release", { exact: true })).toBeVisible();
+      await customer.goto(bookingPath);
+      await expect(customer.getByText("Balance due", { exact: true })).toBeVisible();
+      await expect(customer.getByRole("button", { name: "Open sandbox balance checkout" })).toBeVisible();
+    } finally {
+      await db.end();
+    }
   } finally {
     await customerContext.close();
   }
@@ -241,5 +292,182 @@ test("a private invitation survives sign-up, stays outside public lookup and can
   } finally {
     await first.close();
     await second.close();
+  }
+});
+
+test("Stripe test Checkout resumes and reconciles across customer and stylist accounts", async ({ browser, page: owner, request }, info) => {
+  const account = process.env.PASS_B_STRIPE_TEST_ACCOUNT;
+  test.skip(!account, "Requires a dedicated test account and a Stripe CLI listener forwarding to the local webhook.");
+  test.setTimeout(180000);
+  const { assertSandboxPlatform, sandboxConfig, stripeClient } = await import("../../src/lib/stripe-sandbox/config");
+  const config = sandboxConfig();
+  const connectionString = process.env.PASS_A_TEST_DB_URL;
+  if (!config || !connectionString || new URL(connectionString).hostname !== "127.0.0.1") throw new Error("Local Stripe sandbox required.");
+  const stripe = stripeClient(config);
+  await assertSandboxPlatform(stripe, config);
+  const sellerBalance = await stripe.balance.retrieve({}, { stripeAccount: account });
+  expect(sellerBalance.livemode).toBe(false);
+  const pro = await makeProfessional(owner, request, "public");
+  await enrollSandboxSeller(pro.slug, account!, "1 day");
+  const db = new Client({ connectionString });
+  await db.connect();
+  const customerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const customer = await customerContext.newPage();
+  const email = `pass-sandbox-stripe-${pro.suffix}@example.test`;
+  const capture = (page: Page, name: string) => page.screenshot({ path: info.outputPath(name + ".png"), fullPage: true });
+
+  async function openCheckout(name: string) {
+    await customer.locator('input[name="sandbox-consent"]').check();
+    await customer.getByRole("button", { name, exact: true }).click();
+    await expect(customer).toHaveURL(/^https:\/\/checkout\.stripe\.com\//, { timeout: 20000 });
+  }
+
+  async function payCheckout() {
+    const form = customer.frameLocator('iframe[title="Secure embedded form frame"]');
+    const cardOption = form.getByRole("button", { name: "Card", exact: true });
+    await expect(cardOption).toBeVisible({ timeout: 20000 });
+    if (await cardOption.getAttribute("aria-expanded") !== "true") await cardOption.click();
+    await form.getByRole("textbox", { name: "Email", exact: true }).fill(email.replace("@example.test", "@example.com"));
+    await form.getByRole("textbox", { name: "Card number", exact: true }).fill("4000000000000077");
+    await form.getByRole("textbox", { name: /expiration/i }).fill("1230");
+    await form.getByRole("textbox", { name: /security code|cvc/i }).fill("123");
+    await form.getByRole("textbox", { name: "Name on card" }).fill("Test Customer");
+    await form.getByRole("combobox", { name: "Country", exact: true }).selectOption("US");
+    const zip = form.getByRole("textbox", { name: /zip|postal code/i });
+    if (await zip.isVisible()) await zip.fill("50309");
+    const save = form.getByRole("checkbox", { name: "Save my information for faster checkout" });
+    if (await save.isVisible() && await save.isChecked()) {
+      await save.press("Space");
+      await expect(save).not.toBeChecked();
+    }
+    await form.getByRole("button", { name: "Pay", exact: true }).click();
+    await expect(customer).toHaveURL(/\/bookings\/.*sandbox=review/, { timeout: 30000 });
+  }
+
+  async function quoteBooking(time: string) {
+    await customer.goto(`/book/${pro.slug}`);
+    await selectDay(customer);
+    const path = await requestAppointment(customer, time);
+    const id = path.split("/").at(-1)!;
+    await owner.goto(`/pro/calendar/${id}`);
+    await owner.getByLabel("Quoted labor price (USD)").fill("189");
+    await owner.getByRole("button", { name: "Send quote and hold time" }).click();
+    await expect(owner.getByRole("heading", { name: "Quote awaiting acceptance" })).toBeVisible();
+    await customer.goto(path);
+    return { path, id };
+  }
+
+  try {
+    await confirmAccount(customer, request, email);
+    const { path, id } = await quoteBooking("10:00 AM UTC");
+    await openCheckout("Accept quote and pay deposit");
+    const originalCheckout = customer.url();
+    // Simulate a closed tab or connection loss before submitting payment.
+    await customer.goto(path);
+    await expect(customer.getByText("Checkout started", { exact: true })).toBeVisible();
+    await openCheckout("Accept quote and pay deposit");
+    expect(customer.url()).toBe(originalCheckout);
+    await payCheckout();
+    await expect(customer.getByText("Deposit paid", { exact: true })).toBeVisible({ timeout: 30000 });
+    await customer.reload();
+    await expect(customer.getByText("Deposit paid", { exact: true })).toBeVisible();
+    await capture(customer, "customer-deposit-paid");
+    await owner.reload();
+    await expect(owner.getByText("Deposit paid", { exact: true })).toBeVisible();
+    await capture(owner, "stylist-deposit-paid");
+    await owner.goto("/pro/earnings");
+    await expect(owner.getByText("$50.00 service funds held until appointment completion")).toBeVisible();
+    await capture(owner, "earnings-held");
+
+    await owner.goto(`/pro/calendar/${id}`);
+    await owner.getByRole("radio", { name: "11:30 AM UTC", exact: true }).check();
+    await owner.getByRole("button", { name: "Offer alternate time" }).click();
+    await expect(owner.getByRole("heading", { name: "Alternate time offered" })).toBeVisible();
+    await customer.reload();
+    await customer.getByRole("button", { name: "Accept alternate time" }).click();
+    await expect(customer.getByRole("heading", { name: "Appointment time" }).locator("..")).toContainText("11:30 AM UTC");
+    await expect(customer.getByText("Deposit paid", { exact: true })).toBeVisible();
+    await customer.goto("/account");
+    await expect(customer.getByText("Deposit paid · $52.99 paid · $150.00 remaining service balance")).toBeVisible();
+
+    // Move only this fixture's scheduled clock into the past so the owner can
+    // exercise the ordinary time-gated start and completion controls.
+    await db.query("update public.bookings set starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' where id=$1", [id]);
+    await owner.goto(`/pro/calendar/${id}`);
+    await owner.getByRole("button", { name: "Mark in progress" }).click();
+    await owner.getByRole("button", { name: "Mark completed" }).click();
+    await expect(owner.getByText("Balance due", { exact: true })).toBeVisible();
+    await customer.goto(path);
+    await openCheckout("Open sandbox balance checkout");
+    await payCheckout();
+    await expect(customer.getByText("Fully paid", { exact: true })).toBeVisible({ timeout: 30000 });
+    await capture(customer, "customer-booking-detail");
+    await owner.reload();
+    await expect(owner.getByText("Fully paid", { exact: true })).toBeVisible();
+    await capture(owner, "stylist-appointment-detail");
+
+    const payments = () => db.query(`select c.id,c.phase,c.gross,ck.session_id
+      from stripe_sandbox.charges c join stripe_sandbox.checkouts ck on ck.id=c.checkout_id
+      where c.booking_id=$1 order by c.phase desc`, [id]);
+    const originalPayments = (await payments()).rows;
+    expect(originalPayments.map(({ phase, gross }) => ({ phase, gross }))).toEqual([
+      { phase: "deposit", gross: 5299 }, { phase: "balance", gross: 15000 },
+    ]);
+    const events = await db.query(`select id,kind,object_id,provider_created from stripe_sandbox.inbox
+      where kind='checkout.session.completed' and object_id=any($1::text[])`, [originalPayments.map(item => item.session_id)]);
+    expect(events.rowCount).toBe(2);
+    for (const event of events.rows) {
+      const payload = JSON.stringify(await stripe.events.retrieve(event.id));
+      const signature = stripe.webhooks.generateTestHeaderString({ payload, secret: config.webhookSecret });
+      for (const replay of [1, 2]) {
+        expect((await request.post("/api/stripe-sandbox/webhook", { data: payload, headers: { "stripe-signature": signature } })).status(), `Replay ${replay}`).toBe(204);
+      }
+    }
+    expect((await payments()).rows).toEqual(originalPayments);
+    const audit = await db.query(`select
+      (select count(*)::int from public.booking_events where request_id=$1 and kind='accepted') confirmations,
+      (select count(*)::int from platform_ops.notification_outbox where dedupe_key like 'sandbox-payment:%'
+        and payload->>'booking_id'=$1::text) payment_notifications`, [id]);
+    expect(audit.rows[0]).toEqual({ confirmations: 1, payment_notifications: 4 });
+    await owner.goto("/pro/earnings");
+    await expect(owner.getByText("$202.99 customer payments captured after refunds (includes protection fees)")).toBeVisible();
+    await capture(owner, "earnings-payment-state");
+
+    const recovery = await quoteBooking("2:00 PM UTC");
+    // Seed the historical state where a scheduling confirmation preceded
+    // enforcement of sandbox payment, then recover through the regular UI.
+    await db.query("begin");
+    try {
+      const { rows: [item] } = await db.query("select customer_id,pending_quote_id from public.booking_requests where id=$1", [recovery.id]);
+      await db.query("select set_config('request.jwt.claims',$1,true)", [JSON.stringify({ sub: item.customer_id })]);
+      await db.query("select booking_engine.quote_accept_without_payment_gate($1,$2)", [recovery.id, item.pending_quote_id]);
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+    await customer.reload();
+    await openCheckout("Recover sandbox deposit checkout");
+    const recoveryCheckout = customer.url();
+    await customer.goto(recovery.path);
+    await openCheckout("Recover sandbox deposit checkout");
+    expect(customer.url()).toBe(recoveryCheckout);
+    await payCheckout();
+    await expect(customer.getByText("Deposit paid", { exact: true })).toBeVisible({ timeout: 30000 });
+    await customer.getByText("Cancel appointment", { exact: true }).click();
+    await customer.getByRole("button", { name: "Confirm cancellation" }).click();
+    await expect.poll(async () => {
+      const { rows } = await db.query("select gross,external_refunded from stripe_sandbox.charges where booking_id=$1", [recovery.id]);
+      return rows;
+    }, { timeout: 30000 }).toEqual([{ gross: 5299, external_refunded: 5299 }]);
+    await customer.reload();
+    await expect(customer.getByText("Refunded", { exact: true })).toBeVisible();
+    await capture(customer, "customer-refunded");
+    await owner.goto(`/pro/calendar/${recovery.id}`);
+    await expect(owner.getByText("Refunded", { exact: true })).toBeVisible();
+    await info.attach("stripe-booking-ids", { body: JSON.stringify({ completed: id, refunded: recovery.id }), contentType: "application/json" });
+  } finally {
+    await customerContext.close();
+    await db.end();
   }
 });

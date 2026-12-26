@@ -14,9 +14,11 @@ function v2Readiness(account: V2Account, accountId: string): ConnectedReadiness 
   const recipient = account.configuration?.recipient;
   const transfers = recipient?.capabilities?.stripe_balance?.stripe_transfers?.status === "active";
   const payouts = recipient?.capabilities?.stripe_balance?.payouts?.status === "active";
-  const requirements = account.requirements?.entries?.length ?? 0;
-  const ready = !account.livemode && account.id === accountId && account.identity?.country === "US" &&
-    transfers && payouts && requirements === 0;
+  const dueRequirements = account.requirements?.entries?.some(
+    (entry) => entry.minimum_deadline.status !== "eventually_due",
+  ) ?? false;
+  const ready = account.livemode === false && account.id === accountId && account.identity?.country === "US" &&
+    account.defaults?.currency === "usd" && transfers && payouts && !dueRequirements;
   return {
     ready,
     reason: ready ? "Ready for Stripe sandbox payments and standard payouts." :
@@ -26,7 +28,7 @@ function v2Readiness(account: V2Account, accountId: string): ConnectedReadiness 
       chargesEnabled: false,
       payoutsEnabled: payouts,
       transfersActive: transfers,
-      detailsSubmitted: requirements === 0,
+      detailsSubmitted: !dueRequirements,
     },
   };
 }
@@ -35,7 +37,7 @@ export async function inspectConnectedAccount(stripe: Stripe, config: SandboxCon
   await assertSandboxPlatform(stripe, config);
   try {
     const account = await stripe.v2.core.accounts.retrieve(accountId, {
-      include: ["configuration.recipient", "identity", "requirements"],
+      include: ["configuration.recipient", "defaults", "identity", "requirements"],
     });
     return v2Readiness(account, accountId);
   } catch {
@@ -69,13 +71,14 @@ export async function inspectConnectedAccount(stripe: Stripe, config: SandboxCon
 export async function createSandboxConnectedAccount(
   stripe: Stripe,
   config: SandboxConfig,
-  input: { businessId: string; displayName: string; email?: string },
+  input: { businessId: string; displayName: string; email: string },
 ) {
   await assertSandboxPlatform(stripe, config);
   const account = await stripe.v2.core.accounts.create({
     display_name: input.displayName,
-    ...(input.email ? { contact_email: input.email } : {}),
+    contact_email: input.email,
     dashboard: "express",
+    identity: { country: "US" },
     defaults: {
       currency: "usd",
       responsibilities: { fees_collector: "application", losses_collector: "application" },
@@ -93,17 +96,15 @@ export async function createSandboxConnectedAccount(
 export async function findSandboxConnectedAccount(stripe: Stripe, config: SandboxConfig, businessId: string, email?: string) {
   await assertSandboxPlatform(stripe, config);
   try {
-    const page = await stripe.v2.core.accounts.list({ limit: 100 });
-    const match = page.data.find((account) => account.livemode === false &&
-      account.metadata?.beauty_business_id === businessId);
-    if (match) return match.id;
+    for await (const account of stripe.v2.core.accounts.list({ limit: 20 })) {
+      if (account.livemode === false && account.metadata?.beauty_business_id === businessId) return account.id;
+    }
   } catch {
     // Fall back to the v1 list for accounts created before the v2 migration.
   }
-  const page = await stripe.accounts.list({ limit: 100 });
-  const match = page.data.find((account) => account.metadata?.beauty_business_id === businessId &&
-    (!email || account.email === email));
-  return match?.id;
+  for await (const account of stripe.accounts.list({ limit: 100 })) {
+    if (account.metadata?.beauty_business_id === businessId && (!email || account.email === email)) return account.id;
+  }
 }
 
 export async function createSandboxOnboardingLink(stripe: Stripe, accountId: string, origin: string) {

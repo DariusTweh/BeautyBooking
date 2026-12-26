@@ -26,19 +26,35 @@ export function sandboxConfig(env: Readonly<Record<string, string | undefined>> 
   const loopback = ["127.0.0.1", "[::1]"].includes(database.hostname);
   const hostedDatabase = database.hostname.endsWith(".pooler.supabase.com") || database.hostname.endsWith(".supabase.co");
   const ca = input.STRIPE_SANDBOX_DATABASE_CA ?? deployment.F1_NOTIFICATION_DATABASE_CA;
-  const workerUsername = database.username === "beauty_sandbox_worker" || /^beauty_sandbox_worker\.[a-z0-9]+$/.test(database.username);
-  if (database.protocol !== "postgresql:" || !workerUsername || !database.password ||
-      database.hash || app.pathname !== "/" || app.username || app.password || app.search || app.hash ||
-      (!loopback && !hosted) ||
-      (loopback && (database.search || !["127.0.0.1", "[::1]"].includes(app.hostname) || app.protocol !== "http:")) ||
-      (hosted && (!hostedDatabase || !ca || !["require", "verify-full"].includes(database.searchParams.get("sslmode") ?? "" ) || app.protocol !== "https:"))) {
-    throw new Error("Stripe sandbox requires the dedicated worker login, TLS and the explicit staging app origin.");
+  const workerUsername = hosted
+    ? /^beauty_sandbox_worker(?:_staging|_preview)?(?:\.[a-z0-9]+)?$/.test(database.username)
+    : database.username === "beauty_sandbox_worker";
+  if (database.protocol !== "postgresql:" || !workerUsername || !database.password || database.hash) {
+    throw new Error("STRIPE_SANDBOX_DATABASE_URL must use the dedicated Postgres worker login.");
+  }
+  if (hosted && !hostedDatabase) {
+    throw new Error("STRIPE_SANDBOX_DATABASE_URL must target Supabase in staging.");
+  }
+  if (!hosted && (!loopback || database.search)) {
+    throw new Error("STRIPE_SANDBOX_DATABASE_URL must target a loopback address in local mode.");
+  }
+  if (hosted && (!ca || !["require", "verify-full"].includes(database.searchParams.get("sslmode") ?? ""))) {
+    throw new Error("The hosted sandbox database requires a trusted CA and sslmode=require or verify-full.");
+  }
+  if (app.pathname !== "/" || app.username || app.password || app.search || app.hash ||
+      (hosted ? app.protocol !== "https:" : (app.protocol !== "http:" || !["127.0.0.1", "[::1]"].includes(app.hostname)))) {
+    throw new Error("STRIPE_SANDBOX_APP_ORIGIN must be an HTTPS origin in staging or an HTTP loopback origin in local mode.");
   }
   return {
     key: input.STRIPE_SANDBOX_SECRET_KEY, webhookSecret: input.STRIPE_SANDBOX_WEBHOOK_SECRET,
     platform: input.STRIPE_SANDBOX_PLATFORM_ACCOUNT, database: database.href, databaseCa: ca ?? null, origin: app.origin,
     instantCap: input.STRIPE_SANDBOX_INSTANT_DAILY_CAP_CENTS,
   };
+}
+
+export function sandboxPublishableKey(env: Readonly<Record<string, string | undefined>> = process.env) {
+  const key = env.STRIPE_SANDBOX_PUBLISHABLE_KEY;
+  return key && /^pk_test_[A-Za-z0-9]+$/.test(key) ? key : null;
 }
 
 export type SandboxConfig = NonNullable<ReturnType<typeof sandboxConfig>>;

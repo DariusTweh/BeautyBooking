@@ -213,9 +213,14 @@ export async function handleInbox(db: Client, stripe: Stripe, config: SandboxCon
     case "checkout.session.expired": {
       const session = await stripe.checkout.sessions.retrieve(event.object_id);
       assertTestObject(session);
-      if (session.status === "expired") await db.query(
-        "update stripe_sandbox.checkouts set status='expired' where session_id=$1 and status in ('creating','open')", [session.id],
-      );
+      const attempt = session.metadata?.c2_attempt;
+      if (session.status === "expired" && session.id.startsWith("cs_test_") && attempt &&
+          session.client_reference_id === attempt && /^[0-9a-f-]{36}$/i.test(attempt)) {
+        await db.query(`update stripe_sandbox.checkouts c set status='expired',session_id=coalesce(c.session_id,$2)
+          from stripe_sandbox.snapshots s where c.id=$1 and c.snapshot_id=s.id
+          and (c.session_id is null or c.session_id=$2) and c.amount=$3 and s.currency=$4
+          and c.status in ('creating','open')`, [attempt, session.id, session.amount_total, session.currency]);
+      }
       return;
     }
     case "payment_intent.succeeded":

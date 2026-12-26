@@ -26,7 +26,13 @@ function messageFor(row: OutboxRow) {
     payment_status: "Payment status update",
     finance_review: "Finance review update",
   };
-  const subject = names[row.purpose] ?? "Beauty booking update";
+  const lifecycle = row.payload.kind === "requested" ? "Booking requested"
+    : row.payload.kind === "quoted" ? "Booking quote ready"
+    : row.payload.kind === "completed" ? "Appointment completed"
+    : row.payload.phase === "deposit" ? "Booking deposit received"
+    : row.payload.phase === "balance" ? "Booking balance paid"
+    : undefined;
+  const subject = lifecycle ?? names[row.purpose] ?? "Beauty booking update";
   const reference = String(row.payload.booking_id ?? row.payload.group_event_id ?? row.payload.review_id ?? "your booking");
   const text = `${subject}. Reference: ${reference}. Sign in to Beauty Booking to review the details.`;
   return { subject, text, html: `<p>${htmlEscape(subject)}.</p><p>Reference: ${htmlEscape(reference)}.</p><p>Sign in to review the details.</p>` };

@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import styles from "./booking-detail.module.css";
+import { loadAppointmentFunds } from "@/lib/stripe-sandbox/appointment-funds";
 import { BookingTrustPanel } from "./trust-panels";
 import Form from "next/form";
 import Link from "next/link";
@@ -27,7 +29,9 @@ const eventLabels = {
   no_show: "Marked no-show",
 } as const;
 
-function QuoteSummary({ quote }: { quote: Tables<"booking_quotes"> }) {
+const sandboxCancellation = "Cancellations and no-shows before service completion are routed for a full sandbox refund, subject to review for disputed payments.";
+
+function QuoteSummary({ quote, sandbox }: { quote: Tables<"booking_quotes">; sandbox: boolean }) {
   return <div className="booking-summary stack">
     <div>
       <p><strong>Quote {quote.version}</strong> · {bookingTime(quote.starts_at, quote.timezone)}</p>
@@ -36,7 +40,7 @@ function QuoteSummary({ quote }: { quote: Tables<"booking_quotes"> }) {
     </div>
     <div>
       <p><strong>Cancellation terms</strong></p>
-      <p>{quote.cancellation_terms}</p>
+      <p>{sandbox ? sandboxCancellation : quote.cancellation_terms}</p>
       {quote.share_address && <p className="small">The professional shares the appointment address after confirmation.</p>}
     </div>
   </div>;
@@ -44,7 +48,7 @@ function QuoteSummary({ quote }: { quote: Tables<"booking_quotes"> }) {
 
 type Detail = Awaited<ReturnType<typeof bookingDetails>>;
 
-async function Offer({ detail, search }: { detail: Detail; search: { date?: string; duration?: string } }) {
+async function Offer({ detail, search, sandbox }: { detail: Detail; search: { date?: string; duration?: string }; sandbox: boolean }) {
   const { owner, request, pending, accepted } = detail;
   if (!owner || owner.status === "suspended") return null;
   const reschedule = request.status === "confirmed";
@@ -87,15 +91,15 @@ async function Offer({ detail, search }: { detail: Detail; search: { date?: stri
       <button className="button secondary">Show available times</button>
     </Form>
     <p className="muted small">Times in {owner.timezone.replaceAll("_", " ")} · {duration(quoteDuration)}.</p>
-    {!reschedule && <p className="small">{settings.data?.cancellation_terms ?? schedulingTerms}</p>}
+    {!reschedule && <p className="small">{sandbox ? sandboxCancellation : settings.data?.cancellation_terms ?? schedulingTerms}</p>}
     {slots.length > 0 ? <QuoteOfferForm request={request} quote={reschedule ? accepted : pending}
       reschedule={reschedule} duration={quoteDuration} slots={slots} timezone={owner.timezone} operationId={randomUUID()} />
       : <p role="status">No available times on this date for the selected duration.</p>}
   </section>;
 }
 
-export async function BookingDetail({ id, professional, search }: {
-  id: string; professional: boolean; search?: { date?: string; duration?: string };
+export async function BookingDetail({ id, professional, search, verifyingPayment }: {
+  id: string; professional: boolean; verifyingPayment?: boolean; search?: { date?: string; duration?: string };
 }) {
   const detail = await bookingDetails(id, professional);
   const { request, confirmed, accepted, pending, quotes, events, address } = detail;
@@ -109,44 +113,56 @@ export async function BookingDetail({ id, professional, search }: {
   let sandbox: Awaited<ReturnType<typeof loadSandboxBooking>> | null = null;
   let sandboxError = false;
   try {
-    sandbox = await loadSandboxBooking(request, currentOffer, accepted);
+    sandbox = await loadSandboxBooking({ ...request, status }, currentOffer, accepted);
   } catch (error) {
     sandboxError = true;
     console.error("[sandbox-booking-load]", error instanceof Error ? error.message.slice(0, 180) : "unknown error");
   }
+  const funds = professional && sandbox?.history.some(item => item.disposition === "accepted")
+    ? await loadAppointmentFunds(id, request.business_id, status).catch(() => ["Temporarily unavailable"])
+    : [];
   const previous = quotes.filter((quote) => quote.id !== accepted?.id && quote.id !== currentOffer?.id);
   return <>
     <Link className="back-link" href={professional ? "/pro/calendar" : "/account"}>
       {professional ? "← Back to calendar" : "← Back to your appointments"}
     </Link>
-    <section className="profile-banner">
-      <p className="eyebrow">{professional ? "Professional calendar" : request.business_name}</p>
-      <h1>{request.service_name}</h1>
-      <p className="profile-byline"><strong className="status">{statusLabels[status]}</strong></p>
-      <p>{sandboxError ? "Payment status is temporarily unavailable. Refresh to retry." : sandbox?.paymentRequired && !confirmed ? "Payment required: accept the quote and pay the deposit before confirmation." : sandbox?.checkoutStarted || sandbox?.history.length ? "Booking with Stripe sandbox test payments." : "Scheduling-only booking. No payment is collected here."}</p>
-    </section>
-    <section className="panel stack">
-      <h2>{confirmed ? "Appointment time" : "Requested time"}</h2>
-      <p>{bookingTime(confirmed?.starts_at ?? request.requested_start, accepted?.timezone ?? request.timezone)}</p>
-      {request.intake && <div><strong>Customer notes</strong><p className="profile-bio">{request.intake}</p></div>}
-      {address && <div><strong>Appointment address</strong><p className="profile-bio">{address}</p></div>}
-      {status === "requested" && <p className="muted">The professional will review this request. The time is available to other customers until a quote holds it.</p>}
-      {status === "expired" && <p className="muted">The time to respond has passed. A new request can start from the professional’s booking page.</p>}
-      {confirmed && accepted && <QuoteSummary quote={accepted} />}
-    </section>
-    {currentOffer && <section className="panel stack">
-      <h2>{confirmed ? "Alternate time offered" : "Quote awaiting acceptance"}</h2>
-      <p className="muted">Held until {bookingTime(currentOffer.expires_at, currentOffer.timezone)}.</p>
-      <QuoteSummary quote={currentOffer} />
-      {!professional && <>
-        {(!sandbox?.enrolled && (!sandbox?.checkoutStarted || confirmed)) && <AcceptQuoteForm request={id} quote={currentOffer.id} reschedule={!!confirmed} />}
-        {confirmed && <BookingCommand id={id} command="reject_alternate" version={currentOffer.id} label="Keep original time" />}
-      </>}
-    </section>}
-    {sandboxError && <section className="panel stack"><h2>Payment status unavailable</h2><p role="status">We could not load the sandbox payment state. Refresh this booking; if the problem continues, support should verify the hosted payment migration and worker connection.</p></section>}
-    {sandbox && <SandboxBookingPanel request={request} offer={currentOffer} accepted={accepted} state={sandbox} professional={professional} />}
-    {professional && active && future && <Offer detail={detail} search={search ?? {}} />}
-    {(active || status === "in_progress" || (pending && !currentOffer) || (status === "expired" && request.status !== "expired")) &&
+    <div className={styles.overview}>
+      <section className="panel stack" aria-labelledby="appointment-service">
+        <p className="muted small">{request.business_name}</p>
+        <h1 id="appointment-service">{request.service_name}</h1>
+        <p>Appointment status · <strong className="status">{statusLabels[status]}</strong></p>
+        <h2>{confirmed ? "Appointment time" : currentOffer ? "Offered time" : "Requested time"}</h2>
+        <p><time dateTime={confirmed?.starts_at ?? currentOffer?.starts_at ?? request.requested_start}>
+          {bookingTime(confirmed?.starts_at ?? currentOffer?.starts_at ?? request.requested_start, accepted?.timezone ?? currentOffer?.timezone ?? request.timezone)}
+        </time> · {duration(accepted?.duration_minutes ?? currentOffer?.duration_minutes ?? request.duration_minutes)}</p>
+        {request.intake && <div><strong>Customer notes</strong><p className="profile-bio">{request.intake}</p></div>}
+        {address && <div><strong>Appointment address</strong><p className="profile-bio">{address}</p></div>}
+        {status === "requested" && <p className="muted">The professional will review this request. The time is available to other customers until a quote holds it.</p>}
+        {status === "expired" && <p className="muted">The time to respond has passed. A new request can start from the professional’s booking page.</p>}
+        {confirmed && accepted && <QuoteSummary quote={accepted} sandbox={!!sandbox} />}
+        {currentOffer && <section className={styles.offer}>
+          <h2>{confirmed ? "Alternate time offered" : "Quote awaiting acceptance"}</h2>
+          <p className="muted">Held until {bookingTime(currentOffer.expires_at, currentOffer.timezone)}.</p>
+          <QuoteSummary quote={currentOffer} sandbox={!!sandbox} />
+          {!professional && <>
+            {(confirmed || (!sandboxError && !sandbox?.enrolled && !sandbox?.frozen)) && <AcceptQuoteForm request={id} quote={currentOffer.id} reschedule={!!confirmed} />}
+            {confirmed && <BookingCommand id={id} command="reject_alternate" version={currentOffer.id} label="Keep original time" />}
+          </>}
+        </section>}
+      </section>
+      {sandboxError && <section className="panel stack"><h2>Payment status unavailable</h2><p role="status">Refresh the booking to try again.</p></section>}
+      {sandbox && <SandboxBookingPanel request={request} offer={currentOffer} accepted={accepted} state={sandbox} funds={funds} professional={professional} verifyingPayment={verifyingPayment} />}
+      {!sandbox && !sandboxError && <section className="panel stack"><h2>Payment</h2><p>Payment status · Scheduling only</p></section>}
+    </div>
+    {professional && detail.owner && detail.owner.status !== "suspended" && ((status === "confirmed" && started) || status === "in_progress") &&
+      <section className="panel stack"><h2>Next action</h2>
+        {status === "confirmed" && <BookingCommand id={id} command="start" label="Mark in progress" />}
+        {status === "confirmed" && ended &&
+          <details><summary>Mark no-show</summary><BookingCommand id={id} command="no_show" label="Confirm no-show" reason /></details>}
+        {status === "in_progress" && <BookingCommand id={id} command="complete" label="Mark completed" />}
+      </section>}
+    {professional && active && future && <Offer detail={detail} search={search ?? {}} sandbox={!!sandbox} />}
+    {(active || (pending && !currentOffer) || (status === "expired" && request.status !== "expired")) &&
       <section className="panel stack">
         <h2>Manage appointment</h2>
         {future && active && <details>
@@ -156,21 +172,14 @@ export async function BookingDetail({ id, professional, search }: {
         {professional && (status === "requested" || status === "awaiting_confirmation") && <details>
           <summary>Decline request</summary><BookingCommand id={id} command="decline" label="Confirm decline" reason />
         </details>}
-        {professional && !ended && status === "confirmed" && started &&
-          <BookingCommand id={id} command="start" label="Mark in progress" />}
-        {professional && ended && status === "confirmed" && <>
-          <BookingCommand id={id} command="start" label="Mark in progress" />
-          <details><summary>Mark no-show</summary><BookingCommand id={id} command="no_show" label="Confirm no-show" reason /></details>
-        </>}
-        {professional && status === "in_progress" && <BookingCommand id={id} command="complete" label="Mark completed" />}
         {(currentOffer || (pending && !currentOffer) || (status === "expired" && request.status !== "expired")) &&
           <BookingCommand id={id} command="refresh" label="Refresh booking status" />}
       </section>}
-    {previous.length > 0 && <section className="panel stack">
-      <h2>Earlier quotes</h2>
-      {previous.map((quote) => <QuoteSummary key={quote.id} quote={quote} />)}
-    </section>}
-    <section className="panel stack">
+    {previous.length > 0 && <details className="panel stack">
+      <summary>Earlier quotes</summary>
+      {previous.map((quote) => <QuoteSummary key={quote.id} quote={quote} sandbox={!!sandbox} />)}
+    </details>}
+    <section className={`panel stack ${styles.activity}`}>
       <h2>Booking activity</h2>
       <ol className="timeline">
         {events.map((event) => <li key={event.id}>

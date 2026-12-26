@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const MAX_AGE_SECONDS = 300;
+import { stripeSignatureFailure } from "./verify-signature.ts";
+
 const SUPPORTED = new Set([
   "checkout.session.completed", "checkout.session.expired", "payment_intent.succeeded", "payment_intent.payment_failed",
   "charge.refunded", "refund.created", "refund.updated", "refund.failed",
@@ -9,37 +10,27 @@ const SUPPORTED = new Set([
   "payout.created", "payout.updated", "payout.paid", "payout.failed", "payout.canceled",
 ]);
 
-function decodedSecret(value: string) {
-  const encoded = value.startsWith("whsec_") ? value.slice(6) : value;
-  const binary = atob(encoded);
-  return Uint8Array.from(binary, character => character.charCodeAt(0));
-}
-
-function hexBytes(value: string) {
-  if (!/^[0-9a-f]{64}$/i.test(value)) throw new Error("Invalid signature");
-  const result = new Uint8Array(32);
-  for (let index = 0; index < result.length; index += 1) result[index] = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16);
-  return result;
-}
-
-function bytesEqual(left: Uint8Array, right: Uint8Array) {
-  if (left.length !== right.length) return false;
-  let difference = 0;
-  for (let index = 0; index < left.length; index += 1) difference |= left[index] ^ right[index];
-  return difference === 0;
-}
-
-async function validSignature(raw: string, header: string, secret: string) {
+async function wakeWorker(event: string) {
   try {
-    const values = header.split(",");
-    const timestamp = values.find(value => value.startsWith("t="))?.slice(2) ?? "";
-    const signatures = values.filter(value => value.startsWith("v1=")).map(value => value.slice(3));
-    const seconds = Number(timestamp);
-    if (!timestamp || !Number.isFinite(seconds) || Math.abs(Date.now() / 1000 - seconds) > MAX_AGE_SECONDS) return false;
-    const key = await crypto.subtle.importKey("raw", decodedSecret(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const expected = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${timestamp}.${raw}`)));
-    return signatures.some(value => bytesEqual(hexBytes(value), expected));
-  } catch { return false; }
+    const origin = new URL(Deno.env.get("STRIPE_SANDBOX_WORKER_ORIGIN") ?? "");
+    const secret = Deno.env.get("STRIPE_SANDBOX_WORKER_WAKE_SECRET");
+    if (!secret || origin.protocol !== "https:" || origin.username || origin.password ||
+        origin.pathname !== "/" || origin.search || origin.hash) return false;
+    const headers: Record<string, string> = {
+      "x-stripe-worker-authorization": `Bearer ${secret}`,
+      "x-stripe-event-id": event,
+    };
+    const bypass = Deno.env.get("STRIPE_SANDBOX_WORKER_PROTECTION_BYPASS");
+    if (bypass) headers["x-vercel-protection-bypass"] = bypass;
+    const response = await fetch(new URL("/api/internal/stripe-sandbox/worker", origin), {
+      method: "POST", headers, redirect: "error", signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) return false;
+    const result = await response.json();
+    return result?.status === "ok";
+  } catch {
+    return false;
+  }
 }
 
 async function handler(request: Request) {
@@ -49,10 +40,14 @@ async function handler(request: Request) {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const platform = Deno.env.get("STRIPE_SANDBOX_PLATFORM_ACCOUNT");
   if (!secret || !url || !serviceKey || !platform) return new Response(null, { status: 503 });
-  const raw = await request.text();
-  if (!(await validSignature(raw, request.headers.get("stripe-signature") ?? "", secret))) return new Response(null, { status: 401 });
+  const raw = new Uint8Array(await request.arrayBuffer());
+  const failure = await stripeSignatureFailure(raw, request.headers.get("stripe-signature"), secret);
+  if (failure) {
+    console.warn(`stripe-sandbox-webhook signature rejected: ${failure}`);
+    return new Response(null, { status: 401 });
+  }
   let payload: { id?: unknown; type?: unknown; created?: unknown; livemode?: unknown; account?: unknown; data?: { object?: { id?: unknown } } };
-  try { payload = JSON.parse(raw) as typeof payload; } catch { return new Response(null, { status: 400 }); }
+  try { payload = JSON.parse(new TextDecoder().decode(raw)) as typeof payload; } catch { return new Response(null, { status: 400 }); }
   if (payload.livemode !== false || typeof payload.id !== "string" || !payload.id.startsWith("evt_") ||
       typeof payload.type !== "string" || !SUPPORTED.has(payload.type) || typeof payload.created !== "number" ||
       typeof payload.data?.object?.id !== "string") return new Response(null, { status: 400 });
@@ -67,6 +62,10 @@ async function handler(request: Request) {
     platform_account: platform,
   });
   if (error) return new Response(null, { status: 503, headers: { "Cache-Control": "no-store" } });
+  if (data === true && !(await wakeWorker(payload.id))) {
+    console.warn("stripe-sandbox-webhook worker wake deferred");
+    return Response.json({ received: true, stored: true }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
   return Response.json({ received: true, stored: data === true }, { headers: { "Cache-Control": "no-store" } });
 }
 

@@ -4,18 +4,32 @@ import { approveInstantQuote, requestInstantQuote } from "@/app/stripe-sandbox-a
 import { bookingTime } from "@/lib/booking-format";
 import { money } from "@/lib/format";
 import { getOwnBusiness } from "@/lib/session";
-import { sandboxConfig } from "@/lib/stripe-sandbox/config";
+import { sandboxConfig, sandboxPublishableKey } from "@/lib/stripe-sandbox/config";
 import { eligibleLots } from "@/lib/stripe-sandbox/payouts";
 import { one, sandboxDb, type Seller } from "@/lib/stripe-sandbox/store";
 import { rowId } from "@/lib/validation";
 import { caseLabels, readTrust, trustLabel } from "@/lib/trust";
+import { SandboxSellerDashboard } from "@/components/sandbox-seller-dashboard";
 import { SandboxConnectPanel } from "@/components/sandbox-connect-panel";
 
 export default async function Earnings({ searchParams }: { searchParams: Promise<{ cashout?: string; notice?: string; connect?: string }> }) {
   const business = await getOwnBusiness();
   const query = await searchParams;
-  const config = sandboxConfig();
   if (!business) notFound();
+  let config: ReturnType<typeof sandboxConfig>;
+  try {
+    config = sandboxConfig();
+  } catch (error) {
+    console.error("[sandbox-earnings-config]", error instanceof Error ? error.message : "Unknown configuration error");
+    return <>
+      <Link className="back-link" href="/pro/calendar">← Back to calendar</Link>
+      <h1>Sandbox earnings</h1>
+      <section className="panel stack">
+        <h2>Sandbox setup needs attention</h2>
+        <p role="status">Stripe sandbox settings are invalid for this deployment. Earnings and onboarding will be available once the staging configuration is corrected.</p>
+      </section>
+    </>;
+  }
   if (!config) return <><h1>Sandbox earnings</h1><section className="panel stack"><p>Stripe sandbox payments are disabled for this staging environment.</p></section></>;
   let data: Awaited<ReturnType<typeof loadEarnings>>;
   try {
@@ -27,8 +41,11 @@ export default async function Earnings({ searchParams }: { searchParams: Promise
       <SandboxConnectPanel status="Payment readiness could not be checked." notice={query.connect} />
     </section></>;
   }
+  const publishableKey = sandboxPublishableKey();
   const connectionStatus = !data.seller ? "Not connected" : data.seller.paused_reason ? "Action required" : data.seller.active ? "Ready" : "Onboarding incomplete";
-  const connectionReason = data.seller?.paused_reason ?? "Create a Stripe sandbox account to enable payment-required bookings.";
+  const connectionReason = data.seller?.paused_reason ?? (data.seller?.active
+    ? "Ready for Stripe sandbox payments and standard payouts."
+    : "Create a Stripe sandbox account to enable payment-required bookings.");
   const trust = data.seller ? await readTrust("professional", business.id) : { restrictedCases: [], providerRestrictions: [] };
   return <>
     <Link className="back-link" href="/pro/calendar">← Back to calendar</Link>
@@ -36,15 +53,18 @@ export default async function Earnings({ searchParams }: { searchParams: Promise
     <section className="panel stack">
       <h2>Payment readiness</h2>
       <p><strong>{connectionStatus}</strong> · {connectionReason}</p>
-      <p>{money(data.pending)} pending funds · {money(data.available)} available funds</p>
+      <p>{money(data.pending)} pending release · {money(data.available)} released funds</p>
       <p>{data.payouts.length} payout records · {data.charges.length} transactions</p>
       {!data.seller && <SandboxConnectPanel status="No Stripe sandbox account is associated yet." notice={query.connect} />}
       {data.seller && <SandboxConnectPanel accountId={data.seller.account_id} status={connectionReason} notice={query.connect} ready={data.seller.active && !data.seller.paused_reason} />}
     </section>
     {!data.seller ? <section className="panel stack"><h2>Sandbox payout history</h2><p>No sandbox payouts yet.</p></section> : <>
     <section className="panel stack">
-      <p>{money(data.pending)} gross service funds pending settlement or release</p>
+      <p>{money(data.captured)} customer payments captured after refunds (includes protection fees)</p>
+      <p>{money(data.held)} service funds held until appointment completion</p>
+      <p>{money(data.pending)} service funds pending settlement or release (before fees until release is calculated)</p>
       <p>{money(data.available)} released booking funds before provider eligibility checks</p>
+      <p>{money(data.paidOut)} paid out</p>
       {data.seller.paused_reason && <p role="status">{data.seller.paused_reason}</p>}
       {trust.restrictedCases.length > 0 && <div>
         <p>Payouts for these appointments are restricted while their cases are reviewed.</p>
@@ -79,6 +99,8 @@ export default async function Earnings({ searchParams }: { searchParams: Promise
         {item.receipt_url && <> · <a href={item.receipt_url} target="_blank" rel="noreferrer">Receipt</a></>}
       </p>)}
     </section>
+    {publishableKey && data.seller.active && !data.seller.paused_reason && business.status !== "suspended" &&
+      <SandboxSellerDashboard key={data.seller.account_id} publishableKey={publishableKey} />}
     <section className="panel stack">
       <h2>Sandbox payout history</h2>
       {!data.payouts.length && <p>No sandbox payouts yet.</p>}
@@ -100,15 +122,21 @@ async function loadEarnings(config: NonNullable<ReturnType<typeof sandboxConfig>
     const quote = rowId.safeParse(query.cashout).success ? await one<{ id: string; gross: number; fee: number; net: number; destination_last4: string | null }>(db,
       `select id,gross,fee,net,destination_last4 from stripe_sandbox.payout_quotes
       where id=$1 and business_id=$2 and expires_at>now() and consent_at is null`, [query.cashout, businessId]) : undefined;
-    const pending = await one<{ cents: number }>(db, `select coalesce(sum(case when c.phase='deposit' then s.deposit else s.labor+s.materials-s.deposit end),0)::integer cents
+    const totals = await one<{ captured: number; held: number; pending: number; paid_out: number }>(db, `select
+      coalesce(sum(c.gross-c.external_refunded) filter (where c.disposition='accepted'),0)::integer captured,
+      coalesce(sum(s.deposit) filter (where c.phase='deposit' and c.disposition='accepted'
+        and c.external_refunded=0 and b.status in ('confirmed','in_progress')),0)::integer held,
+      coalesce(sum(coalesce(t.amount,case when c.phase='deposit' then s.deposit else s.labor+s.materials-s.deposit end))
+        filter (where b.status='completed' and c.disposition='accepted' and c.external_refunded=0
+          and (t.job_id is null or (t.amount>0 and not t.connected_available))),0)::integer pending,
+      (select coalesce(sum(p.net),0)::integer from stripe_sandbox.payouts p where p.business_id=$1 and p.status='paid') paid_out
       from stripe_sandbox.charges c join stripe_sandbox.checkouts ck on ck.id=c.checkout_id
       join stripe_sandbox.snapshots s on s.id=ck.snapshot_id join stripe_sandbox.booking_status b on b.id=c.booking_id
-      left join stripe_sandbox.transfers t on t.charge_id=c.id where s.business_id=$1 and b.status='completed'
-      and c.disposition='accepted' and c.external_refunded=0 and (t.job_id is null or (t.amount>0 and not t.connected_available))`, [businessId]);
+      left join stripe_sandbox.transfers t on t.charge_id=c.id where s.business_id=$1`, [businessId]);
     const charges = seller ? (await db.query<{ id: string; phase: string; gross: number; disposition: string; recorded_at: Date; receipt_url: string | null; external_refunded: number }>(
       "select c.id,c.phase,c.gross,c.disposition,c.recorded_at,to_jsonb(c)->>'receipt_url' receipt_url,c.external_refunded from stripe_sandbox.charges c join stripe_sandbox.checkouts ck on ck.id=c.checkout_id join stripe_sandbox.snapshots s on s.id=ck.snapshot_id where s.business_id=$1 order by c.recorded_at desc limit 30",
       [businessId],
     )).rows : [];
-    return { seller, payouts: payouts.rows, charges, available: lots.reduce((sum, lot) => sum + lot.available, 0), pending: pending?.cents ?? 0, quote };
+    return { seller, payouts: payouts.rows, charges, available: lots.reduce((sum, lot) => sum + lot.available, 0), pending: totals?.pending ?? 0, held: totals?.held ?? 0, captured: totals?.captured ?? 0, paidOut: totals?.paid_out ?? 0, quote };
   });
 }

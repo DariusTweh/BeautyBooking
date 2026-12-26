@@ -20,3 +20,9 @@ test("request limiter returns deterministic remaining capacity and reset", () =>
   assert.equal(third.resetAt, 70_000);
   assert.equal(requestLimit("f1-test", 2, 60_000, 70_001).allowed, true);
 });
+
+test("Resend sender supports an email address with a display name", () => {
+  assert.equal(runtimeEnv({ EMAIL_FROM: "Beauty Booking <verified@example.com>" }).EMAIL_FROM,
+    "Beauty Booking <verified@example.com>");
+  assert.throws(() => runtimeEnv({ EMAIL_FROM: "Beauty Booking\n<verified@example.com>" }), /EMAIL_FROM/);
+});
