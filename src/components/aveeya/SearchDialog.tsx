@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { ArrowUpRight, Search, X } from "lucide-react";
 import Form from "next/form";
 
-/** Aveeya search surface connected to Favored's exact-name lookup. */
+/** Aveeya search surface connected to Favored’s professional directory. */
 export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -31,7 +31,7 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
           <button aria-label="Search"><ArrowUpRight size={18} /></button>
           <button type="button" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </Form>
-        <div className="px-5 py-3 text-[12px] text-ink-2">Enter the full professional or business name.</div>
+        <div className="px-5 py-3 text-[12px] text-ink-2">Search by name. Use the full name to find a professional outside the directory.</div>
       </motion.div>
     </motion.div>}
   </AnimatePresence>;

@@ -9,10 +9,7 @@ import { publicClient } from "@/lib/supabase";
 import { slug as slugInput } from "@/lib/validation";
 import { BookingWizard, type Day } from "./aveeya/BookingWizard";
 import { Container } from "./aveeya/Container";
-import { Footer } from "./aveeya/Footer";
-import { MotionProvider } from "./aveeya/MotionProvider";
-import { Navbar } from "./aveeya/Navbar";
-import Transition from "./aveeya/Transition";
+import { CustomerPage } from "./aveeya/CustomerPage";
 
 export type BookingSearch = {
   service?: string; date?: string; time?: string; extra?: string | string[]; step?: string; week?: string;
@@ -49,7 +46,7 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
   };
   const date = safeDate(search.date);
   const dayOne = safeDate(search.week) || date || today;
-  const requestedStep = search.step === "professional" ? 1 : search.step === "time" ? 2
+  const requestedStep = (search.step === "options" || search.step === "professional") ? 1 : search.step === "time" ? 2
     : search.step === "details" ? 3 : date && !search.step ? 2 : 0;
   const requestedExtras = new Set(Array.isArray(search.extra) ? search.extra : search.extra ? [search.extra] : []);
   const extras = service?.extras.filter(option => requestedExtras.has(option.id)).map(option => option.id) ?? [];
@@ -74,10 +71,7 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
   const activeStep = step === 3 && !time ? 2 : step;
   const location = `${profile.city}, ${profile.region}`;
 
-  return <div data-aveeya-booking>
-    <MotionProvider>
-      <Navbar bookingPath={path} location={location} />
-      <Transition>
+  return <CustomerPage bookingPath={path} location={location}>
         <section className="pb-[72px] pt-7 md:pb-24 md:pt-12 lg:pb-[120px]">
           <Container className="flex flex-col gap-6 md:gap-10">
             <h1 className="text-[32px] font-light tracking-[-0.03em] md:text-[44px] lg:text-[56px]">Book a visit</h1>
@@ -92,8 +86,5 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
               href={`/groups/new/${slug}${privateLink ? "?private=1" : ""}`}>Request a group booking</Link>}
           </Container>
         </section>
-      </Transition>
-      <Footer />
-    </MotionProvider>
-  </div>;
+  </CustomerPage>;
 }

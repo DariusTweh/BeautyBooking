@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { CalendarCheck, CalendarClock, CalendarDays } from "lucide-react";
 import styles from "./booking-detail.module.css";
 import { loadAppointmentFunds } from "@/lib/stripe-sandbox/appointment-funds";
 import { BookingTrustPanel } from "./trust-panels";
@@ -122,14 +123,21 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
     ? await loadAppointmentFunds(id, request.business_id, status).catch(() => ["Temporarily unavailable"])
     : [];
   const previous = quotes.filter((quote) => quote.id !== accepted?.id && quote.id !== currentOffer?.id);
+  const StatusIcon = status === "confirmed" || status === "completed" ? CalendarCheck
+    : status === "requested" || status === "awaiting_confirmation" ? CalendarClock : CalendarDays;
   return <>
+    {!professional && <section className="flex flex-col items-center gap-5 py-6 text-center md:gap-7 md:py-12">
+      <span className="grid size-16 place-items-center rounded-full bg-inverse text-on-inverse" aria-hidden="true"><StatusIcon size={28} /></span>
+      <h1 id="appointment-service" className="type-page">{request.service_name}</h1>
+      <p className="max-w-[520px] text-base leading-[26px] text-ink-2 md:text-[17px]">{request.business_name} · {statusLabels[status]}</p>
+    </section>}
     {!inDrawer && <Link className="back-link" href={professional ? "/pro/calendar" : "/account"}>
       {professional ? "← Back to calendar" : "← Back to your appointments"}
     </Link>}
     <div className={styles.overview}>
       <section className="panel stack" aria-labelledby="appointment-service">
-        <p className="muted small">{request.business_name}</p>
-        <h1 id="appointment-service">{request.service_name}</h1>
+        {professional && <><p className="muted small">{request.business_name}</p>
+          <h1 id="appointment-service">{request.service_name}</h1></>}
         {professional && <p><Link href={`/pro/clients?client=${request.customer_id}`}>{clientReference(request.customer_id)}</Link></p>}
         <p>Appointment status · <strong className="status">{statusLabels[status]}</strong></p>
         <h2>{confirmed ? "Appointment time" : currentOffer ? "Offered time" : "Requested time"}</h2>

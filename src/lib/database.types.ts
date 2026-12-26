@@ -728,6 +728,17 @@ export type Database = {
         };
         Returns: Database["public"]["Enums"]["booking_status"];
       };
+      search_marketplace_directory: {
+        Args: { search_name: string; search_service: string; search_location: string }
+        Returns: {
+          slug: string
+          name: string
+          professional_name: string
+          city: string
+          region: string
+          is_demo: boolean
+        }[]
+      }
       exact_name_lookup: {
         Args: { full_name: string };
         Returns: {

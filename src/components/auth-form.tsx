@@ -1,7 +1,8 @@
 "use client";
 
 import { signIn, signUp } from "@/app/auth/actions";
-import { ActionForm, Field, Submit } from "./forms";
+import { ActionForm, Field } from "./forms";
+import { Button } from "./aveeya/Button";
 
 export function AuthForm({ register, stylist = false }: { register: boolean; stylist?: boolean }) {
   return (
@@ -12,7 +13,7 @@ export function AuthForm({ register, stylist = false }: { register: boolean; sty
           <Field name="email" label="Email" type="email" required autoComplete="email" maxLength={254} state={state} />
           <Field name="password" label="Password" type="password" required autoComplete={register ? "new-password" : "current-password"}
             minLength={register ? 12 : undefined} maxLength={128} hint={register ? "Use at least 12 characters." : undefined} state={state} />
-          <Submit pending={pending}>{register ? "Create account" : "Sign in"}</Submit>
+          <Button submit fullWidth disabled={pending}>{pending ? "Please wait…" : register ? "Create account" : "Sign in"}</Button>
         </>
       )}
     </ActionForm>

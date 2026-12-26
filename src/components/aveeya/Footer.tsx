@@ -2,9 +2,9 @@ import Link from "next/link";
 import { Brand } from "@/components/brand";
 
 const footerColumns = [
-  { title:"Explore", links:[["Find professionals","/find"],["How it works","/#how-it-works"]] },
-  { title:"Bookings", links:[["Appointments","/account"],["Booking terms","/#booking-terms"]] },
-  { title:"Professionals", links:[["Stylist workspace","/pro"],["Get started","/sign-up?intent=stylist"]] },
+  { title:"Explore", links:[["Beauty services","/services"],["Find professionals","/find"]] },
+  { title:"Bookings", links:[["Appointments","/account"],["Help","/help"],["Booking policies","/booking-policies"]] },
+  { title:"Professionals", links:[["Stylist workspace","/pro"],["Get started","/for-professionals"]] },
 ];
 
 /** Mirrors Figma "Footer" (Breakpoint = Desktop | Tablet | Mobile). */
@@ -32,7 +32,7 @@ export function Footer() {
 
         <div className="flex flex-col gap-3 border-t border-line pt-5 text-[13px] text-ink-2 md:flex-row md:justify-between">
           <p>© {new Date().getFullYear()} Favored.</p>
-          <Link href="/#booking-terms">Booking terms</Link>
+          <Link href="/booking-policies">Booking terms</Link>
         </div>
       </div>
     </footer>

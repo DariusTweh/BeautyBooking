@@ -27,3 +27,11 @@ export async function publicSalonLocation(slug: string) {
   const { data, error } = await publicClient().rpc("public_salon_location", { profile_slug: slug });
   return error ? null : data;
 }
+
+export async function discoverProfessionals(name = "", service = "", location = "") {
+  const { data, error } = await publicClient().rpc("search_marketplace_directory", {
+    search_name: name, search_service: service, search_location: location,
+  });
+  if (error) throw new Error("Couldn't load the professional directory.");
+  return data;
+}

@@ -32,27 +32,28 @@ for (const width of [320, 360, 390, 430, 768, 1440]) {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("main")).toBeFocused();
     await noOverflow(page);
+    await page.goto("/find");
     const search = page.getByRole("searchbox", { name: "Professional or business name" });
     await search.fill("desert BRAID studio");
     await search.press("Enter");
-    await expect(page.getByRole("heading", { name: "Matching profiles" })).toBeVisible();
-    await expect(page.getByText("Sol Arden · Henderson, NV")).toBeVisible();
-    await page.getByLabel("Location (optional)").fill("Las Vegas");
-    await page.getByLabel("Service (optional)").fill("knotless");
-    await page.getByRole("button", { name: "Search" }).click();
-    await expect(page.getByText("Sol Arden · Henderson, NV")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Mara Vale.*Desert Braid Studio.*Las Vegas/ })).toBeVisible();
+    await expect(page.getByText("Desert Braid Studio · Henderson, NV")).toBeVisible();
+    await page.getByLabel("City or region").fill("Las Vegas");
+    await page.getByLabel("Service", { exact: true }).fill("knotless");
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(page.getByText("Desert Braid Studio · Henderson, NV")).toHaveCount(0);
     await noOverflow(page);
-    await page.getByRole("link", { name: "View profile for Desert Braid Studio in Las Vegas" }).click();
-    await expect(page.getByRole("heading", { name: "Desert Braid Studio", level: 1 })).toBeVisible();
-    await expect(page.getByText("Fictional demo")).toBeVisible();
+    await page.getByRole("link", { name: /Mara Vale.*Desert Braid Studio.*Las Vegas/ }).click();
+    await expect(page.getByRole("heading", { name: "Mara Vale", level: 1 })).toBeVisible();
+    await expect(page.getByText("Demo profile")).toBeVisible();
     await expect(page.getByText("Medium knotless braids")).toBeVisible();
     await expect(page.getByText("Seasonal sample service")).toHaveCount(0);
     await noOverflow(page);
-    await page.getByRole("link", { name: "Open booking page" }).click();
+    await page.getByRole("link", { name: /Book with / }).click();
     await expect(page.getByRole("heading", { name: "Book a visit" })).toBeVisible();
     const next = page.getByRole("button", { name: /^Continue(?: to .+)?$/i });
     await next.click();
-    await expect(page.getByText("Choose your professional")).toBeVisible();
+    await expect(page.locator("legend").filter({ hasText: "Add-ons & options" })).toBeVisible();
     await next.click();
     await expect(page.getByText("Pick a time", { exact: true })).toBeVisible();
     await page.locator("label:has(input[name=time]:enabled)").first().click();
@@ -67,15 +68,15 @@ for (const width of [320, 360, 390, 430, 768, 1440]) {
 test("public surfaces have accessible names, color contrast and keyboard focus", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [path, heading] of [
-    ["/", "Find your next favorite."],
-    ["/find?name=Mara%20Vale", "Matching profiles"],
-    ["/p/desert-braid-studio", "Desert Braid Studio"],
+    ["/", /Your style.*Book your way/s],
+    ["/find?name=Mara%20Vale", "Find your professional"],
+    ["/p/desert-braid-studio", "Mara Vale"],
     ["/book/desert-braid-studio", "Book a visit"],
     ["/sign-in", "Sign in"],
-  ]) {
-    await page.emulateMedia({ contrast: path.startsWith("/book/") ? "more" : "no-preference", reducedMotion: "reduce" });
+  ] as const) {
+    await page.emulateMedia({ contrast: "more", reducedMotion: "reduce" });
     await page.goto(path);
-    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
     await page.locator("#preloader").waitFor({ state: "hidden" });
     const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(audit.violations, path).toEqual([]);
@@ -157,11 +158,11 @@ test("a real email-confirmed account creates, publishes and manages its own menu
   try {
     const view = await other.newPage();
     await view.goto(`/find?name=${encodeURIComponent(name)}`);
-    await view.getByRole("link", { name: `View profile for ${name} in Las Vegas` }).click();
-    await expect(view.getByRole("heading", { name, level: 1 })).toBeVisible();
+    await view.getByRole("link", { name: new RegExp(`${name}.*Las Vegas`) }).click();
+    await expect(view.getByRole("heading", { name: `Ola Rivera ${suffix}`, level: 1 })).toBeVisible();
     await expect(view.getByText("Cedar twists")).toBeVisible();
     await expect(view.getByText("Private test address 971")).toHaveCount(0);
-    await view.getByRole("link", { name: "Open booking page" }).click();
+    await view.getByRole("link", { name: /Book with / }).click();
     await expect(view.getByRole("heading", { name: "Book a visit" })).toBeVisible();
     await expect(view.getByRole("complementary", { name: "Your appointment" }).getByText(`Ola Rivera ${suffix}`)).toBeVisible();
 

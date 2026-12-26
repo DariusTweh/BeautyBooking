@@ -1,6 +1,7 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { useReducedMotion } from "./useReducedMotion";
 
 /** Soft page transition on every route change. */
 export default function Template({ children }: { children: React.ReactNode }) {

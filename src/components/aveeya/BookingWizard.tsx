@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
-import { ArrowLeft, ArrowRight, Check, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Plus } from "lucide-react";
 import { makeBookingRequest } from "@/app/booking-actions";
 import { continueAfterSignIn } from "@/app/auth/actions";
 import { requestedAddOnNote } from "@/lib/booking-add-ons";
@@ -11,8 +11,8 @@ import { duration } from "@/lib/format";
 import { Button } from "./Button";
 import { cn } from "./cn";
 
-const STEPS = ["Service", "Professional", "Date & time", "Your details"];
-const stageNames = ["service", "professional", "time", "details"];
+const STEPS = ["Service", "Add-ons & options", "Date & time", "Your details"];
+const stageNames = ["service", "options", "time", "details"];
 
 export type Service = {
   id: string;
@@ -142,28 +142,30 @@ export function BookingWizard({
                 ))}
               </div>
               {!services.length && <p className="text-sm text-ink-2">This professional has no bookable services.</p>}
-              {!!service?.extras.length && <fieldset className="flex flex-col gap-2">
-                <legend className="pb-2 text-[15px] font-medium">Optional add-ons</legend>
-                {service.extras.map(option => <label key={option.id} className="flex items-center gap-2.5 text-sm text-ink-2">
-                  <input type="checkbox" checked={selection.extras.includes(option.id)} className="size-[18px] accent-[var(--gray-950)]"
-                    onChange={event => update({ ...selection, extras: event.target.checked
-                      ? [...selection.extras, option.id] : selection.extras.filter(id => id !== option.id) })} />
-                  {option.name}
-                </label>)}
-              </fieldset>}
             </fieldset>
           )}
 
           {step === 1 && (
             <fieldset className="flex flex-col gap-4">
-              <legend className="pb-4 text-xl tracking-[-0.01em] md:text-2xl">Choose your professional</legend>
-              <div className="grid gap-3 md:grid-cols-2">
-                <label className={choice}>
-                  <input type="radio" name="professional" value={slug} defaultChecked className="sr-only" />
-                  <span className="relative grid h-16 w-14 shrink-0 place-items-center overflow-hidden rounded-sm bg-muted" aria-hidden="true"><UserRound size={22} strokeWidth={1.4} /></span>
-                  <span className="flex flex-col"><span className="text-[15px] font-medium">{professional.name}</span><span className="text-[13px] text-ink-2">{professional.business}</span></span>
-                </label>
-              </div>
+              <legend className="pb-4 text-xl tracking-[-0.01em] md:text-2xl">Add-ons &amp; options</legend>
+              {service?.extras.length ? <>
+                <p className="text-sm text-ink-2">Optional. Your professional will include any price or duration changes in their quote.</p>
+                <div className="grid gap-3 md:grid-cols-2">
+                  {service.extras.map(option => (
+                    <label key={option.id} className={choice}>
+                      <input type="checkbox" value={option.id} checked={selection.extras.includes(option.id)}
+                        className="sr-only" onChange={event => update({ ...selection, date: "", time: "",
+                          extras: event.target.checked ? [...selection.extras, option.id] : selection.extras.filter(id => id !== option.id),
+                        })} />
+                      <span className="grid h-16 w-14 shrink-0 place-items-center rounded-sm bg-muted" aria-hidden="true">
+                        {selection.extras.includes(option.id) ? <Check size={22} /> : <Plus size={22} strokeWidth={1.4} />}
+                      </span>
+                      <span className="flex flex-col"><span className="text-[15px] font-medium">{option.name}</span>
+                        <span className="text-[13px] text-ink-2">Priced in your quote</span></span>
+                    </label>
+                  ))}
+                </div>
+              </> : <p className="text-sm text-ink-2">This service has no optional add-ons. Continue to choose a date and time.</p>}
             </fieldset>
           )}
 
@@ -221,7 +223,7 @@ export function BookingWizard({
                   <textarea name="intake" rows={3} maxLength={note ? 1198 - note.length : 1200} placeholder="Desired style, length, or materials you’re bringing…" className={field} />
                 </label>
                 {state.message && <p role="status" className="text-[13px] text-ink-2">{state.message}</p>}
-              </> : <p className="text-[15px] leading-6 text-ink-2">Sign in to send this request. We’ll keep your service, date and time.</p>}
+              </> : <p className="text-[15px] leading-6 text-ink-2">Sign in to send this request. We’ll keep your service, add-ons, date and time.</p>}
             </form>
           )}
 
@@ -251,7 +253,7 @@ export function BookingWizard({
           <dl className="text-sm">
             {[["Date", step >= 2 ? day?.label ?? "—" : "—"],
               ["Time", step >= 2 ? timeLabel(allowedTime) : "—"],
-              ["Service", price(service?.cents)],
+              ["Duration", service ? duration(service.minutes) : "—"],
               ["Add-ons", selectedExtras.length ? selectedExtras.map(option => option.name).join(", ") : "—"]].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3 border-t border-line py-3"><dt className="text-ink-2">{k}</dt><dd className="text-right font-medium">{v}</dd></div>
             ))}

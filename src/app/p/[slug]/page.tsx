@@ -1,12 +1,19 @@
+import Image from "next/image";
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
+import { UserRound } from "lucide-react";
 import { publicProfile, publicSalonLocation, publicServices } from "@/lib/directory";
-import { Container } from "@/components/customer/sections";
-import { ProfilePreview } from "@/components/profile-preview";
+import { categoryForService } from "@/lib/beauty-catalog";
+import { duration, money } from "@/lib/format";
 import { getIdentity } from "@/lib/session";
 import { publicTrust } from "@/lib/trust";
 import { PublicTrustPanel, TrustText } from "@/components/trust-panels";
 import { TrustForm } from "@/components/trust-form";
+import { Button } from "@/components/aveeya/Button";
+import { CustomerPage } from "@/components/aveeya/CustomerPage";
+import { Breadcrumb } from "@/components/aveeya/PageHero";
+import { Container, Section, SectionHeader, SectionLabel } from "@/components/aveeya/Section";
+import { TreatmentCard } from "@/components/aveeya/TreatmentCard";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const profile = await publicProfile((await params).slug);
@@ -17,17 +24,59 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
   const { slug } = await params;
   const profile = await publicProfile(slug);
   const [services, trust, identity, salonAddress] = await Promise.all([publicServices(slug), publicTrust(slug), getIdentity(), publicSalonLocation(slug)]);
+  const location = `${profile.city}, ${profile.region}`;
+  const bookingPath = services.length ? `/book/${slug}` : "/find";
+  const facts = [["Studio", profile.name], ["Location", location], ...(salonAddress ? [["Salon address", salonAddress]] : [])];
 
-  return (
-    <Container className="page-space stack">
-      <Link className="back-link" href="/find">← Find by name</Link>
-      <ProfilePreview profile={profile} services={services} salonAddress={salonAddress} />
-      <PublicTrustPanel profile={trust} />
-      <details className="panel stack"><summary>Report impersonation</summary>
-        {identity.userId ? <TrustForm command="impersonation" target={slug} operation={randomUUID()} submit="Send impersonation report">
-          <TrustText label="What makes this profile look like impersonation?" />
-        </TrustForm> : <Link href="/sign-in">Sign in to report a profile</Link>}
-      </details>
-    </Container>
-  );
+  return <CustomerPage bookingPath={bookingPath} location={location}>
+    <section className="pb-[72px] pt-8 md:pb-24 md:pt-14 lg:pb-[120px]">
+      <Container className="flex flex-col gap-6 md:gap-10">
+        <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Professionals", href: "/find" }, { label: profile.name }]} />
+        <div className="grid gap-8 lg:grid-cols-[520px_1fr] lg:gap-20">
+          <div className="relative grid h-[420px] place-items-center overflow-hidden rounded-sm bg-muted md:h-[560px] lg:h-[640px]">
+            {profile.is_demo ? <Image src="/braids-editorial.jpg" alt="" fill sizes="(min-width: 1024px) 520px, 100vw"
+              className="photo-grade-portrait object-cover object-top" />
+              : <UserRound size={72} strokeWidth={1} className="text-ink-2" aria-hidden="true" />}
+          </div>
+          <div className="flex flex-col gap-5 md:gap-7">
+            <p className="type-overline text-accent">{profile.is_demo ? "Demo profile" : "Independent beauty professional"}</p>
+            <h1 className="type-page">{profile.professional_name}</h1>
+            {profile.bio && <p className="text-xl font-light leading-[30px] tracking-[-0.01em] md:text-2xl md:leading-[34px]">{profile.bio}</p>}
+            <dl className="border-b border-line">{facts.map(([label, value]) => <div key={label} className="flex justify-between gap-4 border-t border-line py-3.5">
+              <dt className="type-overline-sm text-ink-2">{label}</dt><dd className="text-right text-[15px]">{value}</dd>
+            </div>)}</dl>
+            {services.length > 0 && <div className="flex flex-wrap items-center gap-6 pt-2">
+              <Button href={bookingPath}>Book with {profile.professional_name}</Button>
+              <Button type="link" href="#service-menu">View services</Button>
+            </div>}
+          </div>
+        </div>
+      </Container>
+    </section>
+    <Section id="service-menu" tone="subtle" className="scroll-mt-36">
+      <div className="flex flex-col gap-6 md:gap-10">
+        <SectionHeader number="01" label="Services" title={`Book with ${profile.professional_name}.`} />
+        {services.length ? <div className="grid gap-x-4 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
+          {services.map((service, index) => {
+            const category = categoryForService(service.name, service.description);
+            return <TreatmentCard key={service.id} index={index} treatment={{
+              href: `/p/${slug}/services/${service.id}`, name: service.name, category: category?.name ?? "Service",
+              image: category?.image ?? null, duration: duration(service.duration_minutes), price: money(service.labor_cents + service.materials_cents),
+            }} />;
+          })}
+        </div> : <p>This professional has no bookable services.</p>}
+      </div>
+    </Section>
+    <Section>
+      <div className="flex flex-col gap-6">
+        <SectionLabel>Profile information</SectionLabel>
+        <PublicTrustPanel profile={trust} />
+        <details className="rounded-md border border-line p-5"><summary>Report impersonation</summary>
+          {identity.userId ? <TrustForm command="impersonation" target={slug} operation={randomUUID()} submit="Send impersonation report">
+            <TrustText label="What makes this profile look like impersonation?" />
+          </TrustForm> : <Link className="underline" href="/sign-in">Sign in to report a profile</Link>}
+        </details>
+      </div>
+    </Section>
+  </CustomerPage>;
 }

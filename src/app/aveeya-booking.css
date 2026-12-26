@@ -3,6 +3,7 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "../components/aveeya";
 @source "../components/booking-entry.tsx";
+@source "../app";
 
 
 /*
@@ -170,27 +171,27 @@
 }
 
 @layer base {
-  [data-aveeya-booking] {
+  [data-aveeya] {
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
-  [data-aveeya-booking] {
+  [data-aveeya] {
     background: var(--bg-primary);
     color: var(--text-primary);
     font-family: var(--font-sans);
   }
-  [data-aveeya-booking] :is(h1, h2, h3, h4, h5, h6) {
+  [data-aveeya] :is(h1, h2, h3, h4, h5, h6) {
     font-family: inherit;
     line-height: inherit;
   }
-  [data-aveeya-booking] .favored-wordmark {
+  [data-aveeya] .favored-wordmark {
     width: 7.65625rem;
     min-height: 0;
   }
-  [data-aveeya-booking] .favored-wordmark img {
+  [data-aveeya] .favored-wordmark img {
     max-width: none;
   }
-  [data-aveeya-booking] :focus-visible {
+  [data-aveeya] :focus-visible {
     outline: 2px solid var(--border-strong);
     outline-offset: 3px;
   }
@@ -201,7 +202,7 @@
 @font-face { font-family: "Satoshi"; src: url("/fonts/satoshi/500.woff2") format("woff2"); font-style: normal; font-weight: 500; font-display: swap; }
 @font-face { font-family: "Satoshi"; src: url("/fonts/satoshi/700.woff2") format("woff2"); font-style: normal; font-weight: 700; font-display: swap; }
 
-body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none; }
+body:has([data-aveeya]) > :is(.site-header,.site-footer) { display: none; }
 
 
 /* Tailwind Preflight, applied only to the integration. */
@@ -212,11 +213,11 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   3. Reset all borders.
 */
 
-[data-aveeya-booking] *,
-[data-aveeya-booking] ::after,
-[data-aveeya-booking] ::before,
-[data-aveeya-booking] ::backdrop,
-[data-aveeya-booking] ::file-selector-button {
+[data-aveeya] *,
+[data-aveeya] ::after,
+[data-aveeya] ::before,
+[data-aveeya] ::backdrop,
+[data-aveeya] ::file-selector-button {
   box-sizing: border-box; /* 1 */
   margin: 0; /* 2 */
   padding: 0; /* 2 */
@@ -233,8 +234,8 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   7. Disable tap highlights on iOS.
 */
 
-[data-aveeya-booking],
-[data-aveeya-booking] {
+[data-aveeya],
+[data-aveeya] {
   line-height: 1.5; /* 1 */
   -webkit-text-size-adjust: 100%; /* 2 */
   tab-size: 4; /* 3 */
@@ -264,7 +265,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   3. Reset the default border style to a 1px solid border.
 */
 
-[data-aveeya-booking] hr {
+[data-aveeya] hr {
   height: 0; /* 1 */
   color: inherit; /* 2 */
   border-top-width: 1px; /* 3 */
@@ -274,7 +275,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Add the correct text decoration in Chrome, Edge, and Safari.
 */
 
-[data-aveeya-booking] abbr:where([title]) {
+[data-aveeya] abbr:where([title]) {
   -webkit-text-decoration: underline dotted;
   text-decoration: underline dotted;
 }
@@ -283,12 +284,12 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Remove the default font size and weight for headings.
 */
 
-[data-aveeya-booking] h1,
-[data-aveeya-booking] h2,
-[data-aveeya-booking] h3,
-[data-aveeya-booking] h4,
-[data-aveeya-booking] h5,
-[data-aveeya-booking] h6 {
+[data-aveeya] h1,
+[data-aveeya] h2,
+[data-aveeya] h3,
+[data-aveeya] h4,
+[data-aveeya] h5,
+[data-aveeya] h6 {
   font-size: inherit;
   font-weight: inherit;
 }
@@ -297,7 +298,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Reset links to optimize for opt-in styling instead of opt-out.
 */
 
-[data-aveeya-booking] a {
+[data-aveeya] a {
   color: inherit;
   -webkit-text-decoration: inherit;
   text-decoration: inherit;
@@ -307,8 +308,8 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Add the correct font weight in Edge and Safari.
 */
 
-[data-aveeya-booking] b,
-[data-aveeya-booking] strong {
+[data-aveeya] b,
+[data-aveeya] strong {
   font-weight: bolder;
 }
 
@@ -319,10 +320,10 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   4. Correct the odd `em` font sizing in all browsers.
 */
 
-[data-aveeya-booking] code,
-[data-aveeya-booking] kbd,
-[data-aveeya-booking] samp,
-[data-aveeya-booking] pre {
+[data-aveeya] code,
+[data-aveeya] kbd,
+[data-aveeya] samp,
+[data-aveeya] pre {
   font-family: --theme(
     --default-mono-font-family,
     ui-monospace,
@@ -343,7 +344,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Add the correct font size in all browsers.
 */
 
-[data-aveeya-booking] small {
+[data-aveeya] small {
   font-size: 80%;
 }
 
@@ -351,19 +352,19 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Prevent `sub` and `sup` elements from affecting the line height in all browsers.
 */
 
-[data-aveeya-booking] sub,
-[data-aveeya-booking] sup {
+[data-aveeya] sub,
+[data-aveeya] sup {
   font-size: 75%;
   line-height: 0;
   position: relative;
   vertical-align: baseline;
 }
 
-[data-aveeya-booking] sub {
+[data-aveeya] sub {
   bottom: -0.25em;
 }
 
-[data-aveeya-booking] sup {
+[data-aveeya] sup {
   top: -0.5em;
 }
 
@@ -373,7 +374,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   3. Remove gaps between table borders by default.
 */
 
-[data-aveeya-booking] table {
+[data-aveeya] table {
   text-indent: 0; /* 1 */
   border-color: inherit; /* 2 */
   border-collapse: collapse; /* 3 */
@@ -383,7 +384,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Use the modern Firefox focus style for all focusable elements.
 */
 
-[data-aveeya-booking] :-moz-focusring:where(:not(iframe)) {
+[data-aveeya] :-moz-focusring:where(:not(iframe)) {
   outline: auto;
 }
 
@@ -391,7 +392,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Add the correct vertical alignment in Chrome and Firefox.
 */
 
-[data-aveeya-booking] progress {
+[data-aveeya] progress {
   vertical-align: baseline;
 }
 
@@ -399,7 +400,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Add the correct display in Chrome and Safari.
 */
 
-[data-aveeya-booking] summary {
+[data-aveeya] summary {
   display: list-item;
 }
 
@@ -407,9 +408,9 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Make lists unstyled by default.
 */
 
-[data-aveeya-booking] ol,
-[data-aveeya-booking] ul,
-[data-aveeya-booking] menu {
+[data-aveeya] ol,
+[data-aveeya] ul,
+[data-aveeya] menu {
   list-style: none;
 }
 
@@ -419,14 +420,14 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
       This can trigger a poorly considered lint error in some tools but is included by design.
 */
 
-[data-aveeya-booking] img,
-[data-aveeya-booking] svg,
-[data-aveeya-booking] video,
-[data-aveeya-booking] canvas,
-[data-aveeya-booking] audio,
-[data-aveeya-booking] iframe,
-[data-aveeya-booking] embed,
-[data-aveeya-booking] object {
+[data-aveeya] img,
+[data-aveeya] svg,
+[data-aveeya] video,
+[data-aveeya] canvas,
+[data-aveeya] audio,
+[data-aveeya] iframe,
+[data-aveeya] embed,
+[data-aveeya] object {
   display: block; /* 1 */
   vertical-align: middle; /* 2 */
 }
@@ -435,8 +436,8 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Constrain images and videos to the parent width and preserve their intrinsic aspect ratio. (https://github.com/mozdevs/cssremedy/issues/14)
 */
 
-[data-aveeya-booking] img,
-[data-aveeya-booking] video {
+[data-aveeya] img,
+[data-aveeya] video {
   max-width: 100%;
   height: auto;
 }
@@ -448,12 +449,12 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   4. Ensure consistent opacity for disabled states in all browsers.
 */
 
-[data-aveeya-booking] button,
-[data-aveeya-booking] input,
-[data-aveeya-booking] select,
-[data-aveeya-booking] optgroup,
-[data-aveeya-booking] textarea,
-[data-aveeya-booking] ::file-selector-button {
+[data-aveeya] button,
+[data-aveeya] input,
+[data-aveeya] select,
+[data-aveeya] optgroup,
+[data-aveeya] textarea,
+[data-aveeya] ::file-selector-button {
   font: inherit; /* 1 */
   font-feature-settings: inherit; /* 1 */
   font-variation-settings: inherit; /* 1 */
@@ -468,7 +469,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Restore default font weight.
 */
 
-[data-aveeya-booking] :where(select:is([multiple], [size])) optgroup {
+[data-aveeya] :where(select:is([multiple], [size])) optgroup {
   font-weight: bolder;
 }
 
@@ -476,7 +477,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Restore indentation.
 */
 
-[data-aveeya-booking] :where(select:is([multiple], [size])) optgroup option {
+[data-aveeya] :where(select:is([multiple], [size])) optgroup option {
   padding-inline-start: 20px;
 }
 
@@ -484,7 +485,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Restore space after button.
 */
 
-[data-aveeya-booking] ::file-selector-button {
+[data-aveeya] ::file-selector-button {
   margin-inline-end: 4px;
 }
 
@@ -492,7 +493,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Reset the default placeholder opacity in Firefox. (https://github.com/tailwindlabs/tailwindcss/issues/3300)
 */
 
-[data-aveeya-booking] ::placeholder {
+[data-aveeya] ::placeholder {
   opacity: 1;
 }
 
@@ -503,7 +504,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
 
 @supports (not (-webkit-appearance: -apple-pay-button)) /* Not Safari */ or
   (contain-intrinsic-size: 1px) /* Safari 17+ */ {
-  [data-aveeya-booking] ::placeholder {
+  [data-aveeya] ::placeholder {
     color: color-mix(in oklab, currentcolor 50%, transparent);
   }
 }
@@ -512,7 +513,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Prevent resizing textareas horizontally by default.
 */
 
-[data-aveeya-booking] textarea {
+[data-aveeya] textarea {
   resize: vertical;
 }
 
@@ -520,7 +521,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Remove the inner padding in Chrome and Safari on macOS.
 */
 
-[data-aveeya-booking] ::-webkit-search-decoration {
+[data-aveeya] ::-webkit-search-decoration {
   -webkit-appearance: none;
 }
 
@@ -529,7 +530,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   2. Ensure text alignment can be changed on date/time inputs in iOS Safari.
 */
 
-[data-aveeya-booking] ::-webkit-date-and-time-value {
+[data-aveeya] ::-webkit-date-and-time-value {
   min-height: 1lh; /* 1 */
   text-align: inherit; /* 2 */
 }
@@ -538,7 +539,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Prevent height from changing on date/time inputs in macOS Safari when the input is set to `display: block`.
 */
 
-[data-aveeya-booking] ::-webkit-datetime-edit {
+[data-aveeya] ::-webkit-datetime-edit {
   display: inline-flex;
 }
 
@@ -546,19 +547,19 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Remove excess padding from pseudo-elements in date/time inputs to ensure consistent height across browsers.
 */
 
-[data-aveeya-booking] ::-webkit-datetime-edit-fields-wrapper {
+[data-aveeya] ::-webkit-datetime-edit-fields-wrapper {
   padding: 0;
 }
 
-[data-aveeya-booking] ::-webkit-datetime-edit,
-[data-aveeya-booking] ::-webkit-datetime-edit-year-field,
-[data-aveeya-booking] ::-webkit-datetime-edit-month-field,
-[data-aveeya-booking] ::-webkit-datetime-edit-day-field,
-[data-aveeya-booking] ::-webkit-datetime-edit-hour-field,
-[data-aveeya-booking] ::-webkit-datetime-edit-minute-field,
-[data-aveeya-booking] ::-webkit-datetime-edit-second-field,
-[data-aveeya-booking] ::-webkit-datetime-edit-millisecond-field,
-[data-aveeya-booking] ::-webkit-datetime-edit-meridiem-field {
+[data-aveeya] ::-webkit-datetime-edit,
+[data-aveeya] ::-webkit-datetime-edit-year-field,
+[data-aveeya] ::-webkit-datetime-edit-month-field,
+[data-aveeya] ::-webkit-datetime-edit-day-field,
+[data-aveeya] ::-webkit-datetime-edit-hour-field,
+[data-aveeya] ::-webkit-datetime-edit-minute-field,
+[data-aveeya] ::-webkit-datetime-edit-second-field,
+[data-aveeya] ::-webkit-datetime-edit-millisecond-field,
+[data-aveeya] ::-webkit-datetime-edit-meridiem-field {
   padding-block: 0;
 }
 
@@ -566,7 +567,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Center dropdown marker shown on inputs with paired `<datalist>`s in Chrome. (https://github.com/tailwindlabs/tailwindcss/issues/18499)
 */
 
-[data-aveeya-booking] ::-webkit-calendar-picker-indicator {
+[data-aveeya] ::-webkit-calendar-picker-indicator {
   line-height: 1;
 }
 
@@ -574,7 +575,7 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Remove the additional `:invalid` styles in Firefox. (https://github.com/mozilla/gecko-dev/blob/2f9eacd9d3d995c937b4251a5557d95d494c9be1/layout/style/res/forms.css#L728-L737)
 */
 
-[data-aveeya-booking] :-moz-ui-invalid {
+[data-aveeya] :-moz-ui-invalid {
   box-shadow: none;
 }
 
@@ -582,9 +583,9 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Correct the inability to style the border radius in iOS Safari.
 */
 
-[data-aveeya-booking] button,
-[data-aveeya-booking] input:where([type='button'], [type='reset'], [type='submit']),
-[data-aveeya-booking] ::file-selector-button {
+[data-aveeya] button,
+[data-aveeya] input:where([type='button'], [type='reset'], [type='submit']),
+[data-aveeya] ::file-selector-button {
   appearance: button;
 }
 
@@ -592,8 +593,8 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Correct the cursor style of increment and decrement buttons in Safari.
 */
 
-[data-aveeya-booking] ::-webkit-inner-spin-button,
-[data-aveeya-booking] ::-webkit-outer-spin-button {
+[data-aveeya] ::-webkit-inner-spin-button,
+[data-aveeya] ::-webkit-outer-spin-button {
   height: auto;
 }
 
@@ -601,18 +602,71 @@ body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none
   Make elements with the HTML hidden attribute stay hidden by default.
 */
 
-[data-aveeya-booking] [hidden]:where(:not([hidden='until-found'])) {
+[data-aveeya] [hidden]:where(:not([hidden='until-found'])) {
   display: none !important;
 }
 
 }
 
 @media (prefers-contrast: more) {
-  [data-aveeya-booking] {
+  [data-aveeya] {
     --text-tertiary: var(--gray-800);
+    --text-accent: var(--gray-800);
+    --text-inverse-tertiary: var(--gray-400);
     --border-default: var(--gray-700);
   }
-  [data-aveeya-booking] .opacity-70 {
+  [data-aveeya] .opacity-70 {
     opacity: 1;
+  }
+}
+
+@layer components {
+  [data-aveeya] {
+    --paper: var(--bg-primary);
+    --ink: var(--text-primary);
+    --muted: var(--text-secondary);
+    --accent: var(--text-accent);
+    --accent-hover: var(--text-primary);
+    --line: var(--border-default);
+    --panel: var(--bg-primary);
+    --blush: var(--bg-secondary);
+  }
+  [data-aveeya] :where(.panel) {
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--bg-primary);
+    padding: clamp(1.25rem, 3vw, 1.75rem);
+  }
+  [data-aveeya] :where(.field) { display: flex; flex-direction: column; gap: 0.5rem; }
+  [data-aveeya] :where(.feedback) { padding: 0.75rem; border-radius: var(--radius-sm); background: var(--bg-secondary); }
+  [data-aveeya] :where(.feedback.error, .field-error) { color: #8b2823; }
+  [data-aveeya] :where(.field input, .field select, .field textarea) {
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-primary);
+    padding: 0.875rem 1rem;
+  }
+  [data-aveeya] :where(.field input, .field select, .field textarea):focus {
+    border-color: var(--border-strong);
+  }
+  [data-aveeya] :where(.panel h2) { font-size: 1.5rem; }
+  [data-aveeya] :where(.panel h3) { font-size: 1.125rem; }
+  [data-aveeya] :where(.button) {
+    display: inline-flex;
+    width: fit-content;
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+    padding: 0.75rem 1.25rem;
+    border-radius: 999px;
+    background: var(--bg-inverse);
+    color: var(--text-inverse);
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+  [data-aveeya] :where(.button.secondary) {
+    border: 1px solid var(--border-default);
+    background: var(--bg-primary);
+    color: var(--text-primary);
   }
 }

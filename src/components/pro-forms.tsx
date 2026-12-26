@@ -28,7 +28,7 @@ export function BusinessForm({ business, timezones }: { business: Tables<"busine
           <SelectField label="Visibility" name="visibility" state={state} defaultValue={business?.visibility ?? "invite_only"}>
             <option value="invite_only">Invite only</option>
             <option value="public">Public profile</option>
-            <option value="marketplace_opt_in">Public profile with future marketplace opt-in</option>
+            <option value="marketplace_opt_in">Public profile listed in the professional directory</option>
           </SelectField>
           <p className="muted small">Invite-only profiles use private booking invitations. Marketplace discovery is disabled.</p>
           <Submit pending={pending}>{business ? "Save profile" : "Create draft"}</Submit>

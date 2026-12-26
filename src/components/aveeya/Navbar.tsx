@@ -8,10 +8,15 @@ import { Brand } from "@/components/brand";
 import { cn } from "./cn";
 import { SearchDialog } from "./SearchDialog";
 
-const navLinks = [{label:"Explore",href:"/find"},{label:"How it works",href:"/#how-it-works"},{label:"For professionals",href:"/sign-in?intent=stylist"},{label:"Account",href:"/account"}];
+const navLinks = [
+  { label: "Services", href: "/services" },
+  { label: "Professionals", href: "/find" },
+  { label: "How it works", href: "/help" },
+  { label: "For professionals", href: "/for-professionals" },
+];
 
 /** Mirrors Figma "Navbar" (Breakpoint = Desktop | Tablet | Mobile) + "Mobile Menu / Open". */
-export function Navbar({ bookingPath, location }: { bookingPath: string; location: string }) {
+export function Navbar({ bookingPath = "/find", location }: { bookingPath?: string; location?: string }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState(false);
@@ -42,7 +47,7 @@ export function Navbar({ bookingPath, location }: { bookingPath: string; locatio
       <div className={cn("hidden overflow-hidden bg-subtle transition-[max-height,opacity] duration-500 ease-out lg:block", scrolled ? "max-h-0 opacity-0" : "max-h-12 opacity-100")}>
         <div className="mx-auto flex max-w-[1440px] items-center justify-between px-20 py-2.5 text-[13px] text-ink-2">
           <div className="flex items-center gap-6">
-            <span className="flex items-center gap-2"><MapPin size={14} className="text-accent" />{location}</span>
+            <span className="flex items-center gap-2"><MapPin size={14} className="text-accent" />{location ?? "Independent beauty"}</span>
             <span className="h-3 w-px bg-line" />
             <span className="flex items-center gap-2"><span className="size-1.5 rounded-full bg-success" />Appointments by request</span>
           </div>
@@ -132,7 +137,7 @@ export function Navbar({ bookingPath, location }: { bookingPath: string; locatio
           ))}
         </ul>
         <div className="flex flex-col gap-4 bg-subtle px-5 pb-8 pt-6 text-sm text-ink-2">
-          <span className="flex items-center gap-2.5"><MapPin size={15} className="text-accent" />{location}</span>
+          <Link href="/account" onClick={() => setOpen(false)}>Your appointments</Link>
 
           <Link href={bookingPath} onClick={() => setOpen(false)} className="flex items-center justify-between rounded-full bg-inverse py-2 pl-6 pr-2 text-[15px] font-medium text-on-inverse">
             Book a visit

@@ -30,7 +30,7 @@ export async function signUp(_: ActionState, form: FormData): Promise<ActionStat
     ...(stylist && { options: { data: { signup_intent: "stylist" } } }),
   });
   if (error) return { message: "Couldn't create an account. Try again in a moment." };
-  if (stylist && data.session) redirect((await consumeBookingContinuation()) ?? "/pro/setup");
+  if (data.session) redirect((await consumeBookingContinuation()) ?? (stylist ? "/pro/setup" : "/account"));
   return { ok: true, message: "Check your email for a confirmation link. If you already have an account, sign in." };
 }
 

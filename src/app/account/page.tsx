@@ -6,8 +6,10 @@ import { bookingStatus, statusLabels } from "@/lib/bookings";
 import { money } from "@/lib/format";
 import { bookingPaymentsForList } from "@/lib/stripe-sandbox/booking-payment";
 import { requireIdentity } from "@/lib/session";
-import { Container, PageHero } from "@/components/customer/sections";
-import styles from "@/components/customer/customer.module.css";
+import { Button } from "@/components/aveeya/Button";
+import { CustomerPage } from "@/components/aveeya/CustomerPage";
+import { PageHero } from "@/components/aveeya/PageHero";
+import { Container } from "@/components/aveeya/Section";
 import { TrustNotifications } from "@/components/trust-panels";
 
 export const metadata: Metadata = { title: "Customer account" };
@@ -38,8 +40,8 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       {items.map(({ request, status, payment }) => {
         const { pending } = request;
         const alternate = request.bookings && pending && Date.parse(pending.expires_at) > Date.now();
-        return <li key={request.id} className={styles.appointmentRow}>
-          <Link href={`/bookings/${request.id}`}>{request.service_name} · {request.business_name}</Link>
+        return <li key={request.id} className="flex flex-col gap-2 border-t border-line py-4 text-sm text-ink-2">
+          <Link className="text-lg font-medium text-ink hover:underline" href={`/bookings/${request.id}`}>{request.service_name} · {request.business_name}</Link>
           <p>{bookingTime(request.bookings?.starts_at ?? pending?.starts_at ?? request.requested_start, request.bookings?.quote?.timezone ?? pending?.timezone ?? request.timezone)} · {statusLabels[status]}</p>
           {alternate && <p>Alternate time offered</p>}
           {payment?.service != null && <p>{payment.label} · {money(payment.captured - payment.refunded)} paid · {money(payment.remaining)} remaining service balance</p>}
@@ -50,23 +52,25 @@ export default async function Account({ searchParams }: { searchParams: Promise<
   }
 
   return (
-    <Container className="page-space stack">
-      <PageHero title="Your account" description={email} />
+    <CustomerPage>
+      <PageHero crumbs={[{ label: "Home", href: "/" }, { label: "Account" }]} title="Your account" description={email ?? ""} />
+      <Container className="flex flex-col gap-6 pb-[72px] md:pb-24 lg:pb-[120px]">
       <section className="panel stack">
-        <h2>Your appointments</h2>
+        <h2 className="text-2xl">Your appointments</h2>
         {visits.length ? <>
-          <div className="stack"><h3>Open and upcoming</h3>{active.length ? appointmentList(active) : <p>No open appointments.</p>}</div>
-          {!!past.length && <div className="stack"><h3>Past appointments</h3>{appointmentList(past)}</div>}
+          <div className="stack"><h3 className="text-lg">Open and upcoming</h3>{active.length ? appointmentList(active) : <p>No open appointments.</p>}</div>
+          {!!past.length && <div className="stack"><h3 className="text-lg">Past appointments</h3>{appointmentList(past)}</div>}
         </> : <p>You have no appointments yet. Find your professional to request a time.</p>}
-        <Link href="/find" className="button">Find by name</Link>
+        <div><Button href="/find">Find a professional</Button></div>
       </section>
       <TrustNotifications />
-      <div className="actions">
-        <Link href="/groups" className="button secondary">Group bookings</Link>
-        <Link href="/pro" className="button secondary">Switch to professional mode</Link>
-        <form action={signOut}><button className="button secondary">Sign out</button></form>
+      <div className="flex flex-wrap gap-3">
+        <Button href="/groups" type="secondary">Group bookings</Button>
+        <Button href="/pro" type="secondary">Switch to professional mode</Button>
+        <form action={signOut}><Button submit type="secondary">Sign out</Button></form>
       </div>
       {notice === "sign-out" && <p className="feedback error">Sign-out failed. Please try again.</p>}
-    </Container>
+      </Container>
+    </CustomerPage>
   );
 }

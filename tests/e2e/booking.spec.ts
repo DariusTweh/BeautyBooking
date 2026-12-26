@@ -65,9 +65,14 @@ async function continueStep(page: Page) {
   await page.getByRole("button", { name: /^Continue(?: to .+)?$/i }).click();
 }
 
-async function selectDay(page: Page) {
+async function selectDay(page: Page, extras: string[] = []) {
   await continueStep(page);
-  await expect(page.getByText("Choose your professional")).toBeVisible();
+  await expect(page.locator("legend").filter({ hasText: "Add-ons & options" })).toBeVisible();
+  for (const extra of extras) {
+    const checkbox = page.getByRole("checkbox", { name: new RegExp(extra) });
+    await page.locator("label").filter({ has: checkbox }).click();
+    await expect(checkbox).toBeChecked();
+  }
   await continueStep(page);
   await page.locator(`label:has(input[name=day][value="${day}"])`).click();
   await expect(page.locator(`input[name=day][value="${day}"]`)).toBeChecked();
@@ -102,14 +107,12 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
   customer.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
 
   try {
-    await customer.goto("/");
-    await customer.getByRole("searchbox").fill(pro.professional);
-    await customer.getByRole("button", { name: "Search" }).click();
-    await customer.getByRole("link", { name: `View profile for ${pro.businessName} in Des Moines` }).click();
-    await customer.getByRole("link", { name: /Book this style.*Protective twists/ }).click();
-    await customer.getByRole("checkbox", { name: /Curly ends/ }).check();
-    await customer.getByRole("checkbox", { name: /Hair included on request/ }).check();
-    await selectDay(customer);
+    await customer.goto("/find");
+    await customer.getByRole("searchbox", { name: "Professional or business name" }).fill(pro.professional);
+    await customer.getByRole("button", { name: "Search", exact: true }).click();
+    await customer.getByRole("link", { name: new RegExp(`${pro.professional}.*${pro.businessName}.*Des Moines`) }).click();
+    await customer.getByRole("link", { name: /Book with Jamie/ }).click();
+    await selectDay(customer, ["Curly ends", "Hair included on request"]);
     const summary = customer.getByRole("complementary", { name: "Your appointment" });
     await expect(summary.getByText(/Curly ends/)).toBeVisible();
     await reviewTime(customer, "10:00 AM UTC");
