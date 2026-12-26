@@ -1,13 +1,51 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { invalid, type ActionState } from "@/lib/action-state";
 import { getOwnBusiness, requireIdentity } from "@/lib/session";
+import { stylistClassification, stylistDraftInput } from "@/lib/stylist-setup";
 import { businessInput, privateDetailsInput, rowId, serviceInput } from "@/lib/validation";
+
+export async function createStylistDraft(_: ActionState, form: FormData): Promise<ActionState> {
+  const { client, userId } = await requireIdentity();
+  const input = stylistDraftInput.safeParse(Object.fromEntries(form));
+  if (!input.success) return invalid(input.error);
+
+  const { name } = input.data;
+  const slugStem = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 44).replace(/^-|-$/g, "");
+  const { error } = await client.from("businesses").insert({
+    ...input.data,
+    professional_name: name,
+    slug: `${slugStem || "studio"}-${randomUUID().slice(0, 18)}`,
+    visibility: "invite_only",
+  });
+
+  if (error?.code === "23505") {
+    // A concurrent request may have created the owner's workspace while this form was open.
+    const current = await client.from("businesses").select("id").eq("owner_id", userId).maybeSingle();
+    if (current.data) redirect("/pro");
+  }
+  if (error) return { message: "Couldn't open your workspace. Your entries are still here. Try again." };
+
+  revalidatePath("/pro", "layout");
+  redirect("/pro");
+}
+
+const profileInput = businessInput.extend({
+  work_location_type: stylistClassification.shape.work_location_type.nullable().optional(),
+  specialty: stylistClassification.shape.specialty.nullable().optional(),
+});
 
 export async function saveBusiness(_: ActionState, form: FormData): Promise<ActionState> {
   const { client, userId } = await requireIdentity();
-  const input = businessInput.safeParse(Object.fromEntries(form));
+  const values = Object.fromEntries(form);
+  const input = profileInput.safeParse({
+    ...values,
+    work_location_type: values.work_location_type === "" ? null : values.work_location_type,
+    specialty: values.specialty === "" ? null : values.specialty,
+  });
   if (!input.success) return invalid(input.error);
 
   const business = await getOwnBusiness();
@@ -71,6 +109,7 @@ export async function saveService(id: string | null, _: ActionState, form: FormD
 
   if (result.error || !result.data) return { message: "Couldn't save this service." };
   revalidatePath("/pro/services");
+  revalidatePath("/pro");
   return { ok: true, message: id ? "Service updated." : "Service added." };
 }
 
@@ -83,5 +122,6 @@ export async function deleteService(id: string): Promise<ActionState> {
     .eq("id", id).eq("business_id", business.id).select("id").maybeSingle();
   if (error || !data) return { message: "Couldn't delete this service." };
   revalidatePath("/pro/services");
+  revalidatePath("/pro");
   return { ok: true, message: "Service deleted." };
 }

@@ -28,8 +28,8 @@ export async function signUp(page: Page, email: string) {
   await expect(page.getByRole("status")).toContainText("Check your email");
 }
 
-export async function signIn(page: Page, email: string) {
-  await page.goto("/sign-in");
+export async function signIn(page: Page, email: string, intent?: "stylist") {
+  await page.goto(intent === "stylist" ? "/sign-in?intent=stylist" : "/sign-in");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();

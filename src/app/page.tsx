@@ -24,7 +24,7 @@ export default function Home() {
             <h2 id="pro-title">A page of your own.</h2>
             <p>Publish your profile and share your service menu with your clients.</p>
           </div>
-          <Link href="/pro" className="button secondary">Open pro workspace <span aria-hidden="true">↗</span></Link>
+          <Link href="/sign-up?intent=stylist" className="button secondary">Open pro workspace <span aria-hidden="true">↗</span></Link>
         </div>
       </section>
     </>

@@ -44,7 +44,7 @@ export default async function Availability() {
       <ScheduleWindowForm weekday={false} today={today} />
     </section>
     <section className="panel stack">
-      <h2>Quote and cancellation settings</h2>
+      <h2 id="booking-policies" tabIndex={-1}>Quote and cancellation settings</h2>
       <p className="muted">New quotes use these terms. Online cancellation is available before the appointment starts.</p>
       <SchedulingSettingsForm hold={settings.data?.hold_minutes} terms={settings.data?.cancellation_terms} />
     </section>

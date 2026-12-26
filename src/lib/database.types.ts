@@ -510,9 +510,11 @@ export type Database = {
           professional_name: string;
           region: string;
           slug: string;
+          specialty: string | null;
           status: Database["public"]["Enums"]["profile_status"];
           timezone: string;
           visibility: Database["public"]["Enums"]["profile_visibility"];
+          work_location_type: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -526,9 +528,11 @@ export type Database = {
           professional_name: string;
           region: string;
           slug: string;
+          specialty?: string | null;
           status?: Database["public"]["Enums"]["profile_status"];
           timezone: string;
           visibility?: Database["public"]["Enums"]["profile_visibility"];
+          work_location_type?: string | null;
         };
         Update: {
           bio?: string;
@@ -541,9 +545,11 @@ export type Database = {
           professional_name?: string;
           region?: string;
           slug?: string;
+          specialty?: string | null;
           status?: Database["public"]["Enums"]["profile_status"];
           timezone?: string;
           visibility?: Database["public"]["Enums"]["profile_visibility"];
+          work_location_type?: string | null;
         };
         Relationships: [];
       };

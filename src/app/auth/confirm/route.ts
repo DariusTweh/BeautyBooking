@@ -7,8 +7,11 @@ export async function GET(request: NextRequest) {
   let location = "/sign-in?notice=confirmation";
   if (tokenHash && tokenHash.length <= 256) {
     const client = await sessionClient();
-    const { error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: "email" });
-    if (!error) location = (await consumeBookingContinuation()) ?? "/account";
+    const { data, error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: "email" });
+    if (!error) {
+      const stylist = data.user?.user_metadata.signup_intent === "stylist";
+      location = (await consumeBookingContinuation()) ?? (stylist ? "/pro/setup" : "/account");
+    }
   }
   return new Response(null, {
     status: 303,

@@ -2,6 +2,7 @@
 
 import { changePublication, deleteService, saveBusiness, savePrivateDetails, saveService } from "@/app/pro/actions";
 import type { Tables } from "@/lib/database.types";
+import { SpecialtyFields } from "./stylist-setup-form";
 import { ActionForm, Field, SelectField, Submit, TextAreaField } from "./forms";
 
 export function BusinessForm({ business, timezones }: { business: Tables<"businesses"> | null; timezones: string[] }) {
@@ -19,6 +20,7 @@ export function BusinessForm({ business, timezones }: { business: Tables<"busine
             </SelectField>
             <Field label="City" name="city" state={state} required maxLength={80} defaultValue={business?.city} />
             <Field label="State or region" name="region" state={state} required maxLength={80} defaultValue={business?.region} />
+            {business && <SpecialtyFields state={state} workLocation={business.work_location_type} specialty={business.specialty} />}
           </div>
           <TextAreaField label="Public bio (optional)" name="bio" state={state} rows={4} maxLength={1200} defaultValue={business?.bio} />
           <SelectField label="Visibility" name="visibility" state={state} defaultValue={business?.visibility ?? "invite_only"}>

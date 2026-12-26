@@ -22,6 +22,7 @@ export async function changeSchedule(_: ActionState, form: FormData): Promise<Ac
   });
   if (error) return { message: "Couldn't save this availability change." };
   revalidatePath("/pro/calendar", "layout");
+  revalidatePath("/pro");
   return { ok: true, message: "Availability saved." };
 }
 
