@@ -65,6 +65,22 @@ for (const width of [320, 360, 390, 430, 768, 1440]) {
   });
 }
 
+test("customer and stylist sign-in are visible on desktop and mobile", async ({ page }) => {
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const access = page.getByRole("navigation", { name: "Account access" });
+    await expect(access.getByRole("link", { name: "Customer sign in" })).toBeVisible();
+    await expect(access.getByRole("link", { name: "Stylist sign in" })).toBeVisible();
+    await access.getByRole("link", { name: "Customer sign in" }).click();
+    await expect(page).toHaveURL("/sign-in");
+    await access.getByRole("link", { name: "Stylist sign in" }).click();
+    await expect(page).toHaveURL("/sign-in?intent=stylist");
+    await expect(page.getByRole("heading", { name: "Sign in to your stylist workspace" })).toBeVisible();
+    await noOverflow(page);
+  }
+});
+
 test("public surfaces have accessible names, color contrast and keyboard focus", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [path, heading] of [

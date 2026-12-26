@@ -12,7 +12,7 @@ export default function ForProfessionals() {
     <PageHero crumbs={[{ label: "Home", href: "/" }, { label: "For professionals" }]} title="Make booking easier for your clients."
       description="Create a service menu, set your availability, and give clients a direct link to request an appointment."
       actions={<><Button href="/sign-up?intent=stylist">Create a stylist account</Button>
-        <Button href="/sign-in?intent=stylist" type="link">Sign in</Button></>} />
+        <Button href="/sign-in?intent=stylist" type="link">Stylist sign in</Button></>} />
     <Section tone="subtle">
       <div className="flex flex-col gap-7 md:gap-12">
         <SectionHeader label="Your workspace" title="From service menu to appointment." />

@@ -20,11 +20,12 @@ export function SandboxBookingPanel({ request, offer, accepted, state, funds, pr
   const verifying = isVerifyingCheckout(!!verifyingPayment, professional, request.status, state.open_phases);
   const controls = !verifying && !professional;
   const depositTotal = money(state.deposit + state.protection);
-  return <section className="panel stack" aria-labelledby="sandbox-booking-title">
+  return <section id={professional ? undefined : "payment"} className="panel stack scroll-mt-44" aria-labelledby="sandbox-booking-title">
     <h2 id="sandbox-booking-title">Stripe sandbox payments</h2>
     <p>Test funds only. Payment status updates after Stripe’s signed event is reconciled by the payment worker.</p>
     {verifying && <SandboxPaymentRefresh />}
     <p>Payment status · <strong>{state.label}</strong></p>
+    {(state.financial_hold || state.review) && <p role="status">Checkout is unavailable while this payment is under review.</p>}
     {funds.length > 0 && <p>Funds status · <strong>{funds.join(" · ")}</strong></p>}
     {state.service !== null && <div className="booking-summary stack">
       <strong>{state.depositCharge || accepted ? "Payment breakdown" : "Payment breakdown before confirmation"}</strong>
@@ -39,7 +40,7 @@ export function SandboxBookingPanel({ request, offer, accepted, state, funds, pr
       </dl>
     </div>}
     {controls && state.payDeposit && offer && <>
-      <p>Cancellations, no-shows and captures after hold expiration are routed for a full test refund.</p>
+      <p>Pay the deposit in Stripe Checkout to confirm this appointment. Cancellations, no-shows and captures after the hold expires are routed for a full test refund.</p>
       <SandboxCheckoutForm booking={request.id} quote={offer.id} total={depositTotal} balance={false} />
     </>}
     {controls && state.recovery && accepted && <>

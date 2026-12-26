@@ -2,17 +2,17 @@
 
 import { useState } from "react";
 
-export function ShareLink({ path }: { path: string }) {
+export function ShareLink({ path, label = "Copy booking link" }: { path: string; label?: string }) {
   const [status, setStatus] = useState("");
   return <>
     <button className="button secondary" type="button" onClick={async () => {
       try {
         await navigator.clipboard.writeText(new URL(path, location.origin).href);
-        setStatus("Booking link copied.");
+        setStatus("Link copied.");
       } catch {
-        setStatus("Open the booking page and copy its URL from the address bar.");
+        setStatus(new URL(path, location.origin).href);
       }
-    }}>Copy booking link</button>
-    <span className="small" role="status">{status}</span>
+    }}>{label}</button>
+    <span className="small" style={{ overflowWrap: "anywhere" }} role="status">{status}</span>
   </>;
 }

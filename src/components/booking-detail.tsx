@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { CalendarCheck, CalendarClock, CalendarDays } from "lucide-react";
 import styles from "./booking-detail.module.css";
 import { loadAppointmentFunds } from "@/lib/stripe-sandbox/appointment-funds";
+import { Button } from "./aveeya/Button";
+import { ShareLink } from "./workspace/share-link";
+import { runtimeEnv } from "@/lib/runtime-env";
 import { BookingTrustPanel } from "./trust-panels";
 import Form from "next/form";
 import Link from "next/link";
@@ -122,6 +125,9 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
   const funds = professional && sandbox?.history.some(item => item.disposition === "accepted")
     ? await loadAppointmentFunds(id, request.business_id, status).catch(() => ["Temporarily unavailable"])
     : [];
+  const depositDue = !!sandbox && ((sandbox.payDeposit && !!currentOffer) || (sandbox.recovery && !!accepted));
+  const quoteLink = professional && currentOffer
+    ? new URL(`/bookings/${id}`, runtimeEnv().NEXT_PUBLIC_APP_ORIGIN).href : undefined;
   const previous = quotes.filter((quote) => quote.id !== accepted?.id && quote.id !== currentOffer?.id);
   const StatusIcon = status === "confirmed" || status === "completed" ? CalendarCheck
     : status === "requested" || status === "awaiting_confirmation" ? CalendarClock : CalendarDays;
@@ -130,6 +136,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
       <span className="grid size-16 place-items-center rounded-full bg-inverse text-on-inverse" aria-hidden="true"><StatusIcon size={28} /></span>
       <h1 id="appointment-service" className="type-page">{request.service_name}</h1>
       <p className="max-w-[520px] text-base leading-[26px] text-ink-2 md:text-[17px]">{request.business_name} · {statusLabels[status]}</p>
+      {depositDue && !verifyingPayment && <Button href="#payment">Review and pay deposit</Button>}
     </section>}
     {!inDrawer && <Link className="back-link" href={professional ? "/pro/calendar" : "/account"}>
       {professional ? "← Back to calendar" : "← Back to your appointments"}
@@ -153,6 +160,12 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
           <h2>{confirmed ? "Alternate time offered" : "Quote awaiting acceptance"}</h2>
           <p className="muted">Held until {bookingTime(currentOffer.expires_at, currentOffer.timezone)}.</p>
           <QuoteSummary quote={currentOffer} sandbox={!!sandbox} />
+          {quoteLink && <div className="stack">
+            <p>{depositDue
+              ? "Send this link to your customer so they can sign in, review the quote, and pay the deposit."
+              : "Send this link to your customer so they can sign in and review the quote."}</p>
+            <div className="actions"><ShareLink path={quoteLink} label={depositDue ? "Copy deposit payment link" : "Copy customer quote link"} /></div>
+          </div>}
           {!professional && <>
             {(confirmed || (!sandboxError && !sandbox?.enrolled && !sandbox?.frozen)) && <AcceptQuoteForm request={id} quote={currentOffer.id} reschedule={!!confirmed} />}
             {confirmed && <BookingCommand id={id} command="reject_alternate" version={currentOffer.id} label="Keep original time" />}

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Globe, MapPin, Menu, Search, X } from "lucide-react";
+import { ArrowUpRight, MapPin, Menu, Search, X } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { cn } from "./cn";
 import { SearchDialog } from "./SearchDialog";
@@ -43,19 +43,18 @@ export function Navbar({ bookingPath = "/find", location }: { bookingPath?: stri
 
   return (
     <header className="sticky top-0 z-40">
-      {/* Utility bar — desktop only; collapses once the page scrolls */}
-      <div className={cn("hidden overflow-hidden bg-subtle transition-[max-height,opacity] duration-500 ease-out lg:block", scrolled ? "max-h-0 opacity-0" : "max-h-12 opacity-100")}>
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between px-20 py-2.5 text-[13px] text-ink-2">
-          <div className="flex items-center gap-6">
+      <div className="border-b border-line bg-subtle">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-center gap-4 px-5 py-2 text-[13px] text-ink-2 md:px-8 lg:justify-between lg:px-20">
+          <div className="hidden items-center gap-6 lg:flex">
             <span className="flex items-center gap-2"><MapPin size={14} className="text-accent" />{location ?? "Independent beauty"}</span>
             <span className="h-3 w-px bg-line" />
             <span className="flex items-center gap-2"><span className="size-1.5 rounded-full bg-success" />Appointments by request</span>
           </div>
-          <div className="flex items-center gap-6">
-            <Link href="/account" className="hover:text-ink">Your appointments</Link>
-            <span className="h-3 w-px bg-line" />
-            <span className="flex items-center gap-1.5"><Globe size={13} className="text-accent" />EN</span>
-          </div>
+          <nav className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2" aria-label="Account access">
+            <Link href="/sign-in" className="font-medium hover:underline" prefetch={false}>Customer sign in</Link>
+            <Link href="/sign-in?intent=stylist" className="font-medium hover:underline" prefetch={false}>Stylist sign in</Link>
+            <Link href="/account" className="hidden hover:underline sm:inline">Your appointments</Link>
+          </nav>
         </div>
       </div>
 
@@ -137,7 +136,11 @@ export function Navbar({ bookingPath = "/find", location }: { bookingPath?: stri
           ))}
         </ul>
         <div className="flex flex-col gap-4 bg-subtle px-5 pb-8 pt-6 text-sm text-ink-2">
-          <Link href="/account" onClick={() => setOpen(false)}>Your appointments</Link>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            <Link href="/sign-in" onClick={() => setOpen(false)} prefetch={false}>Customer sign in</Link>
+            <Link href="/sign-in?intent=stylist" onClick={() => setOpen(false)} prefetch={false}>Stylist sign in</Link>
+            <Link href="/account" onClick={() => setOpen(false)}>Your appointments</Link>
+          </div>
 
           <Link href={bookingPath} onClick={() => setOpen(false)} className="flex items-center justify-between rounded-full bg-inverse py-2 pl-6 pr-2 text-[15px] font-medium text-on-inverse">
             Book a visit

@@ -5,7 +5,7 @@ import { invalid, type ActionState } from "@/lib/action-state";
 import { consumeBookingContinuation, setBookingContinuation } from "@/lib/booking-continuation";
 import { bookingInstant } from "@/lib/booking-validation";
 import { sessionClient } from "@/lib/supabase";
-import { credentials, registration } from "@/lib/validation";
+import { credentials, registration, rowId } from "@/lib/validation";
 
 export async function signIn(_: ActionState, form: FormData): Promise<ActionState> {
   const input = credentials.safeParse(Object.fromEntries(form));
@@ -15,7 +15,10 @@ export async function signIn(_: ActionState, form: FormData): Promise<ActionStat
   if (error) return { message: error.code === "email_not_confirmed"
     ? "Confirm your email before signing in."
     : "Sign-in failed. Check your email and password, then try again." };
-  redirect((await consumeBookingContinuation()) ?? (form.get("intent") === "stylist" ? "/pro/setup" : "/account"));
+  const stylist = form.get("intent") === "stylist";
+  const booking = !stylist ? rowId.safeParse(form.get("booking")).data : undefined;
+  const continuation = await consumeBookingContinuation();
+  redirect(booking ? `/bookings/${booking}` : continuation ?? (stylist ? "/pro/setup" : "/account"));
 }
 
 export async function signUp(_: ActionState, form: FormData): Promise<ActionState> {

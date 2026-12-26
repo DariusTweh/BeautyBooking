@@ -3,7 +3,7 @@ import { Client } from "pg";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { addDays, localDate } from "../../src/lib/booking-format";
-import { confirmEmail, signUp } from "./auth";
+import { confirmEmail, signInCurrentPage, signUp } from "./auth";
 
 const day = addDays(localDate(new Date(), "UTC"), 3);
 
@@ -218,7 +218,8 @@ test("hosted-style sandbox payment UI exposes the quote breakdown and checkout e
   const customerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const customer = await customerContext.newPage();
   try {
-    await confirmAccount(customer, request, `pass-sandbox-customer-${pro.suffix}@example.test`);
+    const customerEmail = `pass-sandbox-customer-${pro.suffix}@example.test`;
+    await confirmAccount(customer, request, customerEmail);
     await customer.goto(`/book/${pro.slug}`);
     await selectDay(customer);
     const bookingPath = await requestAppointment(customer, "10:00 AM UTC");
@@ -227,7 +228,16 @@ test("hosted-style sandbox payment UI exposes the quote breakdown and checkout e
     await owner.getByLabel("Quoted labor price (USD)").fill("82");
     await owner.getByRole("button", { name: "Send quote and hold time" }).click();
     await expect(owner.getByRole("heading", { name: "Quote awaiting acceptance" })).toBeVisible();
+    await expect(owner.getByRole("button", { name: "Copy deposit payment link" })).toBeVisible();
+    expect((await owner.request.get(bookingPath)).status()).toBe(404);
+    await customerContext.clearCookies();
     await customer.goto(bookingPath);
+    await expect(customer).toHaveURL(`/sign-in?booking=${bookingPath.split("/").at(-1)}`);
+    await signInCurrentPage(customer, customerEmail);
+    await expect(customer).toHaveURL(bookingPath);
+    await customer.goto("/account");
+    await customer.getByRole("link", { name: "Pay deposit", exact: true }).click();
+    await expect(customer).toHaveURL(`${bookingPath}#payment`);
     await expect(customer.getByRole("heading", { name: "Stripe sandbox payments" })).toBeVisible();
     await expect(customer.getByText("Payment breakdown before confirmation")).toBeVisible();
     await expect(customer.getByText("Deposit due now", { exact: false })).toBeVisible();

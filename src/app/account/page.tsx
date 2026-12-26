@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Customer account" };
 export default async function Account({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
   const { email, userId, client } = await requireIdentity();
   const { notice } = await searchParams;
-  const result = await client.from("booking_requests").select("*, bookings(starts_at, quote:booking_quotes!bookings_id_active_quote_id_fkey(id, timezone, labor_cents, materials_cents)), pending:booking_quotes!booking_requests_pending_quote_fk(id, starts_at, expires_at, timezone, labor_cents, materials_cents)")
+  const result = await client.from("booking_requests").select("*, bookings(starts_at, quote:booking_quotes!bookings_id_active_quote_id_fkey(id, starts_at, timezone, labor_cents, materials_cents)), pending:booking_quotes!booking_requests_pending_quote_fk(id, starts_at, expires_at, timezone, labor_cents, materials_cents)")
     .eq("customer_id", userId).order("created_at", { ascending: false });
   if (result.error) throw new Error("Couldn't load your appointments.");
 
@@ -44,6 +44,9 @@ export default async function Account({ searchParams }: { searchParams: Promise<
           <Link className="text-lg font-medium text-ink hover:underline" href={`/bookings/${request.id}`}>{request.service_name} · {request.business_name}</Link>
           <p>{bookingTime(request.bookings?.starts_at ?? pending?.starts_at ?? request.requested_start, request.bookings?.quote?.timezone ?? pending?.timezone ?? request.timezone)} · {statusLabels[status]}</p>
           {alternate && <p>Alternate time offered</p>}
+          {((status === "awaiting_confirmation" && payment?.payDeposit) || payment?.recovery) && <div>
+            <Button href={`/bookings/${request.id}#payment`} type="primary-icon">Pay deposit</Button>
+          </div>}
           {payment?.service != null && <p>{payment.label} · {money(payment.captured - payment.refunded)} paid · {money(payment.remaining)} remaining service balance</p>}
           {!payments && <p>Payment status temporarily unavailable</p>}
         </li>;

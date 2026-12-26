@@ -3,8 +3,8 @@ import { Brand } from "@/components/brand";
 
 const footerColumns = [
   { title:"Explore", links:[["Beauty services","/services"],["Find professionals","/find"]] },
-  { title:"Bookings", links:[["Appointments","/account"],["Help","/help"],["Booking policies","/booking-policies"]] },
-  { title:"Professionals", links:[["Stylist workspace","/pro"],["Get started","/for-professionals"]] },
+  { title:"Bookings", links:[["Customer sign in","/sign-in"],["Appointments","/account"],["Help","/help"],["Booking policies","/booking-policies"]] },
+  { title:"Professionals", links:[["Stylist sign in","/sign-in?intent=stylist"],["Stylist workspace","/pro"],["Get started","/for-professionals"]] },
 ];
 
 /** Mirrors Figma "Footer" (Breakpoint = Desktop | Tablet | Mobile). */
