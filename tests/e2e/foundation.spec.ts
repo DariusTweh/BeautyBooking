@@ -123,6 +123,7 @@ test("a real email-confirmed account creates, publishes and manages its own menu
   await page.getByLabel("Exact address (optional)").fill("Private test address 971");
   await page.getByRole("button", { name: "Save private details" }).click();
   await expect(page.getByText("Private details saved.")).toBeVisible();
+  await page.getByRole("link", { name: "More", exact: true }).click();
   await page.getByRole("link", { name: "Services", exact: true }).click();
   await page.getByLabel("Service name").fill("Cedar twists");
   await page.getByLabel("Labor price (USD)").fill("42.001");
@@ -135,7 +136,8 @@ test("a real email-confirmed account creates, publishes and manages its own menu
   const service = page.getByRole("article", { name: "Cedar twists" });
   await expect(service).toContainText("$110.25");
   await noOverflow(page);
-  await page.getByRole("link", { name: "Profile settings", exact: true }).click();
+  await page.getByRole("link", { name: "More", exact: true }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Publish profile" }).click();
   await expect(page.getByRole("button", { name: "Return to draft" })).toBeVisible();
 
@@ -162,6 +164,7 @@ test("a real email-confirmed account creates, publishes and manages its own menu
     await other.close();
   }
 
+  await page.getByRole("link", { name: "More", exact: true }).click();
   await page.getByRole("link", { name: "Services", exact: true }).click();
   await service.getByText("Edit service", { exact: true }).click();
   await service.getByLabel("Labor price (USD)").fill("100");
@@ -174,7 +177,8 @@ test("a real email-confirmed account creates, publishes and manages its own menu
   await service.getByRole("button", { name: "Confirm deletion" }).click();
   await expect(service).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Profile settings", exact: true }).click();
+  await page.getByRole("link", { name: "More", exact: true }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page.getByLabel("Exact address (optional)")).toHaveValue("Private test address 971");
   const settingsAudit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(settingsAudit.violations).toEqual([]);
@@ -186,12 +190,13 @@ test("a real email-confirmed account creates, publishes and manages its own menu
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByText("Profile saved.")).toBeVisible();
   expect((await request.get(`/book/${slug}`)).status()).toBe(404);
+  await page.getByLabel(/account menu$/i).click();
   await page.getByRole("link", { name: "Customer mode" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/");
   await signIn(page, email);
   await expect(page).toHaveURL("/account");
   await page.getByRole("link", { name: "Switch to professional mode" }).click();
-  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Hello, Ola Rivera ${suffix}`, level: 1 })).toBeVisible();
   expect(errors).toEqual([]);
 });

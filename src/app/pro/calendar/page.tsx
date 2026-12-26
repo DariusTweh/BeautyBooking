@@ -1,94 +1,160 @@
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
-import { bookingTime, localDate } from "@/lib/booking-format";
+import { addDays, localDate, wallTime } from "@/lib/booking-format";
 import { bookingDate } from "@/lib/booking-validation";
-import { bookingStatus, statusLabels } from "@/lib/bookings";
-import { money } from "@/lib/format";
-import { bookingPaymentsForList } from "@/lib/stripe-sandbox/booking-payment";
+import { statusLabels } from "@/lib/bookings";
 import { getOwnBusiness, requireIdentity } from "@/lib/session";
 import { readGroup } from "@/lib/group-booking";
 import { GroupsList } from "@/components/group-dashboard";
+import { BookingBadge, BookingList } from "@/components/workspace/booking-list";
+import { EmptyState, TextLink, WorkspaceHeading, WorkspacePanel } from "@/components/workspace/ui";
+import { stylistBookings, stylistPayments } from "@/lib/stylist-bookings";
+import { calendarDate, calendarDays, intersectsDay, minuteInDay, moveMonth, weekStart, workingWindows } from "@/lib/workspace-calendar";
+import { duration, money } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Professional calendar" };
+const modes = ["month", "week", "day"] as const;
+const scheduledStatuses = ["confirmed", "in_progress", "completed", "awaiting_confirmation"] as const;
 
-export default async function Calendar({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
+export default async function Calendar({ searchParams }: { searchParams: Promise<{ date?: string; view?: string; status?: string; service?: string }> }) {
   const business = await getOwnBusiness();
   if (!business) return <>
-    <h1>Calendar</h1>
-    <section className="panel stack">
-      <p>Create your business before opening the calendar.</p><Link className="button" href="/pro/settings">Set up profile</Link>
-    </section>
+    <WorkspaceHeading title="Calendar" />
+    <WorkspacePanel title="Set up your workspace"><Link className="button" href="/pro/setup">Start stylist setup</Link></WorkspacePanel>
   </>;
   const timezone = business.timezone;
-  const groupsPromise = readGroup("professional");
-  const { client } = await requireIdentity();
-  const parsed = bookingDate.safeParse((await searchParams).date);
+  const [{ client }, query, groups, entries] = await Promise.all([
+    requireIdentity(), searchParams, readGroup("professional"), stylistBookings(business.id),
+  ]);
   const today = localDate(new Date(), timezone);
-  const day = parsed.success ? parsed.data : today;
-  const result = await client.from("booking_requests")
-    .select("*, bookings(starts_at, quote:booking_quotes!bookings_id_active_quote_id_fkey(id, labor_cents, materials_cents)), pending:booking_quotes!booking_requests_pending_quote_fk(id, starts_at, expires_at, labor_cents, materials_cents)")
-    .eq("business_id", business.id).order("requested_start", { ascending: false });
-  if (result.error) throw new Error("Couldn't load the calendar.");
-  const groups = (await groupsPromise).filter(group => localDate(group.start,timezone)===day && group.status !== "declined" && group.status !== "cancelled");
+  const parsed = bookingDate.safeParse(query.date);
+  const day = parsed.success && parsed.data >= "1900-01-01" && parsed.data <= "9998-12-31" ? parsed.data : today;
+  const mode = modes.find(item => item === query.view) ?? "month";
+  const state = scheduledStatuses.find(item => item === query.status);
+  const availableServices = [...new Set(entries.map(entry => entry.request.service_name))].sort();
+  const service = availableServices.find(item => item === query.service);
+  const booked = entries.filter(entry =>
+    (state ? entry.status === state : scheduledStatuses.some(item => item === entry.status)) &&
+    (!service || entry.request.service_name === service));
+  const start = mode === "month" ? weekStart(day.slice(0, 7) + "-01") : mode === "week" ? weekStart(day) : day;
+  const days = calendarDays(start, mode === "month" ? 42 : mode === "week" ? 7 : 1);
+  const dateGroups = groups.filter(group => group.status !== "declined" && group.status !== "cancelled");
+  const selectedGroups = dateGroups.filter(group => localDate(group.start, timezone) === day);
+  const byDay = new Map(days.map(date => [date, booked.filter(entry => intersectsDay(entry, date, timezone))]));
+  const agenda = byDay.get(day) ?? [];
+  const [rules, exceptions, payments] = await Promise.all([
+    client.from("availability_rules").select("*").eq("business_id", business.id),
+    client.from("availability_exceptions").select("*").eq("business_id", business.id).gte("local_date", addDays(start, -1)).lte("local_date", days.at(-1)!),
+    stylistPayments(agenda),
+  ]);
+  if (rules.error || exceptions.error) throw new Error("Couldn't load working hours.");
+  const windows = new Map(days.map(date => [date, workingWindows(date, rules.data, exceptions.data)]));
+  const period = mode === "month" ? calendarDate(day, { month: "long", year: "numeric" })
+    : mode === "week" ? `${calendarDate(start, { month: "short", day: "numeric" })} – ${calendarDate(days[6], { month: "short", day: "numeric", year: "numeric" })}`
+      : calendarDate(day, { weekday: "long", month: "short", day: "numeric", year: "numeric" });
+  const prev = mode === "month" ? moveMonth(day, -1) : addDays(day, mode === "week" ? -7 : -1);
+  const next = mode === "month" ? moveMonth(day, 1) : addDays(day, mode === "week" ? 7 : 1);
 
-  const payments = await bookingPaymentsForList(result.data.map(request => ({
-    ...request, quote: request.bookings?.quote ?? request.pending,
-  })));
-  const entries = result.data.map((request) => {
-    const { pending } = request;
-    const eventTime = request.bookings?.starts_at ?? pending?.starts_at ?? request.requested_start;
-    return {
-      request, eventTime, status: bookingStatus(request, pending), payment: payments?.get(request.id),
-      alternateOffered: request.status === "confirmed" && !!pending && Date.parse(pending.expires_at) > Date.now(),
-    };
-  });
-  const pending = entries.filter(({ status, alternateOffered }) => status === "requested" || status === "awaiting_confirmation" || alternateOffered);
-  const agenda = entries.filter(({ request, eventTime }) => request.bookings && localDate(eventTime, timezone) === day)
-    .sort((first, second) => Date.parse(first.eventTime) - Date.parse(second.eventTime));
-  const upcoming = entries.filter(({ request, eventTime, status, alternateOffered }) => request.bookings && status === "confirmed" && !alternateOffered &&
-    Date.parse(eventTime) > Date.now() && localDate(eventTime, timezone) !== day)
-    .sort((first, second) => Date.parse(first.eventTime) - Date.parse(second.eventTime)).slice(0, 8);
-  const history = entries.filter(({ request, status }) => !request.bookings && status !== "requested" && status !== "awaiting_confirmation");
+  function href(date: string, view = mode) {
+    const params = new URLSearchParams({ date, view });
+    if (state) params.set("status", state);
+    if (service) params.set("service", service);
+    return `/pro/calendar?${params}`;
+  }
 
-  function list(items: typeof entries, empty: string) {
-    return items.length === 0 ? <p className="muted">{empty}</p> : <ul className="unlisted stack">
-      {items.map(({ request, eventTime, status, payment, alternateOffered }) => <li className="booking-summary" key={request.id}>
-        <Link href={`/pro/calendar/${request.id}`}>{request.service_name}</Link>
-        <p>{bookingTime(eventTime, timezone)} · {statusLabels[status]}</p>
-        {alternateOffered && <p>Alternate time offered</p>}
-        {payment?.service != null && <p>{payment.label} · {money(payment.captured - payment.refunded)} paid · {money(payment.remaining)} remaining service balance</p>}
-        {!payments && <p>Payment status temporarily unavailable</p>}
-      </li>)}
-    </ul>;
+  function timeGrid() {
+    const occupied = days.flatMap(date => (byDay.get(date) ?? []).map(entry => ({
+      from: minuteInDay(entry.start, date, timezone), to: minuteInDay(entry.ends, date, timezone),
+    })));
+    const open = [...windows.values()].flat();
+    const beginning = Math.floor(Math.min(8 * 60, ...occupied.map(item => item.from), ...open.map(item => item[0])) / 60) * 60;
+    const end = Math.ceil(Math.max(18 * 60, ...occupied.map(item => item.to), ...open.map(item => item[1])) / 60) * 60;
+    const hours = (end - beginning) / 60;
+    const position = (minute: number) => (minute - beginning) * 1.05;
+    return <div className="ws-timegrid" style={{ gridTemplateColumns: `4rem repeat(${days.length}, minmax(0,1fr))` }}>
+      <div className="ws-time-labels" aria-hidden="true">
+        <div className="ws-time-head" />
+        {Array.from({ length: hours }, (_, index) => <span key={index}>{wallTime(beginning + index * 60)}</span>)}
+      </div>
+      {days.map(date => {
+        const candidates = byDay.get(date) ?? [];
+        const laneEnds: number[] = [];
+        const positioned = candidates.map(entry => {
+          const top = position(minuteInDay(entry.start, date, timezone));
+          const bottom = Math.max(top + 36, position(minuteInDay(entry.ends, date, timezone)));
+          const free = laneEnds.findIndex(value => value <= top);
+          const lane = free < 0 ? laneEnds.length : free;
+          laneEnds[lane] = bottom;
+          return { entry, top, bottom, lane };
+        });
+        return <div className="ws-time-day" key={date}>
+          <Link className="ws-time-head" aria-current={date === day ? "date" : undefined} href={href(date)}>{calendarDate(date, { weekday: "short", day: "numeric" })}</Link>
+          <div className="ws-time-body" style={{ height: hours * 63 }}>
+            {windows.get(date)?.map(([from, to], index) => <div key={index} aria-hidden="true" className="ws-time-open" style={{ top: position(from), height: position(to) - position(from) }} />)}
+            {positioned.map(({ entry, top, bottom, lane }) =>
+              <Link key={entry.request.id} className="ws-time-event" href={`/pro/appointments/${entry.request.id}`}
+                aria-label={`${entry.request.service_name}, ${entry.client}, ${duration(entry.minutes)}, ${money(entry.amount)}, ${statusLabels[entry.status]}`}
+                style={{ top, height: Math.min(bottom - top, hours * 63 - top), width: `${100 / laneEnds.length}%`, left: `${lane * 100 / laneEnds.length}%` }}>
+                <strong>{entry.request.service_name}</strong><small>{entry.client} · {duration(entry.minutes)} · {money(entry.amount)}</small>
+                <BookingBadge status={entry.status} />
+              </Link>)}
+          </div>
+        </div>;
+      })}
+    </div>;
   }
 
   return <>
-    <div><h1>Calendar</h1><p className="muted">Times in {timezone.replaceAll("_", " ")}.</p></div>
-    <div className="actions">
+    <WorkspaceHeading title="Calendar" description={`Times in ${timezone.replaceAll("_", " ")}.`}>
       <Link className="button secondary" href="/pro/calendar/availability">Manage availability</Link>
-      <Link className="button secondary" href="/pro/invites">Manage invitations</Link>
-      <Link className="button secondary" href="/pro/groups">Manage group bookings</Link>
-    </div>
-    <section className="panel stack">
-      <h2>{day === today ? "Today’s agenda" : "Appointments on selected date"}</h2>
-      <Form action="/pro/calendar" className="stack" key={day}>
-        <div className="field"><label htmlFor="agenda-date">Calendar date</label>
-          <input id="agenda-date" type="date" name="date" defaultValue={day} required />
-        </div>
+      <Link className="button" href={business.status === "published" && business.visibility === "invite_only" ? "/pro/invites" : "/pro/booking-page"}>Share booking access</Link>
+    </WorkspaceHeading>
+    <WorkspacePanel title={period}>
+      <div className="ws-calendar-toolbar">
+        <nav className="ws-segments" aria-label="Calendar period">
+          <Link href={href(prev)} aria-label={`Previous ${mode}`}>‹</Link><Link href={href(today)}>Today</Link><Link href={href(next)} aria-label={`Next ${mode}`}>›</Link>
+        </nav>
+        <nav className="ws-segments" aria-label="Calendar view">
+          {modes.map(view => <Link key={view} aria-current={view === mode ? "page" : undefined} href={href(day, view)}>{view[0].toUpperCase() + view.slice(1)}</Link>)}
+        </nav>
+      </div>
+      <Form action="/pro/calendar" className="ws-calendar-filters" key={`${day}-${state}-${service}`}>
+        <input type="hidden" name="view" value={mode} />
+        <div className="field"><label htmlFor="agenda-date">Calendar date</label><input id="agenda-date" type="date" name="date" min="1900-01-01" max="9998-12-31" defaultValue={day} required /></div>
+        <div className="field"><label htmlFor="calendar-status">Status</label><select id="calendar-status" name="status" defaultValue={state ?? ""}><option value="">All scheduled</option>
+          {scheduledStatuses.map(value => <option key={value} value={value}>{statusLabels[value]}</option>)}</select></div>
+        <div className="field"><label htmlFor="calendar-service">Service</label><select id="calendar-service" name="service" defaultValue={service ?? ""}><option value="">All services</option>
+          {availableServices.map(value => <option key={value} value={value}>{value}</option>)}</select></div>
         <button className="button secondary">Show agenda</button>
       </Form>
-      {list(agenda, "No appointments are scheduled for this date.")}
-      {groups.length>0 && <div className="stack"><h3>Group events on this date</h3><GroupsList groups={groups}/></div>}
-    </section>
-    <section className="panel stack">
-      <h2>Booking requests</h2>{list(pending, "No open requests.")}
-    </section>
-    {upcoming.length > 0 && <section className="panel stack">
-      <h2>Upcoming appointments</h2>{list(upcoming, "")}
-    </section>}
-    {history.length > 0 && <section className="panel stack">
-      <h2>Closed requests</h2>{list(history, "")}
-    </section>}
+      {mode === "month" ? <div className="ws-month">
+        {days.slice(0, 7).map(date => <span key={date} className="ws-weekday">{calendarDate(date, { weekday: "short" })}</span>)}
+        {days.map(date => {
+          const items = byDay.get(date)?.length ?? 0;
+          const groupCount = !state && !service ? dateGroups.filter(group => localDate(group.start, timezone) === date).length : 0;
+          const count = items + groupCount;
+          return <Link key={date} href={href(date)} aria-current={date === day ? "date" : undefined} data-outside={date.slice(0, 7) !== day.slice(0, 7)}
+            aria-label={`${calendarDate(date, { dateStyle: "full" })}, ${count} scheduled`}>
+            <span>{Number(date.slice(-2))}</span>{count > 0 && <small>{count}<span className="ws-count-label"> scheduled</span></small>}
+          </Link>;
+        })}
+      </div> : <>
+        {timeGrid()}
+        {mode === "week" && <nav className="ws-segments ws-mobile-days" aria-label="Select a day">
+          {days.map(date => <Link key={date} href={href(date)} aria-current={date === day ? "date" : undefined}>{calendarDate(date, { weekday: "short", day: "numeric" })}</Link>)}
+        </nav>}
+      </>}
+    </WorkspacePanel>
+    <WorkspacePanel title={day === today ? "Today’s agenda" : calendarDate(day, { weekday: "long", month: "long", day: "numeric" })}
+      action={<TextLink href="/pro/requests">View requests</TextLink>}>
+      <p className="muted small">{windows.get(day)?.length
+        ? `Working hours · ${windows.get(day)?.map(([from, to]) => `${wallTime(from)}–${to === 1440 ? "midnight" : wallTime(to)}`).join(", ")}`
+        : "No working hours for this date."}</p>
+      {agenda.length ? <BookingList entries={agenda} timezone={timezone} payments={payments} />
+        : <EmptyState title="No scheduled appointments" description="Confirmed appointments and active quote holds will appear here." />}
+      {!state && !service && selectedGroups.length > 0 && <div className="stack"><h3>Group events on this date</h3><GroupsList groups={selectedGroups} /></div>}
+      <div className="actions"><TextLink href="/pro/groups">Manage group bookings</TextLink><TextLink href="/pro/invites">Manage invitations</TextLink></div>
+    </WorkspacePanel>
   </>;
 }

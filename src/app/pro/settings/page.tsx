@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { TextLink, WorkspaceHeading, WorkspacePanel } from "@/components/workspace/ui";
 import { BusinessForm, PrivateDetailsForm, PublicationForm, SalonLocationForm } from "@/components/pro-forms";
 import { getOwnBusiness, requireIdentity } from "@/lib/session";
 
@@ -15,7 +16,11 @@ export default async function Settings() {
 
   return (
     <>
-      <h1>Profile settings</h1>
+      <WorkspaceHeading title="Settings" description="Manage your business, booking rules, and account." />
+      <div className="ws-split">
+        <WorkspacePanel title="Working hours and policies"><TextLink href="/pro/calendar/availability">Manage working hours</TextLink><TextLink href="/pro/calendar/availability#booking-policies">Review booking policies</TextLink></WorkspacePanel>
+        <WorkspacePanel title="Account and payments"><TextLink href="/pro/notifications">Booking notifications</TextLink><TextLink href="/pro/trust">Payments and professional checks</TextLink><TextLink href="/account">Open customer account</TextLink></WorkspacePanel>
+      </div>
       <section className="panel stack">
         <h2>{business ? "Business details" : "Start a draft"}</h2>
         {business?.status === "suspended"
@@ -24,7 +29,7 @@ export default async function Settings() {
       </section>
       {business && (
         <>
-          <section className="panel stack">
+          <section id="publication" className="panel stack">
             <h2>Publication</h2>
             <p>Status <strong className="status">{business.status}</strong></p>
             {business.status !== "suspended" && <PublicationForm published={business.status === "published"} />}

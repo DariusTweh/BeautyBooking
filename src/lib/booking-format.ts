@@ -30,3 +30,5 @@ export function wallTime(minutes: number) {
   const hours = Math.floor(clock / 60);
   return `${hours % 12 || 12}:${String(clock % 60).padStart(2, "0")} ${hours >= 12 ? "PM" : "AM"}${minutes >= 1440 ? " next day" : ""}`;
 }
+
+export const clientReference = (id: string) => `Client ${id.slice(0, 8).toUpperCase()}`;

@@ -5,7 +5,7 @@ import { BookingTrustPanel } from "./trust-panels";
 import Form from "next/form";
 import Link from "next/link";
 import { bookingDetails, bookingStatus, statusLabels } from "@/lib/bookings";
-import { addDays, bookingTime, localDate, schedulingTerms } from "@/lib/booking-format";
+import { addDays, bookingTime, clientReference, localDate, schedulingTerms } from "@/lib/booking-format";
 import { bookingDate, minutesInput } from "@/lib/booking-validation";
 import type { Tables } from "@/lib/database.types";
 import { duration, money } from "@/lib/format";
@@ -48,7 +48,7 @@ function QuoteSummary({ quote, sandbox }: { quote: Tables<"booking_quotes">; san
 
 type Detail = Awaited<ReturnType<typeof bookingDetails>>;
 
-async function Offer({ detail, search, sandbox }: { detail: Detail; search: { date?: string; duration?: string }; sandbox: boolean }) {
+async function Offer({ detail, search, sandbox, inDrawer }: { detail: Detail; search: { date?: string; duration?: string }; sandbox: boolean; inDrawer?: boolean }) {
   const { owner, request, pending, accepted } = detail;
   if (!owner || owner.status === "suspended") return null;
   const reschedule = request.status === "confirmed";
@@ -77,7 +77,7 @@ async function Offer({ detail, search, sandbox }: { detail: Detail; search: { da
       <p className="muted">{reschedule ? "The current appointment stays confirmed until the customer accepts an alternate time."
         : `The quote holds this time for up to ${settings.data?.hold_minutes ?? 15} minutes and expires before the appointment starts.`}</p>
     </div>
-    <Form action={`/pro/calendar/${request.id}`} className="stack" key={`${day}-${quoteDuration}`}>
+    <Form action={`/pro/${inDrawer ? "appointments" : "calendar"}/${request.id}`} replace={inDrawer} className="stack" key={`${day}-${quoteDuration}`}>
       <div className="form-grid">
         <div className="field">
           <label htmlFor="offer-date">Offer date</label>
@@ -98,8 +98,8 @@ async function Offer({ detail, search, sandbox }: { detail: Detail; search: { da
   </section>;
 }
 
-export async function BookingDetail({ id, professional, search, verifyingPayment }: {
-  id: string; professional: boolean; verifyingPayment?: boolean; search?: { date?: string; duration?: string };
+export async function BookingDetail({ id, professional, search, verifyingPayment, inDrawer }: {
+  id: string; professional: boolean; verifyingPayment?: boolean; inDrawer?: boolean; search?: { date?: string; duration?: string };
 }) {
   const detail = await bookingDetails(id, professional);
   const { request, confirmed, accepted, pending, quotes, events, address } = detail;
@@ -123,13 +123,14 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
     : [];
   const previous = quotes.filter((quote) => quote.id !== accepted?.id && quote.id !== currentOffer?.id);
   return <>
-    <Link className="back-link" href={professional ? "/pro/calendar" : "/account"}>
+    {!inDrawer && <Link className="back-link" href={professional ? "/pro/calendar" : "/account"}>
       {professional ? "← Back to calendar" : "← Back to your appointments"}
-    </Link>
+    </Link>}
     <div className={styles.overview}>
       <section className="panel stack" aria-labelledby="appointment-service">
         <p className="muted small">{request.business_name}</p>
         <h1 id="appointment-service">{request.service_name}</h1>
+        {professional && <p><Link href={`/pro/clients?client=${request.customer_id}`}>{clientReference(request.customer_id)}</Link></p>}
         <p>Appointment status · <strong className="status">{statusLabels[status]}</strong></p>
         <h2>{confirmed ? "Appointment time" : currentOffer ? "Offered time" : "Requested time"}</h2>
         <p><time dateTime={confirmed?.starts_at ?? currentOffer?.starts_at ?? request.requested_start}>
@@ -161,7 +162,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
           <details><summary>Mark no-show</summary><BookingCommand id={id} command="no_show" label="Confirm no-show" reason /></details>}
         {status === "in_progress" && <BookingCommand id={id} command="complete" label="Mark completed" />}
       </section>}
-    {professional && active && future && <Offer detail={detail} search={search ?? {}} sandbox={!!sandbox} />}
+    {professional && active && future && <Offer detail={detail} search={search ?? {}} sandbox={!!sandbox} inDrawer={inDrawer} />}
     {(active || (pending && !currentOffer) || (status === "expired" && request.status !== "expired")) &&
       <section className="panel stack">
         <h2>Manage appointment</h2>

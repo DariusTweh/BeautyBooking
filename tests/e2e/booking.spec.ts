@@ -105,9 +105,10 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
     const path = await requestAppointment(customer, "10:00 AM UTC");
     expect(await owner.request.get(path).then((response) => response.status())).toBe(404);
 
-    await owner.goto("/pro/calendar");
-    await owner.getByRole("link", { name: "Protective twists", exact: true }).click();
-    await expect(owner).toHaveURL(/\/pro\/calendar\/[0-9a-f-]+$/);
+    await owner.goto("/pro/requests?filter=new");
+    await owner.getByRole("link", { name: /Protective twists/ }).click();
+    await expect(owner).toHaveURL(/\/pro\/appointments\/[0-9a-f-]+$/);
+    await expect(owner.getByRole("dialog", { name: "Appointment details" })).toBeVisible();
     const ownerPath = new URL(owner.url()).pathname;
     await owner.getByLabel("Quoted labor price (USD)").fill("82");
     await owner.getByLabel("Share the saved appointment address after confirmation").check();
@@ -137,8 +138,22 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
     await expect(appointment.getByText(/11:30 AM UTC/).first()).toBeVisible();
 
     await owner.goto(`/pro/calendar?date=${day}`);
-    await expect(owner.getByRole("heading", { name: "Appointments on selected date" })).toBeVisible();
-    await expect(owner.getByText(/11:30 AM UTC · Confirmed/)).toBeVisible();
+    const agenda = owner.getByRole("link", { name: /11:30 AM.*Protective twists.*Confirmed/ });
+    await expect(agenda).toBeVisible();
+    await agenda.click();
+    await expect(owner.getByRole("dialog", { name: "Appointment details" })).toBeVisible();
+    await owner.keyboard.press("Escape");
+    await expect(owner).toHaveURL(new RegExp(`/pro/calendar\\?date=${day}`));
+    await expect(agenda).toBeFocused();
+    await owner.getByRole("link", { name: "Week", exact: true }).click();
+    await expect(owner.locator(".ws-timegrid")).toBeVisible();
+    await owner.getByRole("link", { name: "Day", exact: true }).click();
+    await expect(agenda).toBeVisible();
+    await owner.goto("/pro/clients");
+    await owner.getByRole("link", { name: /^Client [A-F0-9]{8}$/ }).click();
+    await expect(owner.getByRole("heading", { name: "Booking history" })).toBeVisible();
+    const privateClientPath = new URL(owner.url());
+    expect((await customer.request.get(privateClientPath.pathname + privateClientPath.search)).status()).toBe(404);
 
     await customer.goto("/account");
     await expect(customer.getByText(/11:30 AM UTC · Confirmed/)).toBeVisible();
@@ -170,7 +185,7 @@ test("hosted-style sandbox payment UI exposes the quote breakdown and checkout e
   const pro = await makeProfessional(owner, request, "public");
   await enrollSandboxSeller(pro.slug, `acct_UI${pro.suffix.replaceAll("-", "")}`);
   await owner.goto("/pro/earnings");
-  await expect(owner.getByRole("heading", { name: "Sandbox earnings" })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "Earnings" })).toBeVisible();
   await expect(owner.getByRole("heading", { name: "Transaction history" })).toBeVisible();
   const customerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const customer = await customerContext.newPage();
@@ -179,8 +194,8 @@ test("hosted-style sandbox payment UI exposes the quote breakdown and checkout e
     await customer.goto(`/book/${pro.slug}`);
     await selectDay(customer);
     const bookingPath = await requestAppointment(customer, "10:00 AM UTC");
-    await owner.goto("/pro/calendar");
-    await owner.getByRole("link", { name: "Protective twists", exact: true }).click();
+    await owner.goto("/pro/requests?filter=new");
+    await owner.getByRole("link", { name: /Protective twists/ }).click();
     await owner.getByLabel("Quoted labor price (USD)").fill("82");
     await owner.getByRole("button", { name: "Send quote and hold time" }).click();
     await expect(owner.getByRole("heading", { name: "Quote awaiting acceptance" })).toBeVisible();
@@ -376,7 +391,7 @@ test("Stripe test Checkout resumes and reconciles across customer and stylist ac
     await expect(owner.getByText("Deposit paid", { exact: true })).toBeVisible();
     await capture(owner, "stylist-deposit-paid");
     await owner.goto("/pro/earnings");
-    await expect(owner.getByText("$50.00 service funds held until appointment completion")).toBeVisible();
+    await expect(owner.getByText("$50.00 separately held until completion")).toBeVisible();
     await capture(owner, "earnings-held");
 
     await owner.goto(`/pro/calendar/${id}`);
@@ -430,7 +445,7 @@ test("Stripe test Checkout resumes and reconciles across customer and stylist ac
         and payload->>'booking_id'=$1::text) payment_notifications`, [id]);
     expect(audit.rows[0]).toEqual({ confirmations: 1, payment_notifications: 4 });
     await owner.goto("/pro/earnings");
-    await expect(owner.getByText("$202.99 customer payments captured after refunds (includes protection fees)")).toBeVisible();
+    await expect(owner.getByText("$202.99", { exact: true })).toBeVisible();
     await capture(owner, "earnings-payment-state");
 
     const recovery = await quoteBooking("2:00 PM UTC");

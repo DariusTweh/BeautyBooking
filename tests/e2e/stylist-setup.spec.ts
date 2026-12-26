@@ -31,15 +31,18 @@ test("stylist confirmation opens a private workspace and setup resumes on anothe
     await stylist.getByLabel("Time zone").selectOption("America/Chicago");
     await stylist.getByRole("button", { name: "Open workspace" }).click();
     await expect(stylist).toHaveURL("/pro");
-    await expect(stylist.getByRole("heading", { name, level: 1 })).toBeVisible();
+    await expect(stylist.getByRole("heading", { name: `Hello, ${name}`, level: 1 })).toBeVisible();
+    await stylist.getByRole("link", { name: "My Booking Page", exact: true }).click();
     await expect(stylist.getByText("draft", { exact: true })).toBeVisible();
+    await stylist.getByRole("link", { name: "Today", exact: true }).click();
     await expect(stylist.getByRole("link", { name: "Continue setup" })).toHaveAttribute("href", "/pro/services");
     expect(await stylist.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     const audit = await new AxeBuilder({ page: stylist }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(audit.violations).toEqual([]);
 
     await stylist.getByRole("link", { name: "Open calendar" }).click();
-    await expect(stylist.getByText("No appointments are scheduled for this date.")).toBeVisible();
+    await expect(stylist.getByText("No scheduled appointments")).toBeVisible();
+    await stylist.getByRole("link", { name: "More", exact: true }).click();
     await stylist.getByRole("link", { name: "Services", exact: true }).click();
     await stylist.getByLabel("Service template").selectOption("knotless");
     await stylist.getByRole("button", { name: "Apply template" }).click();
@@ -59,7 +62,7 @@ test("stylist confirmation opens a private workspace and setup resumes on anothe
     await stylist.getByRole("link", { name: "Continue to availability" }).click();
     const day = addDays(localDate(new Date(), "America/Chicago"), 2);
     const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
-    const weekly = stylist.getByRole("heading", { name: "Weekly hours" }).locator("..");
+    const weekly = stylist.locator("section").filter({ has: stylist.getByRole("heading", { name: "Weekly hours" }) });
     await weekly.getByLabel("Day of week").selectOption(String(weekday));
     await weekly.getByLabel("Closes", { exact: true }).fill("10:00");
     await weekly.getByRole("button", { name: "Add weekly hours" }).click();
@@ -76,7 +79,8 @@ test("stylist confirmation opens a private workspace and setup resumes on anothe
     await stylist.getByRole("button", { name: "Save scheduling settings" }).click();
     await expect(stylist.getByText("Booking policies saved for new quotes.")).toBeVisible();
 
-    await stylist.getByRole("link", { name: "Profile settings", exact: true }).click();
+    await stylist.getByRole("link", { name: "More", exact: true }).click();
+    await stylist.getByRole("link", { name: "Settings", exact: true }).click();
     await expect(stylist.getByLabel("Where do you work?")).toHaveValue("at_home");
     await expect(stylist.getByLabel("Primary specialty")).toHaveValue("braiding");
     const slug = await stylist.getByLabel("Booking slug").inputValue();
@@ -87,11 +91,11 @@ test("stylist confirmation opens a private workspace and setup resumes on anothe
 
   await signIn(page, email, "stylist");
   await expect(page).toHaveURL("/pro");
-  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Hello, ${name}`, level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Services Done" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Availability Done" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Booking policies Done" })).toBeVisible();
   await page.goto("/pro/setup");
   await expect(page).toHaveURL("/pro");
-  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Hello, ${name}`, level: 1 })).toBeVisible();
 });

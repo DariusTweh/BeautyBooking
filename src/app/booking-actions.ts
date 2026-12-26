@@ -15,7 +15,11 @@ const unavailable = "This time is no longer available. Refresh the times and cho
 function refreshBooking(id: string) {
   revalidatePath(`/bookings/${id}`);
   revalidatePath(`/pro/calendar/${id}`);
+  revalidatePath(`/pro/appointments/${id}`);
   revalidatePath("/pro/calendar");
+  revalidatePath("/pro");
+  revalidatePath("/pro/requests");
+  revalidatePath("/pro/clients");
   revalidatePath("/account");
 }
 

@@ -64,11 +64,15 @@ export async function StylistChecklist({ business }: { business: Tables<"busines
       description: "Open Trust and payments to check Stripe status or start setup.",
     },
   ];
+  const required = steps.slice(0, 4);
+  const complete = required.filter(step => step.status === "Done").length;
   const next = steps.find((step) => step.status === "To do" || step.status === "Unavailable" || step.status === "Needs attention");
 
   return <section className="panel stack" aria-labelledby="stylist-setup-title">
     <h2 id="stylist-setup-title">Setup checklist</h2>
-    <p className="muted">Your saved setup is here when you return.</p>
+    <label className="small muted" htmlFor="setup-progress">{complete} of {required.length} setup steps complete</label>
+    <progress id="setup-progress" max={required.length} value={complete} />
+    <Link href="/pro/booking-page">Preview booking page</Link>
     {next && <div className="stack">
       <Link className="button" href={next.href}>Continue setup</Link>
       <p className="muted small">Next up · {next.label}</p>
