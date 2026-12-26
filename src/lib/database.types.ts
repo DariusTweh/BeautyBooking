@@ -508,6 +508,7 @@ export type Database = {
           name: string;
           owner_id: string;
           professional_name: string;
+          public_salon_address: string | null;
           region: string;
           slug: string;
           specialty: string | null;
@@ -526,6 +527,7 @@ export type Database = {
           name: string;
           owner_id?: string;
           professional_name: string;
+          public_salon_address?: string | null;
           region: string;
           slug: string;
           specialty?: string | null;
@@ -543,6 +545,7 @@ export type Database = {
           name?: string;
           owner_id?: string;
           professional_name?: string;
+          public_salon_address?: string | null;
           region?: string;
           slug?: string;
           specialty?: string | null;
@@ -566,6 +569,7 @@ export type Database = {
           id: string;
           labor_cents: number;
           materials_cents: number;
+          menu_details: Json | null;
           name: string;
         };
         ComputedFields: never;
@@ -581,6 +585,7 @@ export type Database = {
           id?: string;
           labor_cents: number;
           materials_cents?: number;
+          menu_details?: Json | null;
           name: string;
         };
         Update: {
@@ -595,6 +600,7 @@ export type Database = {
           id?: string;
           labor_cents?: number;
           materials_cents?: number;
+          menu_details?: Json | null;
           name?: string;
         };
         Relationships: [
@@ -622,6 +628,10 @@ export type Database = {
       stripe_sandbox_set_seller_status: { Args: { wanted_account: string; ready: boolean; reason: string }; Returns: boolean }
       group_read: { Args: { scope: string; target?: string; private_link?: boolean }; Returns: Json }
       group_write: { Args: { command: string; payload: Json }; Returns: Json }
+      stylist_example_slots: {
+        Args: { wanted_service: string; local_day: string };
+        Returns: { starts_at: string }[];
+      };
       trust_read: { Args: { scope: string; target?: string }; Returns: Json }
       trust_write: { Args: { command: string; payload: Json }; Returns: string }
       finance_review_queue: { Args: Record<string, never>; Returns: Json }
@@ -728,6 +738,10 @@ export type Database = {
           region: string;
           slug: string;
         }[];
+      };
+      public_salon_location: {
+        Args: { profile_slug: string };
+        Returns: string | null;
       };
       public_profile: {
         Args: { profile_slug: string };

@@ -93,7 +93,7 @@ async function Offer({ detail, search, sandbox }: { detail: Detail; search: { da
     <p className="muted small">Times in {owner.timezone.replaceAll("_", " ")} · {duration(quoteDuration)}.</p>
     {!reschedule && <p className="small">{sandbox ? sandboxCancellation : settings.data?.cancellation_terms ?? schedulingTerms}</p>}
     {slots.length > 0 ? <QuoteOfferForm request={request} quote={reschedule ? accepted : pending}
-      reschedule={reschedule} duration={quoteDuration} slots={slots} timezone={owner.timezone} operationId={randomUUID()} />
+      reschedule={reschedule} mobile={owner.work_location_type === "mobile"} duration={quoteDuration} slots={slots} timezone={owner.timezone} operationId={randomUUID()} />
       : <p role="status">No available times on this date for the selected duration.</p>}
   </section>;
 }

@@ -1,7 +1,9 @@
 "use client";
 
-import { changePublication, deleteService, saveBusiness, savePrivateDetails, saveService } from "@/app/pro/actions";
+import { useId, useState } from "react";
+import { changePublication, deleteService, saveBusiness, savePrivateDetails, saveSalonLocation, saveService } from "@/app/pro/actions";
 import type { Tables } from "@/lib/database.types";
+import { braidLengths, braidSizes, hairOptions, menuDetailsInput, serviceTemplates, type ServiceTemplate } from "@/lib/service-templates";
 import { SpecialtyFields } from "./stylist-setup-form";
 import { ActionForm, Field, SelectField, Submit, TextAreaField } from "./forms";
 
@@ -44,28 +46,76 @@ export function PublicationForm({ published }: { published: boolean }) {
   );
 }
 
-export function PrivateDetailsForm({ address }: { address?: string }) {
+export function PrivateDetailsForm({ address, removeOnly = false }: { address?: string; removeOnly?: boolean }) {
   return (
     <ActionForm action={savePrivateDetails}>
       {(state, pending) => (
         <>
-          <TextAreaField label="Exact address (optional)" name="exact_address" state={state} maxLength={300} rows={2} defaultValue={address} />
-          <Submit pending={pending}>Save private details</Submit>
+          {removeOnly ? <input type="hidden" name="exact_address" value="" />
+            : <TextAreaField label="Exact address (optional)" name="exact_address" state={state} maxLength={300} rows={2} defaultValue={address} />}
+          <Submit pending={pending}>{removeOnly ? "Remove saved studio address" : "Save private details"}</Submit>
         </>
       )}
     </ActionForm>
   );
 }
 
-export function ServiceForm({ service }: { service?: Tables<"services"> }) {
+export function SalonLocationForm({ address }: { address: string | null }) {
+  const [shown, setShown] = useState(!!address);
+  return <ActionForm action={saveSalonLocation}>
+    {(state, pending) => <>
+      <label className="check-label">
+        <input type="checkbox" name="show_salon_address" checked={shown} onChange={(event) => setShown(event.target.checked)} />
+        Show my commercial salon address on public pages
+      </label>
+      {shown && <TextAreaField label="Public commercial salon address" name="public_salon_address"
+        maxLength={300} rows={2} required defaultValue={address ?? ""} state={state} />}
+      <Submit pending={pending}>Save salon visibility</Submit>
+    </>}
+  </ActionForm>;
+}
+
+export function NewServiceForm({ specialty }: { specialty: string | null }) {
+  const selectId = useId();
+  const [selection, setSelection] = useState("");
+  const [applied, setApplied] = useState<{ template?: ServiceTemplate; revision: number }>({ revision: 0 });
+  const recommended = serviceTemplates.filter((template) => template.specialty === specialty);
+  const others = serviceTemplates.filter((template) => template.specialty !== specialty);
+
+  return <>
+    <div className="field">
+      <label htmlFor={selectId}>Service template</label>
+      <select id={selectId} value={selection} onChange={(event) => setSelection(event.target.value)}>
+        <option value="">Start with a blank service</option>
+        {recommended.length > 0 && <optgroup label="For your specialty">
+          {recommended.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+        </optgroup>}
+        <optgroup label={recommended.length ? "Other templates" : "Available templates"}>
+          {others.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+        </optgroup>
+      </select>
+      <p className="muted small">Applying a template replaces entries in the new-service form. Review the details and set your own prices before saving.</p>
+      <button type="button" className="button secondary" onClick={() => setApplied({
+        template: serviceTemplates.find((template) => template.id === selection),
+        revision: applied.revision + 1,
+      })}>Apply template</button>
+    </div>
+    <ServiceForm key={applied.revision} template={applied.template} />
+  </>;
+}
+
+export function ServiceForm({ service, template }: { service?: Tables<"services">; template?: ServiceTemplate }) {
+  const parsed = menuDetailsInput.safeParse(service?.menu_details);
+  const details = parsed.success ? parsed.data : null;
+  const [braid, setBraid] = useState(!!(details?.size || details?.length || details?.hair || template?.braid));
   return (
     <ActionForm action={saveService.bind(null, service?.id ?? null)} resetOnSuccess={!service}>
       {(state, pending) => (
         <>
-          <Field label="Service name" name="name" state={state} required maxLength={100} defaultValue={service?.name} />
-          <TextAreaField label="Description (optional)" name="description" state={state} maxLength={1200} rows={3} defaultValue={service?.description} />
+          <Field label="Service name" name="name" state={state} required maxLength={100} defaultValue={service?.name ?? template?.name} />
+          <TextAreaField label="Description (optional)" name="description" state={state} maxLength={1200} rows={3} defaultValue={details?.notes ?? service?.description} />
           <div className="form-grid">
-            <Field label="Duration in minutes" name="duration_minutes" type="number" min={5} max={1440} step={1} required state={state} defaultValue={service?.duration_minutes ?? 60} />
+            <Field label="Duration in minutes" name="duration_minutes" type="number" min={5} max={1440} step={1} required state={state} defaultValue={service?.duration_minutes ?? template?.duration ?? 60} />
             <SelectField label="Status" name="active" state={state} defaultValue={String(service?.active ?? true)}>
               <option value="true">Active</option>
               <option value="false">Inactive</option>
@@ -76,11 +126,38 @@ export function ServiceForm({ service }: { service?: Tables<"services"> }) {
               defaultValue={((service?.materials_cents ?? 0) / 100).toFixed(2)} />
           </div>
           <Field label="Buffer after appointment (minutes)" name="buffer_minutes" type="number" min={0} max={180}
-            step={1} required state={state} defaultValue={service?.buffer_minutes ?? 0} />
+            step={1} required state={state} defaultValue={service?.buffer_minutes ?? template?.buffer ?? 0} />
           <SelectField label="Booking mode" name="booking_mode" state={state} defaultValue={service?.booking_mode ?? "request"}>
             <option value="request">Request to book</option>
             <option value="instant">Instant booking (preview setting)</option>
           </SelectField>
+          <fieldset className="stack">
+            <legend>Service options</legend>
+            <label className="check-label">
+              <input type="checkbox" checked={braid} onChange={(event) => setBraid(event.target.checked)} />
+              Include braid details
+            </label>
+            {braid && <div className="form-grid">
+              <SelectField label="Braid size" name="size" state={state} defaultValue={details?.size ?? (template?.braid ? "Medium" : "")}>
+                <option value="">Select size</option>
+                {braidSizes.map((option) => <option key={option}>{option}</option>)}
+              </SelectField>
+              <SelectField label="Braid length" name="length" state={state} defaultValue={details?.length ?? (template?.braid ? "Mid-back length" : "")}>
+                <option value="">Select length</option>
+                {braidLengths.map((option) => <option key={option}>{option}</option>)}
+              </SelectField>
+              <SelectField label="Hair inclusion" name="hair" state={state} defaultValue={details?.hair ?? ""}>
+                <option value="">Select hair inclusion</option>
+                {hairOptions.map((option) => <option key={option}>{option}</option>)}
+              </SelectField>
+            </div>}
+            <Field label="Add-on (optional)" name="addOn" state={state} maxLength={160}
+              defaultValue={details?.addOn} hint="For example, curly ends. Create another service for a different fixed-price combination." />
+            <SelectField label="How to price the add-on" name="addOnMode" state={state} defaultValue={details?.addOnMode ?? "quote"}>
+              <option value="quote">Confirm price and duration in the quote</option>
+              <option value="included">Included in the price and duration above</option>
+            </SelectField>
+          </fieldset>
           <Submit pending={pending}>{service ? "Save service" : "Add service"}</Submit>
         </>
       )}

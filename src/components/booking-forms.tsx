@@ -39,8 +39,8 @@ export function RequestForm({ slug, service, requestKey, privateLink, slots, tim
   </ActionForm>;
 }
 
-export function QuoteOfferForm({ request, quote, reschedule, duration, slots, timezone, operationId }: {
-  request: Tables<"booking_requests">; quote?: Tables<"booking_quotes">; reschedule: boolean; duration: number;
+export function QuoteOfferForm({ request, quote, reschedule, mobile, duration, slots, timezone, operationId }: {
+  request: Tables<"booking_requests">; quote?: Tables<"booking_quotes">; reschedule: boolean; mobile: boolean; duration: number;
   slots: Slots; timezone: string; operationId: string;
 }) {
   const defaultStart = new Date(quote?.starts_at ?? request.requested_start).getTime();
@@ -60,9 +60,10 @@ export function QuoteOfferForm({ request, quote, reschedule, duration, slots, ti
           <Field label="Quoted materials price (USD)" name="materials" inputMode="decimal" required state={state}
             defaultValue={(values.materials_cents / 100).toFixed(2)} />
         </div>
-        <label className="check-label"><input type="checkbox" name="share" defaultChecked={quote?.share_address} />
-          Share the saved appointment address after confirmation
-        </label>
+        {mobile ? <p className="muted">Arrange the customer’s appointment address in private booking messages.</p>
+          : <label className="check-label"><input type="checkbox" name="share" defaultChecked={quote?.share_address} />
+            Share the saved appointment address after confirmation
+          </label>}
       </>}
       <Submit pending={pending}>{reschedule ? "Offer alternate time" : "Send quote and hold time"}</Submit>
     </>}

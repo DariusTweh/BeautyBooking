@@ -17,7 +17,8 @@ export async function confirmEmail(request: APIRequestContext, email: string) {
   const { HTML }: { HTML: string } = await response.json();
   const confirmation = HTML.match(/href="(http:\/\/127\.0\.0\.1:3000\/auth\/confirm\?token_hash=[^"]+)"/);
   expect(confirmation, "confirmation email has the local app URL").not.toBeNull();
-  return confirmation![1];
+  const path = new URL(confirmation![1]);
+  return new URL(path.pathname + path.search, process.env.PASS_A_APP_ORIGIN ?? path.origin).href;
 }
 
 export async function signUp(page: Page, email: string) {

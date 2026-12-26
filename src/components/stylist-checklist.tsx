@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { Tables } from "@/lib/database.types";
 import { requireIdentity } from "@/lib/session";
+import { weeklyServiceFit } from "@/lib/weekly-service-fit";
 
 type Step = {
   label: string;
-  status: "Done" | "To do" | "Optional" | "Unavailable";
+  status: "Done" | "To do" | "Optional" | "Unavailable" | "Needs attention";
   href: string;
   action: string;
   description: string;
@@ -13,10 +14,12 @@ type Step = {
 export async function StylistChecklist({ business }: { business: Tables<"businesses"> }) {
   const { client } = await requireIdentity();
   const [services, hours, policy] = await Promise.all([
-    client.from("services").select("id").eq("business_id", business.id).eq("active", true).limit(1),
-    client.from("availability_rules").select("id").eq("business_id", business.id).limit(1),
+    client.from("services").select("duration_minutes,buffer_minutes").eq("business_id", business.id).eq("active", true),
+    client.from("availability_rules").select("weekday,opens,closes").eq("business_id", business.id),
     client.from("booking_settings").select("cancellation_terms").eq("business_id", business.id).maybeSingle(),
   ]);
+  const hoursNeedAttention = !!(hours.data?.length && services.data?.length &&
+    weeklyServiceFit(hours.data, services.data).some((fits) => !fits));
   const steps: Step[] = [
     {
       label: "Business details",
@@ -34,10 +37,10 @@ export async function StylistChecklist({ business }: { business: Tables<"busines
     },
     {
       label: "Availability",
-      status: hours.error ? "Unavailable" : hours.data.length ? "Done" : "To do",
+      status: hours.error ? "Unavailable" : hoursNeedAttention ? "Needs attention" : hours.data.length ? "Done" : "To do",
       href: "/pro/calendar/availability",
       action: "Set availability",
-      description: "Add weekly hours for appointments.",
+      description: hoursNeedAttention ? "One or more services don’t fit your recurring hours." : "Add weekly hours for appointments.",
     },
     {
       label: "Booking policies",
@@ -61,7 +64,7 @@ export async function StylistChecklist({ business }: { business: Tables<"busines
       description: "Open Trust and payments to check Stripe status or start setup.",
     },
   ];
-  const next = steps.find((step) => step.status === "To do" || step.status === "Unavailable");
+  const next = steps.find((step) => step.status === "To do" || step.status === "Unavailable" || step.status === "Needs attention");
 
   return <section className="panel stack" aria-labelledby="stylist-setup-title">
     <h2 id="stylist-setup-title">Setup checklist</h2>

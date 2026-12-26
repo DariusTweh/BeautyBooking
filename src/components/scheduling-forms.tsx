@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { changeSchedule, createInvitation, revokeInvitation } from "@/app/pro/scheduling-actions";
 import { schedulingTerms } from "@/lib/booking-format";
 import { ActionForm, Field, SelectField, Submit, TextAreaField } from "./forms";
@@ -43,12 +43,19 @@ export function RemoveScheduleWindow({ id, rule }: { id: string; rule: boolean }
 }
 
 export function SchedulingSettingsForm({ hold, terms }: { hold?: number; terms?: string }) {
+  const errorId = useId();
   return <ActionForm action={changeSchedule}>
     {(state, pending) => <>
       <input type="hidden" name="operation" value="settings" />
       <Field label="Quote hold in minutes" name="hold" type="number" min={5} max={120} defaultValue={hold ?? 15} required state={state} />
       <TextAreaField label="Cancellation terms for new quotes" name="terms" required maxLength={1000} rows={3}
         defaultValue={terms ?? schedulingTerms} state={state} />
+      <label className="check-label">
+        <input type="checkbox" name="terms_reviewed" required aria-invalid={!!state.fields?.terms_reviewed}
+          aria-describedby={state.fields?.terms_reviewed ? errorId : undefined} />
+        I’ve reviewed the terms my clients will see on new quotes.
+      </label>
+      {state.fields?.terms_reviewed && <p id={errorId} className="field-error">{state.fields.terms_reviewed[0]}</p>}
       <Submit pending={pending}>Save scheduling settings</Submit>
     </>}
   </ActionForm>;

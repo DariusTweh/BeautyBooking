@@ -22,3 +22,8 @@ export async function findByName(name: string) {
   if (error) throw new Error("Couldn't search for that name.");
   return data;
 }
+
+export async function publicSalonLocation(slug: string) {
+  const { data, error } = await publicClient().rpc("public_salon_location", { profile_slug: slug });
+  return error ? null : data;
+}
