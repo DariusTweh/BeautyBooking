@@ -1,0 +1,618 @@
+@layer theme, legacy, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../components/aveeya";
+@source "../components/booking-entry.tsx";
+
+
+/*
+ * Aveeya design tokens
+ * ---------------------------------------------------------------
+ * Names mirror the Figma variables 1:1 so design and code stay in sync.
+ *   Figma "Primitives" → --gray-*        Figma "Tokens" → --bg-*, --text-*, --border-*, --icon-*, --status-*
+ *   Figma "Spacing & Radius" → --space-*, --radius-*
+ * Change a value here and the whole site follows.
+ */
+:root {
+  /* Primitives */
+  --gray-0: #ffffff;
+  --gray-50: #fafafa;
+  --gray-100: #f4f4f5;
+  --gray-200: #e8e8ea;
+  --gray-300: #e4e4e7;
+  --gray-400: #b4b4bb;
+  --gray-500: #a1a1aa;
+  --gray-600: #8a8a93;
+  --gray-700: #71717a;
+  --gray-800: #63636b;
+  --gray-900: #3f3f46;
+  --gray-950: #18181b;
+  --green-500: #5e9b76;
+  --red-500: #c2554d;
+  --amber-400: #d9a441;
+
+  /* Tokens */
+  --bg-primary: var(--gray-0);
+  --bg-secondary: var(--gray-100);
+  --bg-tertiary: var(--gray-200);
+  --bg-inverse: var(--gray-950);
+  --text-primary: var(--gray-950);
+  --text-secondary: var(--gray-800);
+  --text-tertiary: var(--gray-500);
+  --text-accent: var(--gray-700);
+  --text-inverse: var(--gray-0);
+  --text-inverse-secondary: var(--gray-400);
+  --text-inverse-tertiary: var(--gray-600);
+  --border-default: var(--gray-300);
+  --border-strong: var(--gray-950);
+  --icon-primary: var(--gray-950);
+  --icon-secondary: var(--gray-700);
+  --status-success: var(--green-500);
+  --status-error: var(--red-500);
+  --status-rating: var(--amber-400);
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+}
+
+/* Tailwind theme — utilities such as bg-canvas, text-ink-2, border-line */
+@theme inline {
+  --font-sans: "Satoshi", ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: var(--bg-primary);
+  --color-subtle: var(--bg-secondary);
+  --color-muted: var(--bg-tertiary);
+  --color-inverse: var(--bg-inverse);
+
+  --color-ink: var(--text-primary);
+  --color-ink-2: var(--text-secondary);
+  --color-ink-3: var(--text-tertiary);
+  --color-accent: var(--text-accent);
+  --color-on-inverse: var(--text-inverse);
+  --color-on-inverse-2: var(--text-inverse-secondary);
+  --color-on-inverse-3: var(--text-inverse-tertiary);
+
+  --color-line: var(--border-default);
+  --color-line-strong: var(--border-strong);
+  --color-success: var(--status-success);
+  --color-rating: var(--status-rating);
+
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+}
+
+/*
+ * Typography — each utility bundles the Figma Desktop / Tablet / Mobile text styles
+ * into one responsive class (mobile first; md = 768px, lg = 1024px).
+ */
+@utility type-display {
+  font-weight: 300;
+  font-size: 52px;
+  line-height: 54px;
+  letter-spacing: -0.04em;
+  @media (width >= 48rem) { font-size: 80px; line-height: 80px; letter-spacing: -0.045em; }
+  @media (width >= 64rem) { font-size: 120px; line-height: 118px; letter-spacing: -0.05em; }
+}
+@utility type-page {
+  font-weight: 300;
+  font-size: 40px;
+  line-height: 44px;
+  letter-spacing: -0.04em;
+  @media (width >= 48rem) { font-size: 52px; line-height: 56px; }
+  @media (width >= 64rem) { font-size: 72px; line-height: 76px; }
+}
+@utility type-h1 {
+  font-weight: 300;
+  font-size: 36px;
+  line-height: 42px;
+  letter-spacing: -0.025em;
+  @media (width >= 48rem) { font-size: 44px; line-height: 50px; }
+  @media (width >= 64rem) { font-size: 56px; line-height: 62px; letter-spacing: -0.03em; }
+}
+@utility type-statement {
+  font-weight: 300;
+  font-size: 26px;
+  line-height: 34px;
+  letter-spacing: -0.015em;
+  @media (width >= 48rem) { font-size: 32px; line-height: 42px; }
+  @media (width >= 64rem) { font-size: 44px; line-height: 56px; letter-spacing: -0.025em; }
+}
+@utility type-quote {
+  font-weight: 300;
+  font-size: 24px;
+  line-height: 32px;
+  letter-spacing: -0.015em;
+  @media (width >= 48rem) { font-size: 30px; line-height: 40px; }
+  @media (width >= 64rem) { font-size: 40px; line-height: 52px; letter-spacing: -0.02em; }
+}
+@utility type-number {
+  font-weight: 300;
+  font-size: 40px;
+  line-height: 44px;
+  letter-spacing: -0.03em;
+  @media (width >= 64rem) { font-size: 56px; line-height: 60px; letter-spacing: -0.04em; }
+}
+@utility type-overline {
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 18px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+@utility type-overline-sm {
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+@utility type-wordmark {
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 26px;
+  letter-spacing: 0.28em;
+  @media (width >= 48rem) { font-size: 22px; line-height: 28px; }
+}
+
+/* Photo grade used across the kit (neutral, slightly desaturated) */
+@utility photo-grade {
+  filter: saturate(0.84) brightness(1.02) contrast(0.98);
+}
+@utility photo-grade-muted {
+  filter: saturate(0.4) hue-rotate(-8deg) brightness(1.04);
+}
+@utility photo-grade-portrait {
+  filter: saturate(0.68) brightness(1.02);
+}
+
+@layer base {
+  [data-aveeya-booking] {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  [data-aveeya-booking] {
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+  }
+  [data-aveeya-booking] :is(h1, h2, h3, h4, h5, h6) {
+    font-family: inherit;
+    line-height: inherit;
+  }
+  [data-aveeya-booking] .favored-wordmark {
+    width: 7.65625rem;
+    min-height: 0;
+  }
+  [data-aveeya-booking] .favored-wordmark img {
+    max-width: none;
+  }
+  [data-aveeya-booking] :focus-visible {
+    outline: 2px solid var(--border-strong);
+    outline-offset: 3px;
+  }
+}
+
+@font-face { font-family: "Satoshi"; src: url("/fonts/satoshi/300.woff2") format("woff2"); font-style: normal; font-weight: 300; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("/fonts/satoshi/400.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("/fonts/satoshi/500.woff2") format("woff2"); font-style: normal; font-weight: 500; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("/fonts/satoshi/700.woff2") format("woff2"); font-style: normal; font-weight: 700; font-display: swap; }
+
+body:has([data-aveeya-booking]) > :is(.site-header,.site-footer) { display: none; }
+
+
+/* Tailwind Preflight, applied only to the integration. */
+@layer base {
+/*
+  1. Prevent padding and border from affecting element width. (https://github.com/mozdevs/cssremedy/issues/4)
+  2. Remove default margins and padding
+  3. Reset all borders.
+*/
+
+[data-aveeya-booking] *,
+[data-aveeya-booking] ::after,
+[data-aveeya-booking] ::before,
+[data-aveeya-booking] ::backdrop,
+[data-aveeya-booking] ::file-selector-button {
+  box-sizing: border-box; /* 1 */
+  margin: 0; /* 2 */
+  padding: 0; /* 2 */
+  border: 0 solid; /* 3 */
+}
+
+/*
+  1. Use a consistent sensible line-height in all browsers.
+  2. Prevent adjustments of font size after orientation changes in iOS.
+  3. Use a more readable tab size.
+  4. Use the user's configured `sans` font-family by default.
+  5. Use the user's configured `sans` font-feature-settings by default.
+  6. Use the user's configured `sans` font-variation-settings by default.
+  7. Disable tap highlights on iOS.
+*/
+
+[data-aveeya-booking],
+[data-aveeya-booking] {
+  line-height: 1.5; /* 1 */
+  -webkit-text-size-adjust: 100%; /* 2 */
+  tab-size: 4; /* 3 */
+  font-family: --theme(
+    --default-font-family,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    'Noto Sans',
+    Arial,
+    sans-serif,
+    'Apple Color Emoji',
+    'Segoe UI Emoji',
+    'Segoe UI Symbol',
+    'Noto Color Emoji'
+  ); /* 4 */
+  font-feature-settings: --theme(--default-font-feature-settings, normal); /* 5 */
+  font-variation-settings: --theme(--default-font-variation-settings, normal); /* 6 */
+  -webkit-tap-highlight-color: transparent; /* 7 */
+}
+
+/*
+  1. Add the correct height in Firefox.
+  2. Correct the inheritance of border color in Firefox. (https://bugzilla.mozilla.org/show_bug.cgi?id=190655)
+  3. Reset the default border style to a 1px solid border.
+*/
+
+[data-aveeya-booking] hr {
+  height: 0; /* 1 */
+  color: inherit; /* 2 */
+  border-top-width: 1px; /* 3 */
+}
+
+/*
+  Add the correct text decoration in Chrome, Edge, and Safari.
+*/
+
+[data-aveeya-booking] abbr:where([title]) {
+  -webkit-text-decoration: underline dotted;
+  text-decoration: underline dotted;
+}
+
+/*
+  Remove the default font size and weight for headings.
+*/
+
+[data-aveeya-booking] h1,
+[data-aveeya-booking] h2,
+[data-aveeya-booking] h3,
+[data-aveeya-booking] h4,
+[data-aveeya-booking] h5,
+[data-aveeya-booking] h6 {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+/*
+  Reset links to optimize for opt-in styling instead of opt-out.
+*/
+
+[data-aveeya-booking] a {
+  color: inherit;
+  -webkit-text-decoration: inherit;
+  text-decoration: inherit;
+}
+
+/*
+  Add the correct font weight in Edge and Safari.
+*/
+
+[data-aveeya-booking] b,
+[data-aveeya-booking] strong {
+  font-weight: bolder;
+}
+
+/*
+  1. Use the user's configured `mono` font-family by default.
+  2. Use the user's configured `mono` font-feature-settings by default.
+  3. Use the user's configured `mono` font-variation-settings by default.
+  4. Correct the odd `em` font sizing in all browsers.
+*/
+
+[data-aveeya-booking] code,
+[data-aveeya-booking] kbd,
+[data-aveeya-booking] samp,
+[data-aveeya-booking] pre {
+  font-family: --theme(
+    --default-mono-font-family,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    'Liberation Mono',
+    'Courier New',
+    monospace
+  ); /* 1 */
+  font-feature-settings: --theme(--default-mono-font-feature-settings, normal); /* 2 */
+  font-variation-settings: --theme(--default-mono-font-variation-settings, normal); /* 3 */
+  font-size: 1em; /* 4 */
+}
+
+/*
+  Add the correct font size in all browsers.
+*/
+
+[data-aveeya-booking] small {
+  font-size: 80%;
+}
+
+/*
+  Prevent `sub` and `sup` elements from affecting the line height in all browsers.
+*/
+
+[data-aveeya-booking] sub,
+[data-aveeya-booking] sup {
+  font-size: 75%;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+
+[data-aveeya-booking] sub {
+  bottom: -0.25em;
+}
+
+[data-aveeya-booking] sup {
+  top: -0.5em;
+}
+
+/*
+  1. Remove text indentation from table contents in Chrome and Safari. (https://bugs.chromium.org/p/chromium/issues/detail?id=999088, https://bugs.webkit.org/show_bug.cgi?id=201297)
+  2. Correct table border color inheritance in all Chrome and Safari. (https://bugs.chromium.org/p/chromium/issues/detail?id=935729, https://bugs.webkit.org/show_bug.cgi?id=195016)
+  3. Remove gaps between table borders by default.
+*/
+
+[data-aveeya-booking] table {
+  text-indent: 0; /* 1 */
+  border-color: inherit; /* 2 */
+  border-collapse: collapse; /* 3 */
+}
+
+/*
+  Use the modern Firefox focus style for all focusable elements.
+*/
+
+[data-aveeya-booking] :-moz-focusring:where(:not(iframe)) {
+  outline: auto;
+}
+
+/*
+  Add the correct vertical alignment in Chrome and Firefox.
+*/
+
+[data-aveeya-booking] progress {
+  vertical-align: baseline;
+}
+
+/*
+  Add the correct display in Chrome and Safari.
+*/
+
+[data-aveeya-booking] summary {
+  display: list-item;
+}
+
+/*
+  Make lists unstyled by default.
+*/
+
+[data-aveeya-booking] ol,
+[data-aveeya-booking] ul,
+[data-aveeya-booking] menu {
+  list-style: none;
+}
+
+/*
+  1. Make replaced elements `display: block` by default. (https://github.com/mozdevs/cssremedy/issues/14)
+  2. Add `vertical-align: middle` to align replaced elements more sensibly by default. (https://github.com/jensimmons/cssremedy/issues/14#issuecomment-634934210)
+      This can trigger a poorly considered lint error in some tools but is included by design.
+*/
+
+[data-aveeya-booking] img,
+[data-aveeya-booking] svg,
+[data-aveeya-booking] video,
+[data-aveeya-booking] canvas,
+[data-aveeya-booking] audio,
+[data-aveeya-booking] iframe,
+[data-aveeya-booking] embed,
+[data-aveeya-booking] object {
+  display: block; /* 1 */
+  vertical-align: middle; /* 2 */
+}
+
+/*
+  Constrain images and videos to the parent width and preserve their intrinsic aspect ratio. (https://github.com/mozdevs/cssremedy/issues/14)
+*/
+
+[data-aveeya-booking] img,
+[data-aveeya-booking] video {
+  max-width: 100%;
+  height: auto;
+}
+
+/*
+  1. Inherit font styles in all browsers.
+  2. Remove border radius in all browsers.
+  3. Remove background color in all browsers.
+  4. Ensure consistent opacity for disabled states in all browsers.
+*/
+
+[data-aveeya-booking] button,
+[data-aveeya-booking] input,
+[data-aveeya-booking] select,
+[data-aveeya-booking] optgroup,
+[data-aveeya-booking] textarea,
+[data-aveeya-booking] ::file-selector-button {
+  font: inherit; /* 1 */
+  font-feature-settings: inherit; /* 1 */
+  font-variation-settings: inherit; /* 1 */
+  letter-spacing: inherit; /* 1 */
+  color: inherit; /* 1 */
+  border-radius: 0; /* 2 */
+  background-color: transparent; /* 3 */
+  opacity: 1; /* 4 */
+}
+
+/*
+  Restore default font weight.
+*/
+
+[data-aveeya-booking] :where(select:is([multiple], [size])) optgroup {
+  font-weight: bolder;
+}
+
+/*
+  Restore indentation.
+*/
+
+[data-aveeya-booking] :where(select:is([multiple], [size])) optgroup option {
+  padding-inline-start: 20px;
+}
+
+/*
+  Restore space after button.
+*/
+
+[data-aveeya-booking] ::file-selector-button {
+  margin-inline-end: 4px;
+}
+
+/*
+  Reset the default placeholder opacity in Firefox. (https://github.com/tailwindlabs/tailwindcss/issues/3300)
+*/
+
+[data-aveeya-booking] ::placeholder {
+  opacity: 1;
+}
+
+/*
+  Set the default placeholder color to a semi-transparent version of the current text color in browsers that do not
+  crash when using `color-mix(…)` with `currentcolor`. (https://github.com/tailwindlabs/tailwindcss/issues/17194)
+*/
+
+@supports (not (-webkit-appearance: -apple-pay-button)) /* Not Safari */ or
+  (contain-intrinsic-size: 1px) /* Safari 17+ */ {
+  [data-aveeya-booking] ::placeholder {
+    color: color-mix(in oklab, currentcolor 50%, transparent);
+  }
+}
+
+/*
+  Prevent resizing textareas horizontally by default.
+*/
+
+[data-aveeya-booking] textarea {
+  resize: vertical;
+}
+
+/*
+  Remove the inner padding in Chrome and Safari on macOS.
+*/
+
+[data-aveeya-booking] ::-webkit-search-decoration {
+  -webkit-appearance: none;
+}
+
+/*
+  1. Ensure date/time inputs have the same height when empty in iOS Safari.
+  2. Ensure text alignment can be changed on date/time inputs in iOS Safari.
+*/
+
+[data-aveeya-booking] ::-webkit-date-and-time-value {
+  min-height: 1lh; /* 1 */
+  text-align: inherit; /* 2 */
+}
+
+/*
+  Prevent height from changing on date/time inputs in macOS Safari when the input is set to `display: block`.
+*/
+
+[data-aveeya-booking] ::-webkit-datetime-edit {
+  display: inline-flex;
+}
+
+/*
+  Remove excess padding from pseudo-elements in date/time inputs to ensure consistent height across browsers.
+*/
+
+[data-aveeya-booking] ::-webkit-datetime-edit-fields-wrapper {
+  padding: 0;
+}
+
+[data-aveeya-booking] ::-webkit-datetime-edit,
+[data-aveeya-booking] ::-webkit-datetime-edit-year-field,
+[data-aveeya-booking] ::-webkit-datetime-edit-month-field,
+[data-aveeya-booking] ::-webkit-datetime-edit-day-field,
+[data-aveeya-booking] ::-webkit-datetime-edit-hour-field,
+[data-aveeya-booking] ::-webkit-datetime-edit-minute-field,
+[data-aveeya-booking] ::-webkit-datetime-edit-second-field,
+[data-aveeya-booking] ::-webkit-datetime-edit-millisecond-field,
+[data-aveeya-booking] ::-webkit-datetime-edit-meridiem-field {
+  padding-block: 0;
+}
+
+/*
+  Center dropdown marker shown on inputs with paired `<datalist>`s in Chrome. (https://github.com/tailwindlabs/tailwindcss/issues/18499)
+*/
+
+[data-aveeya-booking] ::-webkit-calendar-picker-indicator {
+  line-height: 1;
+}
+
+/*
+  Remove the additional `:invalid` styles in Firefox. (https://github.com/mozilla/gecko-dev/blob/2f9eacd9d3d995c937b4251a5557d95d494c9be1/layout/style/res/forms.css#L728-L737)
+*/
+
+[data-aveeya-booking] :-moz-ui-invalid {
+  box-shadow: none;
+}
+
+/*
+  Correct the inability to style the border radius in iOS Safari.
+*/
+
+[data-aveeya-booking] button,
+[data-aveeya-booking] input:where([type='button'], [type='reset'], [type='submit']),
+[data-aveeya-booking] ::file-selector-button {
+  appearance: button;
+}
+
+/*
+  Correct the cursor style of increment and decrement buttons in Safari.
+*/
+
+[data-aveeya-booking] ::-webkit-inner-spin-button,
+[data-aveeya-booking] ::-webkit-outer-spin-button {
+  height: auto;
+}
+
+/*
+  Make elements with the HTML hidden attribute stay hidden by default.
+*/
+
+[data-aveeya-booking] [hidden]:where(:not([hidden='until-found'])) {
+  display: none !important;
+}
+
+}
+
+@media (prefers-contrast: more) {
+  [data-aveeya-booking] {
+    --text-tertiary: var(--gray-800);
+    --border-default: var(--gray-700);
+  }
+  [data-aveeya-booking] .opacity-70 {
+    opacity: 1;
+  }
+}

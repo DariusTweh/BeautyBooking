@@ -1,0 +1,3 @@
+@layer theme, legacy, base, components, utilities;
+@import "./globals.css" layer(legacy);
+@import "./customer-tokens.css" layer(legacy);

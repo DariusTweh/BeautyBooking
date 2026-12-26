@@ -3,8 +3,8 @@ import "@fontsource-variable/dm-sans";
 import "@fontsource/instrument-serif/400.css";
 import "@fontsource/instrument-serif/400-italic.css";
 import { CustomerFooter, CustomerNav } from "@/components/customer/navigation";
-import "./globals.css";
-import "./customer-tokens.css";
+import "./style-layers.css";
+import "./aveeya-booking.css";
 
 export const metadata: Metadata = {
   title: { default: "Favored", template: "%s · Favored" },

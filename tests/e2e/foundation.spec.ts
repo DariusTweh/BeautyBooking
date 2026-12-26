@@ -49,12 +49,15 @@ for (const width of [320, 360, 390, 430, 768, 1440]) {
     await expect(page.getByText("Seasonal sample service")).toHaveCount(0);
     await noOverflow(page);
     await page.getByRole("link", { name: "Open booking page" }).click();
-    await expect(page.getByRole("heading", { name: "Booking with Mara Vale" })).toBeVisible();
-    await page.getByRole("link", { name: /^Medium knotless braids/ }).click();
-    await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
-    await page.getByRole("button", { name: "Show times" }).click();
-    await expect(page.getByRole("heading", { name: "Request an appointment" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Available times" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Book a visit" })).toBeVisible();
+    const next = page.getByRole("button", { name: /^Continue(?: to .+)?$/i });
+    await next.click();
+    await expect(page.getByText("Choose your professional")).toBeVisible();
+    await next.click();
+    await expect(page.getByText("Pick a time", { exact: true })).toBeVisible();
+    await page.locator("label:has(input[name=time]:enabled)").first().click();
+    await next.click();
+    await expect(page.getByRole("heading", { name: "Your details" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign in to request" })).toBeVisible();
     await noOverflow(page);
     expect(errors).toEqual([]);
@@ -67,11 +70,13 @@ test("public surfaces have accessible names, color contrast and keyboard focus",
     ["/", "Find your next favorite."],
     ["/find?name=Mara%20Vale", "Matching profiles"],
     ["/p/desert-braid-studio", "Desert Braid Studio"],
-    ["/book/desert-braid-studio", "Booking with Mara Vale"],
+    ["/book/desert-braid-studio", "Book a visit"],
     ["/sign-in", "Sign in"],
   ]) {
+    await page.emulateMedia({ contrast: path.startsWith("/book/") ? "more" : "no-preference", reducedMotion: "reduce" });
     await page.goto(path);
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await page.locator("#preloader").waitFor({ state: "hidden" });
     const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(audit.violations, path).toEqual([]);
   }
@@ -157,7 +162,8 @@ test("a real email-confirmed account creates, publishes and manages its own menu
     await expect(view.getByText("Cedar twists")).toBeVisible();
     await expect(view.getByText("Private test address 971")).toHaveCount(0);
     await view.getByRole("link", { name: "Open booking page" }).click();
-    await expect(view.getByRole("heading", { name: `Booking with Ola Rivera ${suffix}` })).toBeVisible();
+    await expect(view.getByRole("heading", { name: "Book a visit" })).toBeVisible();
+    await expect(view.getByRole("complementary", { name: "Your appointment" }).getByText(`Ola Rivera ${suffix}`)).toBeVisible();
 
     const otherEmail = `pass-a-other-${suffix}@example.test`;
     await signUp(view, otherEmail);

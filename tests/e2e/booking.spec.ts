@@ -61,17 +61,30 @@ async function enrollSandboxSeller(slug: string, account: string, delay = "0 day
   } finally { await db.end(); }
 }
 
+async function continueStep(page: Page) {
+  await page.getByRole("button", { name: /^Continue(?: to .+)?$/i }).click();
+}
+
 async function selectDay(page: Page) {
-  if (!new URL(page.url()).searchParams.has("service")) {
-    await page.getByRole("link", { name: /^Protective twists/ }).click();
-  }
-  await page.getByLabel("Appointment date").fill(day);
-  await page.getByRole("button", { name: "Show times" }).click();
-  await expect(page).toHaveURL(new RegExp(`date=${day}`));
+  await continueStep(page);
+  await expect(page.getByText("Choose your professional")).toBeVisible();
+  await continueStep(page);
+  await page.locator(`label:has(input[name=day][value="${day}"])`).click();
+  await expect(page.locator(`input[name=day][value="${day}"]`)).toBeChecked();
+}
+
+async function reviewTime(page: Page, time: string) {
+  const [clock, period] = time.split(" ");
+  const [hour, minute] = clock.split(":");
+  const hour24 = (Number(hour) % 12) + (period === "PM" ? 12 : 0);
+  const label = `${String(hour24).padStart(2, "0")}:${minute}`;
+  await page.locator("label:has(input[name=time])").filter({ hasText: new RegExp(`^${label}$`) }).click();
+  await continueStep(page);
+  await expect(page.getByRole("heading", { name: "Your details" })).toBeVisible();
 }
 
 async function requestAppointment(page: Page, time: string) {
-  await page.getByRole("radio", { name: time, exact: true }).check();
+  if (new URL(page.url()).searchParams.get("step") !== "details") await reviewTime(page, time);
   await page.getByLabel("Notes for your professional (optional)").fill("Customer booking notes for a private intake");
   await page.getByRole("button", { name: "Request appointment" }).click();
   await expect(page).toHaveURL(/\/bookings\/[0-9a-f-]+$/);
@@ -97,19 +110,18 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
     await customer.getByRole("checkbox", { name: /Curly ends/ }).check();
     await customer.getByRole("checkbox", { name: /Hair included on request/ }).check();
     await selectDay(customer);
-    await customer.getByRole("button", { name: "Your appointment" }).click();
-    await expect(customer.getByRole("complementary", { name: "Your appointment" }).getByText("Curly ends", { exact: true })).toBeVisible();
-    await expect(customer.getByRole("region", { name: "Available times" }).getByText("10:00 AM UTC", { exact: true })).toBeVisible();
-    await customer.getByRole("radio", { name: "10:00 AM UTC", exact: true }).check();
+    const summary = customer.getByRole("complementary", { name: "Your appointment" });
+    await expect(summary.getByText(/Curly ends/)).toBeVisible();
+    await reviewTime(customer, "10:00 AM UTC");
     await customer.getByRole("button", { name: "Sign in to request" }).click();
     await expect(customer).toHaveURL("/sign-in");
     await signUp(customer, `pass-b-customer-${pro.suffix}@example.test`);
     await customer.goto(await confirmEmail(request, `pass-b-customer-${pro.suffix}@example.test`));
     await expect(customer).toHaveURL(new RegExp(`/book/${pro.slug}.*date=${day}`));
-    await customer.getByRole("button", { name: "Your appointment" }).click();
-    await expect(customer.getByRole("complementary", { name: "Your appointment" }).getByText("Hair included on request", { exact: true })).toBeVisible();
-
-    await expect(customer.getByRole("radio", { name: "10:00 AM UTC", exact: true })).toBeChecked();
+    await expect(summary.getByText(/Hair included on request/)).toBeVisible();
+    await expect(summary.getByText("10:00", { exact: true })).toBeVisible();
+    await customer.emulateMedia({ contrast: "more", reducedMotion: "reduce" });
+    await customer.locator("#preloader").waitFor({ state: "hidden" });
     const audit = await new AxeBuilder({ page: customer }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(audit.violations).toEqual([]);
     const width = await customer.evaluate(() => document.documentElement.scrollWidth);

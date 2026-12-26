@@ -74,7 +74,10 @@ export function safeBookingPath(value: string) {
   if (date.success) valid.set("date", date.data);
   if (service.success && date.success) {
     const time = bookingInstant.safeParse(params.get("time"));
-    if (time.success) valid.set("time", time.data);
+    if (time.success) {
+      valid.set("time", time.data);
+      if (params.get("step") === "details") valid.set("step", "details");
+    }
     for (const extra of [...new Set(params.getAll("extra"))].slice(0, 6)) {
       if (bookingAddOnId.safeParse(extra).success) valid.append("extra", extra);
     }
