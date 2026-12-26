@@ -190,7 +190,7 @@ test("a real email-confirmed account creates, publishes and manages its own menu
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByText("Profile saved.")).toBeVisible();
   expect((await request.get(`/book/${slug}`)).status()).toBe(404);
-  await page.getByLabel(/account menu$/i).click();
+  await page.locator("summary").filter({ hasText: "Account menu" }).click();
   await page.getByRole("link", { name: "Customer mode" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/");

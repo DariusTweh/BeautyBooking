@@ -26,7 +26,7 @@ export default async function ProLayout({ children, appointment }: { children: R
           <div className="ws-header-actions">
             <Link href="/pro/notifications" className="ws-notice" aria-label="Booking notifications"><WorkspaceIcon name="bell" /></Link>
             <details className="ws-account">
-              <summary aria-label={`${initial} ${name} account menu`}><span className="ws-avatar" aria-hidden="true">{initial}</span><span>{name}</span><WorkspaceIcon name="chevron" /></summary>
+              <summary><span className="ws-avatar" aria-hidden="true">{initial}</span><span>{name}</span><span className="ws-sr-only">Account menu</span><WorkspaceIcon name="chevron" /></summary>
               <div className="ws-account-menu">
                 <Link href="/pro/settings">Settings</Link>
                 <Link href="/account">Customer mode</Link>
