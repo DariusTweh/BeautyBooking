@@ -197,11 +197,13 @@ test("a real email-confirmed account creates, publishes and manages its own menu
 
   await openWorkspaceMenu(page);
   await page.getByRole("link", { name: "Services", exact: true }).click();
-  await service.getByText("Edit service", { exact: true }).click();
-  await service.getByLabel("Total price (USD)").fill("115");
-  await service.getByText("Details and advanced options").click();
-  await service.getByLabel("Status").selectOption("false");
-  await service.getByRole("button", { name: "Save service" }).click();
+  const openEditor = service.getByText("Edit service", { exact: true });
+  await openEditor.click();
+  const editor = openEditor.locator("..");
+  await editor.getByRole("textbox", { name: "Total price (USD)" }).fill("115");
+  await editor.getByText("Details and advanced options").click();
+  await editor.getByLabel("Status").selectOption("false");
+  await editor.getByRole("button", { name: "Save service" }).click();
   await expect(service).toContainText("$115.00 · 1 hr · Inactive");
   const response = await request.get(`/p/${slug}`);
   expect(await response.text()).not.toContain("Cedar twists");
