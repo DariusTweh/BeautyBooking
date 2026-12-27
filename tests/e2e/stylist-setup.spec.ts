@@ -151,7 +151,8 @@ test("a new stylist can resume and publish through guided setup", async ({ page,
       await customer.getByRole("button", { name: /^Continue(?: to .+)?$/i }).click();
       await customer.getByRole("button", { name: "Request appointment" }).click();
       await expect(customer).toHaveURL(/\/bookings\/[0-9a-f-]+$/);
-      await expect(customer.getByText("Scheduling-only booking. No payment is collected here.", { exact: true })).toBeVisible();
+      await expect(customer.getByRole("heading", { name: "Requested time" })).toBeVisible();
+      await expect(customer.getByText("Requested add-ons: Curly ends ($25.00, +20 min)")).toBeVisible();
       await second.goto("/pro/calendar");
       await second.getByRole("link", { name: "Knotless braids" }).click();
       await expect(second.getByText("Requested add-ons: Curly ends ($25.00, +20 min)")).toBeVisible();
