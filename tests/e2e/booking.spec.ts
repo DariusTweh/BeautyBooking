@@ -36,14 +36,16 @@ async function makeProfessional(page: Page, request: APIRequestContext, visibili
   await expect(page.getByRole("button", { name: "Return to draft" })).toBeVisible();
   await page.goto("/pro/services");
   await page.getByLabel("Service name").fill("Protective twists");
-  await page.getByLabel("Labor price (USD)").fill("75.50");
-  await page.getByLabel("Materials price (USD)").fill("11");
+  await page.getByLabel("Total price (USD)").fill("86.50");
+  await page.getByText("Details and advanced options").click();
+  await page.getByLabel("Materials within total (USD)").fill("11");
   await page.getByLabel("Buffer after appointment (minutes)").fill("15");
   await page.getByLabel("Add-on (optional)").fill("Curly ends\nHair included on request");
   await page.getByRole("button", { name: "Add service" }).click();
   await expect(page.getByRole("article", { name: "Protective twists" })).toBeVisible();
   await page.goto("/pro/calendar/availability");
-  const exceptions = page.getByRole("heading", { name: "Date exceptions" }).locator("..");
+  const exceptions = page.getByRole("heading", { name: "Time off and date exceptions" }).locator("..");
+  await exceptions.getByText("Change hours for a date").click();
   await exceptions.getByLabel("Exception date").fill(day);
   await exceptions.getByRole("button", { name: "Save date exception" }).click();
   await expect(exceptions.getByText(`${day} · 9:00 AM to 5:00 PM`)).toBeVisible();
@@ -166,7 +168,7 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
     await expect(appointment.getByText(/11:30 AM UTC/).first()).toBeVisible();
 
     await owner.goto(`/pro/calendar?date=${day}`);
-    const agenda = owner.getByRole("link", { name: /11:30 AM.*Protective twists.*Confirmed/ });
+    const agenda = owner.getByRole("link", { name: /(?:11:30 AM.*Protective twists|Protective twists.*11:30 AM).*Confirmed/ });
     await expect(agenda).toBeVisible();
     await agenda.click();
     await expect(owner.getByRole("dialog", { name: "Appointment details" })).toBeVisible();
@@ -174,14 +176,18 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
     await expect(owner).toHaveURL(new RegExp(`/pro/calendar\\?date=${day}`));
     await expect(agenda).toBeFocused();
     await owner.getByRole("link", { name: "Week", exact: true }).click();
-    await expect(owner.locator(".ws-timegrid")).toBeVisible();
+    await expect(owner.locator(".fv-timegrid")).toBeVisible();
     await owner.getByRole("link", { name: "Day", exact: true }).click();
     await expect(agenda).toBeVisible();
-    await owner.goto("/pro/clients");
+    await owner.goto("/pro/clients?view=online");
     await owner.getByRole("link", { name: /^Client [A-F0-9]{8}$/ }).click();
     await expect(owner.getByRole("heading", { name: "Booking history" })).toBeVisible();
     const privateClientPath = new URL(owner.url());
-    expect((await customer.request.get(privateClientPath.pathname + privateClientPath.search)).status()).toBe(404);
+    const unavailable = await customer.request.get(privateClientPath.pathname + privateClientPath.search);
+    const body = await unavailable.text();
+    expect(body).toContain("Page unavailable");
+    expect(body).not.toContain("No upcoming appointments");
+    expect(body).not.toContain("Invite to book again");
 
     await customer.goto("/account");
     await expect(customer.getByText(/11:30 AM UTC · Confirmed/)).toBeVisible();

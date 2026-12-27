@@ -59,6 +59,11 @@ export async function dispatchNotifications(limit = 25) {
     let dispatched = 0;
     for (const row of rows) {
       try {
+        if (row.purpose === "appointment_reminder") {
+          const eligibility = await pool.query<{ allowed: boolean }>(
+            "select platform_ops.reminder_send_allowed($1) as allowed", [row.id]);
+          if (!eligibility.rows[0]?.allowed) continue;
+        }
         const providerId = row.channel === "email" ? await sendEmail(row, env) : await sendSms(row, env);
         await pool.query("select platform_ops.notification_mark_sent($1,$2)", [row.id, providerId]);
         dispatched += 1;

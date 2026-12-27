@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { bookingAddOns } from "@/lib/booking-add-ons";
 import { addDays, localDate } from "@/lib/booking-format";
 import { bookingDate, bookingInstant } from "@/lib/booking-validation";
+import { duration, money } from "@/lib/format";
 import { getIdentity } from "@/lib/session";
 import { publicClient } from "@/lib/supabase";
 import { slug as slugInput } from "@/lib/validation";
@@ -37,6 +38,15 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
     extras: bookingAddOns(item.description),
   }));
   const service = services.find(item => item.id === search.service) ?? services[0];
+  if (service && (search.service || search.step)) {
+    const options = await client.rpc("booking_menu_add_ons", {
+      wanted_slug: slug, wanted_service: service.id, private_link: privateLink,
+    });
+    if (options.error) throw new Error("Couldn't load available service add-ons.");
+    service.extras.push(...options.data.map(item => ({
+      id: item.id, name: `${item.name} · ${money(item.price_cents)} · +${duration(item.duration_minutes)}`,
+    })));
+  }
   const path = privateLink ? `/book/private/${slug}` : `/book/${slug}`;
   const today = localDate(new Date(), profile.timezone);
   const lastDate = addDays(today, 90);

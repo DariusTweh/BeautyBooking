@@ -18,11 +18,11 @@ export function AppointmentDrawer({ children }: { children: ReactNode }) {
     router.back();
   }
 
-  return <dialog ref={dialog} className="ws-drawer" aria-label="Appointment details" onCancel={(event) => {
+  return <dialog ref={dialog} className="fv-drawer" aria-label="Appointment details" onCancel={(event) => {
     event.preventDefault();
     close();
   }}>
-    <div className="ws-drawer-header"><button className="button secondary" onClick={close}>Close appointment</button></div>
-    <div className="stack ws-drawer-content">{children}</div>
+    <div className="fv-drawer-header"><button className="fv-action fv-action--secondary" onClick={close}>Close appointment</button></div>
+    <div className="fv-workflow fv-drawer-content">{children}</div>
   </dialog>;
 }

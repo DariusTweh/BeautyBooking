@@ -6,6 +6,7 @@ import { useActionState, useState, useTransition } from "react";
 import { ArrowLeft, ArrowRight, Check, Plus } from "lucide-react";
 import { makeBookingRequest } from "@/app/booking-actions";
 import { continueAfterSignIn } from "@/app/auth/actions";
+import { rowId } from "@/lib/validation";
 import { requestedAddOnNote } from "@/lib/booking-add-ons";
 import { duration } from "@/lib/format";
 import { Button } from "./Button";
@@ -217,7 +218,7 @@ export function BookingWizard({
               <h2 className="pb-2 text-xl tracking-[-0.01em] md:text-2xl">Your details</h2>
               {signedIn ? <>
                 <input name="starts" type="hidden" value={allowedTime} />
-                {selectedExtras.map(option => <input key={option.id} type="hidden" name="extra" value={option.id} />)}
+                {selectedExtras.map(option => <input key={option.id} type="hidden" name={rowId.safeParse(option.id).success ? "addon" : "extra"} value={option.id} />)}
                 <label className="flex flex-col gap-2 text-sm font-medium">Email<input readOnly type="email" value={email ?? ""} className={field} /></label>
                 <label className="flex flex-col gap-2 text-sm font-medium">Notes for your professional (optional)
                   <textarea name="intake" rows={3} maxLength={note ? 1198 - note.length : 1200} placeholder="Desired style, length, or materials you’re bringing…" className={field} />

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { confirmEmail, signIn, signUp } from "./auth";
+import { openWorkspaceMenu, confirmEmail, signIn, signUp } from "./auth";
 
 function consoleErrors(page: Page) {
   const errors: string[] = [];
@@ -84,7 +84,7 @@ test("customer and stylist sign-in are visible on desktop and mobile", async ({ 
 test("public surfaces have accessible names, color contrast and keyboard focus", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [path, heading] of [
-    ["/", /Your style.*Book your way/s],
+    ["/", /Beauty, booked.*with confidence/s],
     ["/find?name=Mara%20Vale", "Find your professional"],
     ["/p/desert-braid-studio", "Mara Vale"],
     ["/book/desert-braid-studio", "Book a visit"],
@@ -152,21 +152,22 @@ test("a real email-confirmed account creates, publishes and manages its own menu
   await page.getByLabel("Exact address (optional)").fill("Private test address 971");
   await page.getByRole("button", { name: "Save private details" }).click();
   await expect(page.getByText("Private details saved.")).toBeVisible();
-  await page.getByRole("link", { name: "More", exact: true }).click();
+  await openWorkspaceMenu(page);
   await page.getByRole("link", { name: "Services", exact: true }).click();
   await page.getByLabel("Service name").fill("Cedar twists");
-  await page.getByLabel("Labor price (USD)").fill("42.001");
+  await page.getByLabel("Total price (USD)").fill("42.001");
   await page.getByRole("button", { name: "Add service" }).click();
-  await expect(page.getByText("Check the highlighted fields.")).toBeVisible();
-  await page.getByLabel("Labor price (USD)").fill("95.25");
-  await page.getByLabel("Materials price (USD)").fill("15");
+  await expect(page.getByText("Enter a total price, valid materials cost and duration.")).toBeVisible();
+  await page.getByLabel("Total price (USD)").fill("110.25");
+  await page.getByText("Details and advanced options").click();
+  await page.getByLabel("Materials within total (USD)").fill("15");
   await page.getByLabel("Booking mode").selectOption("instant");
   await page.getByRole("button", { name: "Add service" }).click();
   const service = page.getByRole("article", { name: "Cedar twists" });
   await expect(service).toContainText("$110.25");
   await noOverflow(page);
-  await page.getByRole("link", { name: "More", exact: true }).click();
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await openWorkspaceMenu(page);
+  await page.getByRole("link", { name: "Profile settings", exact: true }).click();
   await page.getByRole("button", { name: "Publish profile" }).click();
   await expect(page.getByRole("button", { name: "Return to draft" })).toBeVisible();
 
@@ -194,21 +195,22 @@ test("a real email-confirmed account creates, publishes and manages its own menu
     await other.close();
   }
 
-  await page.getByRole("link", { name: "More", exact: true }).click();
+  await openWorkspaceMenu(page);
   await page.getByRole("link", { name: "Services", exact: true }).click();
   await service.getByText("Edit service", { exact: true }).click();
-  await service.getByLabel("Labor price (USD)").fill("100");
+  await service.getByLabel("Total price (USD)").fill("115");
+  await service.getByText("Details and advanced options").click();
   await service.getByLabel("Status").selectOption("false");
   await service.getByRole("button", { name: "Save service" }).click();
-  await expect(service).toContainText("$115.00 · Inactive");
+  await expect(service).toContainText("$115.00 · 1 hr · Inactive");
   const response = await request.get(`/p/${slug}`);
   expect(await response.text()).not.toContain("Cedar twists");
   await service.getByText("Delete service", { exact: true }).click();
   await service.getByRole("button", { name: "Confirm deletion" }).click();
   await expect(service).toHaveCount(0);
 
-  await page.getByRole("link", { name: "More", exact: true }).click();
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await openWorkspaceMenu(page);
+  await page.getByRole("link", { name: "Profile settings", exact: true }).click();
   await expect(page.getByLabel("Exact address (optional)")).toHaveValue("Private test address 971");
   const settingsAudit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(settingsAudit.violations).toEqual([]);
@@ -220,13 +222,13 @@ test("a real email-confirmed account creates, publishes and manages its own menu
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByText("Profile saved.")).toBeVisible();
   expect((await request.get(`/book/${slug}`)).status()).toBe(404);
-  await page.locator("summary").filter({ hasText: "Account menu" }).click();
-  await page.getByRole("link", { name: "Customer mode" }).click();
+  await openWorkspaceMenu(page);
+  await page.getByRole("link", { name: "Customer account" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/");
   await signIn(page, email);
   await expect(page).toHaveURL("/account");
   await page.getByRole("link", { name: "Switch to professional mode" }).click();
-  await expect(page.getByRole("heading", { name: `Hello, Ola Rivera ${suffix}`, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome, Ola", level: 1 })).toBeVisible();
   expect(errors).toEqual([]);
 });

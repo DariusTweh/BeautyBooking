@@ -15,3 +15,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Favored frontend design
+
+- Use the purchased Aveeya UI Kit (Avveya in project briefs) and approved Favored brand assets as the authorized visual foundation. The source package is in `~/Downloads/Aveeya-UI-Kit`. Use the approved customer worktree and its reference captures to verify adaptations.
+- Preserve existing authentication, authorization, database contracts, booking rules, payments, and business logic while replacing presentation.
+- Build every new professional route with the [Favored design system](docs/favored/professional-design-system.md) and reusable primitives in `src/components/favored/`.
+- Keep rejected legacy workspace components and presentation out of new interfaces. Extend actual Aveeya assets and components when a professional workflow needs a new pattern. Do not introduce generic substitute designs.
+- Validate professional UI changes with browser screenshots at 1440, 768, and 390 px, including populated and empty states where applicable. Functional tests do not satisfy visual acceptance on their own.
+
+Favored deployments target production unless the requester names another environment. Verify the current live baseline and hosted database compatibility before promoting the tested release.

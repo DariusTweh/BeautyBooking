@@ -8,6 +8,7 @@ import { bookingAddOnId, bookingInput, inviteToken, quoteInput, transitionInput 
 import { bookingAddOns, requestedAddOnNote } from "@/lib/booking-add-ons";
 import { requireIdentity } from "@/lib/session";
 import { rowId, slug } from "@/lib/validation";
+import { duration, money } from "@/lib/format";
 import { enforcePilotBooking } from "@/lib/pilot";
 
 const emptyId = "00000000-0000-0000-0000-000000000000";
@@ -47,6 +48,18 @@ export async function makeBookingRequest(
     if (selected.length !== extras.length) return { message: "The service add-ons have changed. Go back and choose from the current list." };
     intake = [requestedAddOnNote(selected.map(option => option.name)), intake].filter(Boolean).join("\n\n");
     if (intake.length > 1200) return { message: "Shorten your notes so the add-ons and notes fit in the request." };
+  }
+  const addons = [...new Set(form.getAll("addon"))];
+  if (addons.length) {
+    if (addons.length > 12 || addons.some(id => !rowId.safeParse(id).success)) return { message: "Choose available add-ons." };
+    const result = await client.rpc("booking_menu_add_ons", {
+      wanted_slug: pageSlug, wanted_service: serviceId, private_link: privateLink,
+    });
+    const selected = result.data?.filter(item => addons.includes(item.id)) ?? [];
+    if (result.error || selected.length !== addons.length) return { message: "An add-on changed. Refresh the menu and try again." };
+    const summary = selected.map(item => `${item.name} (${money(item.price_cents)}, +${duration(item.duration_minutes)})`).join("; ");
+    intake = [`Requested add-ons: ${summary}`, intake].filter(Boolean).join("\n\n");
+    if (intake.length > 1200) return { message: "Shorten your notes or select fewer add-ons." };
   }
   const { data, error } = await client.rpc("booking_request_create", {
     request_key: requestKey, wanted_slug: pageSlug, wanted_service: serviceId, private_link: privateLink,

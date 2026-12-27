@@ -39,3 +39,7 @@ export async function signInCurrentPage(page: Page, email: string) {
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
 }
+export async function openWorkspaceMenu(page: Page) {
+  const trigger = page.getByRole("button", { name: "Open workspace menu" });
+  if (await trigger.isVisible()) await trigger.click();
+}

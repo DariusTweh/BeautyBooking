@@ -6,9 +6,84 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
+type StylistClientRow = {
+  id: string;
+  business_id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  contact_preference: "none" | "email" | "phone" | "whatsapp";
+  private_notes: string;
+  booking_customer_id: string | null;
+  created_at: string;
+};
+
+type ManualAppointmentRow = {
+  id: string;
+  business_id: string;
+  client_id: string;
+  service_id: string | null;
+  service_name: string;
+  starts_at: string;
+  ends_at: string;
+  timezone: string;
+  buffer_minutes: number;
+  occupied: unknown;
+  status: "scheduled" | "cancelled" | "completed" | "no_show";
+  price_cents: number;
+  deposit_cents: number;
+  external_paid_cents: number;
+  created_at: string;
+};
+
+type StylistReminderRow = {
+  business_id: string;
+  enabled: boolean;
+  preparation: string;
+  washed_hair: boolean;
+  dropoff_hours: number | null;
+  cancellation_hours: number | null;
+  late_minutes: number | null;
+  balance_reminder: boolean;
+};
+
 export type Database = {
   public: {
     Tables: {
+      stylist_reminder_settings: {
+        Row: StylistReminderRow;
+        Insert: StylistReminderRow;
+        Update: Partial<Omit<StylistReminderRow, "business_id">>;
+        ComputedFields: never;
+        Relationships: [];
+      };
+      booking_windows: {
+        Row: { business_id: string; advance_minutes: number; horizon_days: number };
+        Insert: { business_id: string; advance_minutes: number; horizon_days: number };
+        Update: { advance_minutes?: number; horizon_days?: number };
+        ComputedFields: never;
+        Relationships: [];
+      };
+      stylist_clients: {
+        Row: StylistClientRow;
+        Insert: Omit<StylistClientRow, "id" | "created_at" | "booking_customer_id">;
+        Update: Partial<Omit<StylistClientRow, "id" | "business_id" | "created_at" | "booking_customer_id">>;
+        ComputedFields: never;
+        Relationships: [];
+      };
+      manual_appointments: {
+        Row: ManualAppointmentRow;
+        Insert: never;
+        Update: never;
+        ComputedFields: never;
+        Relationships: [{
+          foreignKeyName: "manual_appointments_business_id_client_id_fkey";
+          columns: ["business_id", "client_id"];
+          isOneToOne: false;
+          referencedRelation: "stylist_clients";
+          referencedColumns: ["business_id", "id"];
+        }];
+      };
       availability_exceptions: {
         Row: {
           business_id: string;
@@ -511,6 +586,7 @@ export type Database = {
           public_salon_address: string | null;
           region: string;
           slug: string;
+          setup_step: number | null;
           specialty: string | null;
           status: Database["public"]["Enums"]["profile_status"];
           timezone: string;
@@ -530,6 +606,7 @@ export type Database = {
           public_salon_address?: string | null;
           region: string;
           slug: string;
+          setup_step?: number | null;
           specialty?: string | null;
           status?: Database["public"]["Enums"]["profile_status"];
           timezone: string;
@@ -548,12 +625,19 @@ export type Database = {
           public_salon_address?: string | null;
           region?: string;
           slug?: string;
+          setup_step?: number | null;
           specialty?: string | null;
           status?: Database["public"]["Enums"]["profile_status"];
           timezone?: string;
           visibility?: Database["public"]["Enums"]["profile_visibility"];
           work_location_type?: string | null;
         };
+        Relationships: [];
+      };
+      service_add_ons: {
+        Row: { id: string; business_id: string; name: string; price_cents: number; duration_minutes: number };
+        Insert: { business_id: string; name: string; price_cents: number; duration_minutes: number };
+        Update: { name?: string; price_cents?: number; duration_minutes?: number };
         Relationships: [];
       };
       services: {
@@ -566,6 +650,7 @@ export type Database = {
           currency: string;
           description: string;
           duration_minutes: number;
+          display_order: number | null;
           id: string;
           labor_cents: number;
           materials_cents: number;
@@ -582,6 +667,7 @@ export type Database = {
           currency?: string;
           description?: string;
           duration_minutes: number;
+          display_order?: number | null;
           id?: string;
           labor_cents: number;
           materials_cents?: number;
@@ -597,6 +683,7 @@ export type Database = {
           currency?: string;
           description?: string;
           duration_minutes?: number;
+          display_order?: number | null;
           id?: string;
           labor_cents?: number;
           materials_cents?: number;
@@ -618,6 +705,11 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      today_preparation: { Args: { wanted_business: string; local_day: string }; Returns: { booking_id: string; service_name: string; starts_at: string; policy: Json }[] };
+      link_stylist_client: { Args: { appointment: string; wanted_client: string }; Returns: string };
+      read_booking_evidence: { Args: { wanted: string }; Returns: Json };
+      read_quote_guidance: { Args: { wanted: string }; Returns: { quote_id: string; policy: Json }[] };
+      write_manual_appointment: { Args: { operation: string; wanted: string; details: Json }; Returns: string };
       group_payment_read: { Args: { wanted: string }; Returns: Json }
       group_payment_configure: { Args: { wanted: string; selected: string }; Returns: Json }
       group_payment_cover: { Args: { wanted: string; place: string; enabled: boolean }; Returns: Json }
@@ -628,6 +720,18 @@ export type Database = {
       stripe_sandbox_set_seller_status: { Args: { wanted_account: string; ready: boolean; reason: string }; Returns: boolean }
       group_read: { Args: { scope: string; target?: string; private_link?: boolean }; Returns: Json }
       group_write: { Args: { command: string; payload: Json }; Returns: Json }
+      booking_menu_add_ons: {
+        Args: { wanted_slug: string; wanted_service: string; private_link: boolean };
+        Returns: { id: string; name: string; price_cents: number; duration_minutes: number }[];
+      };
+      replace_weekly_hours: {
+        Args: { windows: Json; previous: Json; expected_timezone: string };
+        Returns: undefined;
+      };
+      record_time_off: {
+        Args: { first_day: string; last_day: string; expected_timezone: string };
+        Returns: undefined;
+      };
       stylist_example_slots: {
         Args: { wanted_service: string; local_day: string };
         Returns: { starts_at: string }[];

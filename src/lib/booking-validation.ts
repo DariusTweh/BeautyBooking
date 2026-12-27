@@ -78,8 +78,8 @@ export function safeBookingPath(value: string) {
       valid.set("time", time.data);
       if (params.get("step") === "details") valid.set("step", "details");
     }
-    for (const extra of [...new Set(params.getAll("extra"))].slice(0, 6)) {
-      if (bookingAddOnId.safeParse(extra).success) valid.append("extra", extra);
+    for (const extra of [...new Set(params.getAll("extra"))].slice(0, 18)) {
+      if (bookingAddOnId.safeParse(extra).success || rowId.safeParse(extra).success) valid.append("extra", extra);
     }
   }
   return `${pathname}${valid.size ? `?${valid}` : ""}`;

@@ -1,3 +1,4 @@
+import { guidanceLines } from "@/lib/booking-guidance";
 import { randomUUID } from "node:crypto";
 import { CalendarCheck, CalendarClock, CalendarDays } from "lucide-react";
 import styles from "./booking-detail.module.css";
@@ -34,7 +35,8 @@ const eventLabels = {
   no_show: "Marked no-show",
 } as const;
 
-function QuoteSummary({ quote, sandbox }: { quote: Tables<"booking_quotes">; sandbox: boolean }) {
+function QuoteSummary({ quote, sandbox, guidance }: { quote: Tables<"booking_quotes">; sandbox: boolean; guidance?: unknown }) {
+  const instructions = guidanceLines(guidance);
   return <div className="booking-summary stack">
     <div>
       <p><strong>Quote {quote.version}</strong> · {bookingTime(quote.starts_at, quote.timezone)}</p>
@@ -44,6 +46,7 @@ function QuoteSummary({ quote, sandbox }: { quote: Tables<"booking_quotes">; san
     <div>
       <p><strong>Cancellation terms</strong></p>
       <p>{sandbox ? sandboxCancellation : quote.cancellation_terms}</p>
+      {instructions.length > 0 && <ul>{instructions.map((line, index) => <li key={index}>{line}</li>)}</ul>}
       {quote.share_address && <p className="small">The professional shares the appointment address after confirmation.</p>}
     </div>
   </div>;
@@ -140,6 +143,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
     {!inDrawer && <Link className="back-link" href={professional ? "/pro/calendar" : "/account"}>
       {professional ? "← Back to calendar" : "← Back to your appointments"}
     </Link>}
+    {professional && <Link className="back-link" href={`/pro/calendar/${id}/evidence`}>Review appointment evidence</Link>}
     <div className={styles.overview}>
       <section className="panel stack" aria-labelledby="appointment-service">
         {professional && <><p className="muted small">{request.business_name}</p>
@@ -154,11 +158,11 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
         {address && <div><strong>Appointment address</strong><p className="profile-bio">{address}</p></div>}
         {status === "requested" && <p className="muted">The professional will review this request. The time is available to other customers until a quote holds it.</p>}
         {status === "expired" && <p className="muted">The time to respond has passed. A new request can start from the professional’s booking page.</p>}
-        {confirmed && accepted && <QuoteSummary quote={accepted} sandbox={!!sandbox} />}
+        {confirmed && accepted && <QuoteSummary quote={accepted} sandbox={!!sandbox} guidance={detail.guidance.find(row => row.quote_id === accepted.id)?.policy} />}
         {currentOffer && <section className={styles.offer}>
           <h2>{confirmed ? "Alternate time offered" : "Quote awaiting acceptance"}</h2>
           <p className="muted">Held until {bookingTime(currentOffer.expires_at, currentOffer.timezone)}.</p>
-          <QuoteSummary quote={currentOffer} sandbox={!!sandbox} />
+          <QuoteSummary quote={currentOffer} sandbox={!!sandbox} guidance={detail.guidance.find(row => row.quote_id === currentOffer.id)?.policy} />
           {quoteLink && <div className="stack">
             <p>{depositDue
               ? "Send this link to your customer so they can sign in, review the quote, and pay the deposit."
@@ -198,7 +202,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
       </section>}
     {previous.length > 0 && <details className="panel stack">
       <summary>Earlier quotes</summary>
-      {previous.map((quote) => <QuoteSummary key={quote.id} quote={quote} sandbox={!!sandbox} />)}
+      {previous.map((quote) => <QuoteSummary key={quote.id} quote={quote} sandbox={!!sandbox} guidance={detail.guidance.find(row => row.quote_id === quote.id)?.policy} />)}
     </details>}
     <section className={`panel stack ${styles.activity}`}>
       <h2>Booking activity</h2>
