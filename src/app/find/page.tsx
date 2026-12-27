@@ -8,6 +8,7 @@ import { DoctorCard } from "@/components/aveeya/DoctorCard";
 import { PageHero } from "@/components/aveeya/PageHero";
 import { Container, Section, SectionHeader } from "@/components/aveeya/Section";
 import { discoverProfessionals, findByName, publicServices } from "@/lib/directory";
+import { editorialPhotos } from "@/lib/editorial-photography";
 
 export const metadata: Metadata = { title: "Find beauty professionals" };
 type Query = { name?: string; service?: string; location?: string };
@@ -58,6 +59,6 @@ export default async function Find({ searchParams }: { searchParams: Promise<Que
       <SectionHeader label="For professionals" title="Give clients a place to book." description="Share your services and manage your appointment requests from one workspace."
         aside={<Button href="/for-professionals" type="secondary">Join Favored</Button>} />
     </Section>
-    <CtaSection />
+    <CtaSection image={editorialPhotos.braider} />
   </CustomerPage>;
 }

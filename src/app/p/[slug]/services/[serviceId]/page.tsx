@@ -4,7 +4,7 @@ import { Button } from "@/components/aveeya/Button";
 import { CustomerPage } from "@/components/aveeya/CustomerPage";
 import { Breadcrumb } from "@/components/aveeya/PageHero";
 import { Container, Section, SectionHeader } from "@/components/aveeya/Section";
-import { categoryForService } from "@/lib/beauty-catalog";
+import { illustrationForService } from "@/lib/beauty-catalog";
 import { bookingAddOns } from "@/lib/booking-add-ons";
 import { publicProfile, publicServices } from "@/lib/directory";
 import { duration, money } from "@/lib/format";
@@ -15,7 +15,7 @@ export default async function ServiceDetail({ params }: { params: Promise<{ slug
   const profile = await publicProfile(slug);
   const service = (await publicServices(slug)).find(item => item.id === serviceId);
   if (!service) notFound();
-  const category = categoryForService(service.name, service.description);
+  const photo = illustrationForService(service.name, service.description);
   const extras = bookingAddOns(service.description);
   const description = service.description.split(" · ").filter(part => !part.startsWith(quoteAddOnPrefix)).join(" · ");
   const bookingPath = `/book/${slug}?service=${service.id}`;
@@ -41,8 +41,9 @@ export default async function ServiceDetail({ params }: { params: Promise<{ slug
               <Button type="link" href={`/p/${slug}`}>View professional</Button>
             </div>
           </div>
-          {category?.image && <div className="relative h-[380px] overflow-hidden rounded-sm md:h-[520px] lg:h-[700px]">
-            <Image src={category.image} alt="" fill sizes="(min-width: 1024px) 620px, 100vw" className="photo-grade object-cover" />
+          {photo && <div className="relative h-[380px] overflow-hidden rounded-sm md:h-[520px] lg:h-[700px]">
+            <Image src={photo.src} alt={photo.alt} fill sizes="(min-width: 1024px) 620px, (min-width: 768px) calc(100vw - 64px), calc(100vw - 40px)"
+              className="photo-grade object-cover" style={{ objectPosition: photo.position }} />
           </div>}
         </div>
       </Container>

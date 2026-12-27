@@ -4,6 +4,7 @@ import { CtaSection } from "@/components/aveeya/CtaSection";
 import { CustomerPage } from "@/components/aveeya/CustomerPage";
 import { PageHero } from "@/components/aveeya/PageHero";
 import { Section, SectionHeader } from "@/components/aveeya/Section";
+import { editorialPhotos } from "@/lib/editorial-photography";
 
 export const metadata: Metadata = { title: "For beauty professionals" };
 
@@ -28,6 +29,6 @@ export default function ForProfessionals() {
       </div>
     </Section>
     <CtaSection title="Set up your booking page." description="Use the stylist workspace to publish your services and manage your calendar."
-      href="/sign-up?intent=stylist" action="Get started" />
+      href="/sign-up?intent=stylist" action="Get started" image={editorialPhotos.stylist} />
   </CustomerPage>;
 }

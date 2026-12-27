@@ -3,11 +3,15 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { Button } from "./Button";
 import { Container } from "./Section";
-import { categories } from "@/lib/beauty-catalog";
 import { Reveal, RevealImage } from "./Reveal";
+import { editorialPhotos } from "@/lib/editorial-photography";
 import { SplitText } from "./SplitText";
 
-const gallery = categories.slice(0, 3);
+const gallery = [
+  { slug: "hair", name: "Hair & braids", image: editorialPhotos.heroBraids },
+  { slug: "nails", name: "Nails", image: editorialPhotos.heroNails },
+  { slug: "lashes", name: "Lashes", image: editorialPhotos.heroLashes },
+];
 const spec = [
   ["Services", "Independent beauty"],
   ["Availability", "Set by your professional"],
@@ -52,13 +56,16 @@ export function Hero() {
                 <div className={i === 0 ? "relative h-[400px] overflow-hidden rounded-sm md:h-[460px] lg:h-[560px]" : "relative h-[220px] overflow-hidden rounded-sm md:h-[320px] lg:h-[560px]"}>
                   <RevealImage onLoad delay={0.35 + i * 0.12} className="absolute inset-0">
                   <Image
-                    src={g.image ?? "/braids-editorial.jpg"}
-                    alt=""
+                    src={g.image.src}
+                    alt={g.image.alt}
                     fill
-                    priority={i === 0}
-                    sizes={i === 0 ? "(min-width: 1024px) 640px, 100vw" : "(min-width: 1024px) 320px, 50vw"}
+                    loading={i === 0 ? "eager" : "lazy"}
+                    fetchPriority={i === 0 ? "high" : undefined}
+                    sizes={i === 0
+                      ? "(min-width: 1440px) 624px, (min-width: 1024px) calc((100vw - 192px) / 2), (min-width: 768px) calc(100vw - 64px), calc(100vw - 40px)"
+                      : "(min-width: 1440px) 312px, (min-width: 1024px) calc((100vw - 192px) / 4), (min-width: 768px) calc((100vw - 76px) / 2), calc((100vw - 52px) / 2)"}
                     className="photo-grade object-cover"
-                    style={i === 0 ? { objectPosition: "50% 30%" } : undefined}
+                    style={{ objectPosition: g.image.position }}
                   />
                   </RevealImage>
                 </div>

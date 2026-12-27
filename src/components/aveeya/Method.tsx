@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { editorialPhotos } from "@/lib/editorial-photography";
 import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Button } from "./Button";
@@ -21,7 +22,7 @@ export function Method() {
     <section className="grid lg:grid-cols-2">
       <div className="relative h-[420px] overflow-hidden md:h-[560px] lg:h-auto lg:min-h-[860px]">
         <RevealImage className="absolute inset-0">
-        <Image src="/aveeya/portrait.jpg" alt="" fill sizes="(min-width: 1024px) 50vw, 100vw" className="photo-grade object-cover" style={{ objectPosition: "82% 25%" }} />
+        <Image src={editorialPhotos.booking.src} alt={editorialPhotos.booking.alt} fill sizes="(min-width: 1024px) 50vw, 100vw" className="photo-grade object-cover" style={{ objectPosition: editorialPhotos.booking.position }} />
         </RevealImage>
       </div>
       <div className="flex flex-col justify-center gap-7 px-5 py-[72px] md:gap-10 md:px-8 md:py-24 lg:px-20 lg:py-[120px] lg:pl-24">

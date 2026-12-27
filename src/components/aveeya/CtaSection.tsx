@@ -1,16 +1,17 @@
 import Image from "next/image";
+import { editorialPhotos, type EditorialPhoto } from "@/lib/editorial-photography";
 import { Button } from "./Button";
 import { Reveal, RevealImage } from "./Reveal";
 
 /** Split CTA used at the bottom of most pages. */
-export function CtaSection({ number, title = "Find your next appointment.", description = "Choose an independent professional, explore their menu, and request a time.", href = "/find", action = "Find a professional" }: {
-  number?: string; title?: string; description?: string; href?: string; action?: string;
+export function CtaSection({ number, title = "Find your next appointment.", description = "Choose an independent professional, explore their menu, and request a time.", href = "/find", action = "Find a professional", image = editorialPhotos.community }: {
+  number?: string; title?: string; description?: string; href?: string; action?: string; image?: EditorialPhoto;
 }) {
   return (
     <section className="grid lg:grid-cols-2">
       <div className="relative h-[320px] overflow-hidden md:h-[480px] lg:h-auto lg:min-h-[720px]">
         <RevealImage className="absolute inset-0">
-        <Image src="/aveeya/skin.jpg" alt="" fill sizes="(min-width: 1024px) 50vw, 100vw" className="photo-grade object-cover" />
+        <Image src={image.src} alt={image.alt} fill sizes="(min-width: 1024px) 50vw, 100vw" className="photo-grade object-cover" style={{ objectPosition: image.position }} />
         </RevealImage>
       </div>
       <div className="flex flex-col justify-center bg-inverse px-5 py-[72px] text-on-inverse md:px-8 md:py-24 lg:p-24">

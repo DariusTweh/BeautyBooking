@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import type { EditorialPhoto } from "@/lib/editorial-photography";
 import { Reveal } from "./Reveal";
 import { cn } from "./cn";
 export type Treatment = {
@@ -8,21 +9,22 @@ export type Treatment = {
   category: string;
   duration?: string;
   price?: string;
-  image: string | null;
+  image: EditorialPhoto | null;
 };
 
 /** Mirrors Figma "Treatment Card" (props: Category, Name, Price · Size L/S). */
-export function TreatmentCard({ treatment, size = "L", imageClassName, index = 0 }: { treatment: Treatment; size?: "L" | "S"; imageClassName?: string; index?: number }) {
+export function TreatmentCard({ treatment, size = "L", imageClassName, index = 0, sizes = "(min-width: 1440px) 416px, (min-width: 1024px) calc((100vw - 192px) / 3), (min-width: 768px) calc((100vw - 80px) / 2), calc(100vw - 40px)" }: { treatment: Treatment; size?: "L" | "S"; imageClassName?: string; index?: number; sizes?: string }) {
   const { href, name, category, duration, price, image } = treatment;
   return (
     <Reveal delay={(index % 4) * 0.08}>
     <Link href={href} className="group flex flex-col gap-3.5">
       <div className={cn("relative overflow-hidden rounded-sm bg-muted", size === "L" ? "aspect-[416/500]" : "aspect-[350/300]", imageClassName)}>
         {image && <Image
-          src={image}
-          alt=""
+          src={image.src}
+          alt={image.alt}
+          style={{ objectPosition: image.position }}
           fill
-          sizes="(min-width: 1024px) 416px, (min-width: 768px) 50vw, 100vw"
+          sizes={sizes}
           className={"photo-grade object-cover transition-transform duration-500 group-hover:scale-[1.03]"}
         />}
       </div>

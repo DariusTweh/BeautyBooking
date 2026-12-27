@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
+  images: { formats: ["image/avif", "image/webp"] },
   outputFileTracingRoot: process.cwd(),
   async headers() {
     const hosted = process.env.F1_DEPLOYMENT_ENV === "staging" || process.env.F1_DEPLOYMENT_ENV === "production";

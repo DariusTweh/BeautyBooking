@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { Button } from "@/components/aveeya/Button";
 import { CtaSection } from "@/components/aveeya/CtaSection";
 import { CustomerPage } from "@/components/aveeya/CustomerPage";
@@ -6,9 +7,11 @@ import { FaqItem } from "@/components/aveeya/FaqItem";
 import { Hero } from "@/components/aveeya/Hero";
 import { Method } from "@/components/aveeya/Method";
 import { Philosophy } from "@/components/aveeya/Philosophy";
+import { RevealImage } from "@/components/aveeya/Reveal";
 import { Section, SectionHeader } from "@/components/aveeya/Section";
 import { ServiceCategories } from "@/components/aveeya/ServiceCategories";
 import { discoverProfessionals } from "@/lib/directory";
+import { editorialPhotos } from "@/lib/editorial-photography";
 
 export const dynamic = "force-dynamic";
 
@@ -37,9 +40,18 @@ export default async function Home() {
       </div>
     </Section>
     <Section tone="subtle">
-      <SectionHeader label="For professionals" title="Give your clients one place to book."
-        description="Publish your service menu, share your booking link and review requests in your workspace."
-        aside={<Button href="/for-professionals">Get started</Button>} />
+      <div className="flex flex-col gap-7 md:gap-10 lg:gap-14">
+        <SectionHeader label="For professionals" title="Give your clients one place to book."
+          description="Publish your service menu, share your booking link and review requests in your workspace."
+          aside={<Button href="/for-professionals">Get started</Button>} />
+        <div className="relative aspect-[3/2] overflow-hidden rounded-sm md:aspect-[5/2]">
+          <RevealImage className="absolute inset-0">
+            <Image src={editorialPhotos.professional.src} alt={editorialPhotos.professional.alt} fill
+              sizes="(min-width: 1440px) 1280px, (min-width: 1024px) calc(100vw - 160px), (min-width: 768px) calc(100vw - 64px), calc(100vw - 40px)"
+              className="photo-grade object-cover" style={{ objectPosition: editorialPhotos.professional.position }} />
+          </RevealImage>
+        </div>
+      </div>
     </Section>
     <Section>
       <div className="flex flex-col gap-6 md:gap-10">

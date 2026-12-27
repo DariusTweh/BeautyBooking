@@ -3,7 +3,7 @@ import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { UserRound } from "lucide-react";
 import { publicProfile, publicSalonLocation, publicServices } from "@/lib/directory";
-import { categoryForService } from "@/lib/beauty-catalog";
+import { categoryForService, illustrationForService } from "@/lib/beauty-catalog";
 import { duration, money } from "@/lib/format";
 import { getIdentity } from "@/lib/session";
 import { publicTrust } from "@/lib/trust";
@@ -61,7 +61,7 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
             const category = categoryForService(service.name, service.description);
             return <TreatmentCard key={service.id} index={index} treatment={{
               href: `/p/${slug}/services/${service.id}`, name: service.name, category: category?.name ?? "Service",
-              image: category?.image ?? null, duration: duration(service.duration_minutes), price: money(service.labor_cents + service.materials_cents),
+              image: illustrationForService(service.name, service.description), duration: duration(service.duration_minutes), price: money(service.labor_cents + service.materials_cents),
             }} />;
           })}
         </div> : <p>This professional has no bookable services.</p>}
