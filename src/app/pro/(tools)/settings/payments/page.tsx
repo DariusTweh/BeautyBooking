@@ -12,9 +12,11 @@ export default async function PaymentSettings({ searchParams }: { searchParams: 
   let seller: Seller | undefined;
   let error = false;
   let enabled = false;
+  let canCreate = false;
   try {
     const config = sandboxConfig();
     enabled = !!config;
+    canCreate = !!config?.legacySelfOnboarding && business.status !== "suspended";
     if (config) seller = await sandboxDb(config, db => one<Seller>(db,
       "select * from stripe_sandbox.sellers where business_id=$1", [business.id]));
   } catch {
@@ -27,8 +29,10 @@ export default async function PaymentSettings({ searchParams }: { searchParams: 
       <SandboxConnectPanel
         accountId={seller?.account_id}
         ready={!!seller?.active && !seller.paused_reason}
+        canCreate={canCreate}
         notice={connect}
-        status={seller?.paused_reason ?? (seller?.active ? "Ready for sandbox payments and standard payouts." : "Complete Stripe verification to enable sandbox payments.")}
+        status={seller?.paused_reason ?? (seller?.active ? "Ready for sandbox payments and standard payouts." :
+          seller ? "Complete Stripe verification to enable sandbox payments." : "No Stripe sandbox account is associated yet.")}
       /> : <p>Stripe sandbox payments are disabled in this environment.</p>}
     {business.status === "draft" && <Link className="fv-action fv-action--secondary" href="/pro/setup">Resume setup</Link>}
   </>;

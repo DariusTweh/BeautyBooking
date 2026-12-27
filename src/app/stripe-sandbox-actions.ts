@@ -121,11 +121,12 @@ async function ensureSellerForOwner() {
   const { email } = await requireIdentity();
   const business = await getOwnBusiness();
   const config = sandboxConfig();
-  if (!business || !config) throw new Error("Create a business and enable the hosted Stripe sandbox first.");
-  const stripe = stripeClient(config);
-  await assertSandboxPlatform(stripe, config);
+  if (!business || !config || business.status === "suspended") throw new Error("Stripe sandbox onboarding is unavailable.");
   const existing = await sandboxDb(config, db => one<{ account_id: string }>(db,
     "select account_id from stripe_sandbox.sellers where business_id=$1", [business.id]));
+  if (!existing && !config.legacySelfOnboarding) throw new Error("Legacy Stripe account creation is disabled.");
+  const stripe = stripeClient(config);
+  await assertSandboxPlatform(stripe, config);
   if (existing) return { business, config, stripe, accountId: existing.account_id };
   const recovered = await findSandboxConnectedAccount(stripe, config, business.id, typeof email === "string" ? email : undefined);
   if (recovered) return { business, config, stripe, accountId: recovered };

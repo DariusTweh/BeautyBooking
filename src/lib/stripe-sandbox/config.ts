@@ -46,6 +46,7 @@ export function sandboxConfig(env: Readonly<Record<string, string | undefined>> 
     throw new Error("STRIPE_SANDBOX_APP_ORIGIN must be an HTTPS origin in staging or an HTTP loopback origin in local mode.");
   }
   return {
+    legacySelfOnboarding: !hosted && env.STRIPE_SANDBOX_LEGACY_SELF_ONBOARDING === "true",
     key: input.STRIPE_SANDBOX_SECRET_KEY, webhookSecret: input.STRIPE_SANDBOX_WEBHOOK_SECRET,
     platform: input.STRIPE_SANDBOX_PLATFORM_ACCOUNT, database: database.href, databaseCa: ca ?? null, origin: app.origin,
     instantCap: input.STRIPE_SANDBOX_INSTANT_DAILY_CAP_CENTS,

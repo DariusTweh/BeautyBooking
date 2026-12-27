@@ -60,7 +60,8 @@ export default async function Earnings({ searchParams }: { searchParams: Promise
     <section className="fv-card fv-stack">
       <h2>Payment readiness</h2>
       <p><strong>{connectionStatus}</strong> · {connectionReason}</p>
-      {!data.seller && <SandboxConnectPanel status="No Stripe sandbox account is associated yet." notice={query.connect} />}
+      {!data.seller && <SandboxConnectPanel status="No Stripe sandbox account is associated yet." notice={query.connect}
+        canCreate={config.legacySelfOnboarding && business.status !== "suspended"} />}
       {data.seller && <SandboxConnectPanel accountId={data.seller.account_id} status={connectionReason} notice={query.connect} ready={data.seller.active && !data.seller.paused_reason} />}
     </section>
     {!data.seller ? <section className="fv-card fv-stack"><h2>Sandbox payout history</h2><p>No sandbox payouts yet.</p></section> : <>

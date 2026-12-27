@@ -21,6 +21,8 @@ const config = sandboxConfig(env)!;
 
 test("sandbox configuration fails closed for live keys, remote databases and privileged logins", () => {
   assert.equal(sandboxConfig({ ...env, STRIPE_SANDBOX_ENABLED: "false" }), null);
+  assert.equal(config.legacySelfOnboarding, false);
+  assert.equal(sandboxConfig({ ...env, STRIPE_SANDBOX_LEGACY_SELF_ONBOARDING: "true" })?.legacySelfOnboarding, true);
   for (const overrides of [
     { STRIPE_SANDBOX_SECRET_KEY: "sk_live_example" }, { STRIPE_SANDBOX_SECRET_KEY: "rk_live_example" },
     { STRIPE_SANDBOX_DATABASE_URL: env.STRIPE_SANDBOX_DATABASE_URL.replace("127.0.0.1", "example.test") },
@@ -34,12 +36,14 @@ test("hosted sandbox requires explicit staging, restricted TLS database and HTTP
     ...env,
     F1_DEPLOYMENT_ENV: "staging",
     STRIPE_SANDBOX_HOSTED_ENABLED: "true",
+    STRIPE_SANDBOX_LEGACY_SELF_ONBOARDING: "true",
     STRIPE_SANDBOX_DATABASE_URL: "postgresql://beauty_sandbox_worker.yexvdwjftmwnykexmgda:fixture@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=verify-full",
     STRIPE_SANDBOX_DATABASE_CA: "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----",
     STRIPE_SANDBOX_APP_ORIGIN: "https://beauty-booking-staging-preview.vercel.app",
     NEXT_PUBLIC_APP_ORIGIN: "https://beauty-booking-staging-preview.vercel.app",
   });
   assert.equal(hosted?.origin, "https://beauty-booking-staging-preview.vercel.app");
+  assert.equal(hosted?.legacySelfOnboarding, false);
   assert.equal(hosted?.databaseCa?.startsWith("-----BEGIN CERTIFICATE-----"), true);
   assert.throws(() => sandboxConfig({
     ...env,
