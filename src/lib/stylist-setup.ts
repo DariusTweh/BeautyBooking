@@ -27,3 +27,10 @@ export const stylistDraftInput = businessInput.pick({
   region: true,
   timezone: true,
 }).extend(stylistClassification.shape);
+
+export function suggestedScheduleZone(city: string, region: string) {
+  const location = city.trim().toLowerCase();
+  const state = region.trim().toLowerCase();
+  if (location === "des moines" && ["ia", "iowa"].includes(state)) return "America/Chicago";
+  return null;
+}

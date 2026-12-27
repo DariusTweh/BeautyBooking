@@ -39,7 +39,7 @@ export async function writeTrust(command: string, target: string, operation: str
   if (error) return { message: error.code === "23505" ? "This item was already submitted or has an open case."
     : error.code === "22023" ? "This action is unavailable for the current status or needs more information."
       : "Couldn't submit this request." };
-  for (const path of ["/account","/pro/trust","/pro/earnings","/admin","/support/[id]","/admin/cases/[id]","/bookings/[id]","/pro/calendar/[id]","/p/[slug]"])
+  for (const path of ["/account","/pro/trust","/pro/earnings","/pro/settings/payments","/admin","/support/[id]","/admin/cases/[id]","/bookings/[id]","/pro/calendar/[id]","/p/[slug]"])
     revalidatePath(path, path.includes("[") ? "page" : undefined);
   return { message: command === "notice_read" ? "Marked as read." : "Saved.", ok: true };
 }

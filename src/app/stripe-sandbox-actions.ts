@@ -147,14 +147,14 @@ export async function startSandboxConnect(form: FormData) {
     // is the recovery path for the previously skipped ready-account branch.
     await upsertSeller(config, business.id, accountId, readiness.ready, readiness.reason);
     if (readiness.ready) {
-      destination = "/pro/earnings?connect=ready";
+      destination = "/pro/settings/payments?connect=ready";
     } else {
       destination = await createSandboxOnboardingLink(stripe, accountId, config.origin);
     }
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
     console.error("[sandbox-connect-start]", typeof code === "string" && /^[a-z0-9_]{1,90}$/i.test(code) ? code : "onboarding failed");
-    redirect("/pro/earnings?connect=unavailable");
+    redirect("/pro/settings/payments?connect=unavailable");
   }
   redirect(destination!);
 }
@@ -170,9 +170,9 @@ export async function refreshSandboxConnect() {
     if (!seller) throw new Error();
     const readiness = await inspectConnectedAccount(stripeClient(config), config, seller.account_id);
     await upsertSeller(config, business.id, seller.account_id, readiness.ready, readiness.reason);
-    destination = `/pro/earnings?connect=${readiness.ready ? "ready" : "restricted"}`;
+    destination = `/pro/settings/payments?connect=${readiness.ready ? "ready" : "restricted"}`;
   } catch {
-    redirect("/pro/earnings?connect=unavailable");
+    redirect("/pro/settings/payments?connect=unavailable");
   }
   redirect(destination!);
 }
@@ -191,7 +191,7 @@ export async function openSandboxDashboard() {
     if (!readiness.ready) throw new Error("Stripe has not marked this account ready for dashboard access.");
     destination = await createSandboxDashboardLink(stripe, seller.account_id, config.origin);
   } catch {
-    redirect("/pro/earnings?connect=dashboard-unavailable");
+    redirect("/pro/settings/payments?connect=dashboard-unavailable");
   }
   redirect(destination!);
 }

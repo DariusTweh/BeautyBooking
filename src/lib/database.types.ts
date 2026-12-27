@@ -511,6 +511,7 @@ export type Database = {
           public_salon_address: string | null;
           region: string;
           slug: string;
+          setup_step: number | null;
           specialty: string | null;
           status: Database["public"]["Enums"]["profile_status"];
           timezone: string;
@@ -530,6 +531,7 @@ export type Database = {
           public_salon_address?: string | null;
           region: string;
           slug: string;
+          setup_step?: number | null;
           specialty?: string | null;
           status?: Database["public"]["Enums"]["profile_status"];
           timezone: string;
@@ -548,12 +550,19 @@ export type Database = {
           public_salon_address?: string | null;
           region?: string;
           slug?: string;
+          setup_step?: number | null;
           specialty?: string | null;
           status?: Database["public"]["Enums"]["profile_status"];
           timezone?: string;
           visibility?: Database["public"]["Enums"]["profile_visibility"];
           work_location_type?: string | null;
         };
+        Relationships: [];
+      };
+      service_add_ons: {
+        Row: { id: string; business_id: string; name: string; price_cents: number; duration_minutes: number };
+        Insert: { business_id: string; name: string; price_cents: number; duration_minutes: number };
+        Update: { name?: string; price_cents?: number; duration_minutes?: number };
         Relationships: [];
       };
       services: {
@@ -628,6 +637,18 @@ export type Database = {
       stripe_sandbox_set_seller_status: { Args: { wanted_account: string; ready: boolean; reason: string }; Returns: boolean }
       group_read: { Args: { scope: string; target?: string; private_link?: boolean }; Returns: Json }
       group_write: { Args: { command: string; payload: Json }; Returns: Json }
+      booking_menu_add_ons: {
+        Args: { wanted_slug: string; wanted_service: string; private_link: boolean };
+        Returns: { id: string; name: string; price_cents: number; duration_minutes: number }[];
+      };
+      replace_weekly_hours: {
+        Args: { windows: Json; previous: Json; expected_timezone: string };
+        Returns: undefined;
+      };
+      record_time_off: {
+        Args: { first_day: string; last_day: string; expected_timezone: string };
+        Returns: undefined;
+      };
       stylist_example_slots: {
         Args: { wanted_service: string; local_day: string };
         Returns: { starts_at: string }[];

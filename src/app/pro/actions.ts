@@ -1,13 +1,16 @@
 "use server";
 
+import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { menuDetailsInput, serviceMenuDescription } from "@/lib/service-templates";
 import { invalid, type ActionState } from "@/lib/action-state";
 import { getOwnBusiness, requireIdentity } from "@/lib/session";
+import { sandboxConfig } from "@/lib/stripe-sandbox/config";
+import { one, sandboxDb } from "@/lib/stripe-sandbox/store";
 import { stylistClassification, stylistDraftInput } from "@/lib/stylist-setup";
-import { businessInput, privateDetailsInput, rowId, serviceInput } from "@/lib/validation";
+import { businessInput, price, privateDetailsInput, rowId, serviceInput } from "@/lib/validation";
 
 export async function createStylistDraft(_: ActionState, form: FormData): Promise<ActionState> {
   const { client, userId } = await requireIdentity();
@@ -21,6 +24,7 @@ export async function createStylistDraft(_: ActionState, form: FormData): Promis
     professional_name: name,
     slug: `${slugStem || "studio"}-${randomUUID().slice(0, 18)}`,
     visibility: "invite_only",
+    setup_step: 1,
   });
 
   if (error?.code === "23505") {
@@ -42,23 +46,25 @@ const profileInput = businessInput.extend({
 export async function saveBusiness(_: ActionState, form: FormData): Promise<ActionState> {
   const { client, userId } = await requireIdentity();
   const values = Object.fromEntries(form);
+  const business = await getOwnBusiness();
   const input = profileInput.safeParse({
     ...values,
+    timezone: business?.timezone ?? values.timezone,
     work_location_type: values.work_location_type === "" ? null : values.work_location_type,
     specialty: values.specialty === "" ? null : values.specialty,
   });
   if (!input.success) return invalid(input.error);
 
-  const business = await getOwnBusiness();
   if (business?.status === "suspended") return { message: "This profile is suspended." };
 
+  const { timezone, ...profile } = input.data;
   const result = business
     ? await client.from("businesses").update({
-      ...input.data,
+      ...profile,
       ...(input.data.work_location_type !== undefined && input.data.work_location_type !== "salon"
         ? { public_salon_address: null } : {}),
     }).eq("owner_id", userId).select("id").maybeSingle()
-    : await client.from("businesses").insert(input.data).select("id").single();
+    : await client.from("businesses").insert({ ...profile, timezone }).select("id").single();
 
   if (result.error?.code === "23505") {
     if (result.error.message.includes("businesses_slug_key")) {
@@ -72,12 +78,19 @@ export async function saveBusiness(_: ActionState, form: FormData): Promise<Acti
 }
 
 export async function changePublication(
-  target: "draft" | "published",
+  target: "draft" | "published", visibility?: "public" | "invite_only",
 ): Promise<ActionState> {
   const { client, userId } = await requireIdentity();
   if (target !== "draft" && target !== "published") return { message: "Invalid publication status." };
+  const business = await getOwnBusiness();
+  if (visibility !== undefined && visibility !== "public" && visibility !== "invite_only") return { message: "Choose a booking page visibility." };
+  if (target === "published" && business?.setup_step !== null && business?.setup_step !== undefined) {
+    if (business.setup_step !== 6) return { message: "Finish guided setup before publishing." };
+    const issue = await setupIssue(business.id, 6);
+    if (issue) return { message: issue };
+  }
   const previous = target === "published" ? "draft" : "published";
-  const { data, error } = await client.from("businesses").update({ status: target })
+  const { data, error } = await client.from("businesses").update({ status: target, ...(visibility ? { visibility } : {}) })
     .eq("owner_id", userId).eq("status", previous).select("id").maybeSingle();
   if (error || !data) return { message: "Couldn't change publication. Reload the page for the current status." };
   revalidatePath("/pro", "layout");
@@ -127,12 +140,33 @@ export async function saveSalonLocation(_: ActionState, form: FormData): Promise
 export async function saveService(id: string | null, _: ActionState, form: FormData): Promise<ActionState> {
   const { client } = await requireIdentity();
   const business = await getOwnBusiness();
-  if (!business) return { message: "Create your business before adding services." };
+  if (!business || business.status === "suspended") return { message: "This workspace is unavailable." };
   if (id !== null && !rowId.safeParse(id).success) return { message: "Invalid service." };
 
-  const input = serviceInput.safeParse(Object.fromEntries(form));
+  const total = z.string().trim().regex(/^\d{1,6}(\.\d{1,2})?$/).safeParse(form.get("total"));
+  const materials = price.safeParse(form.get("materials_cents") || "0");
+  const minutes = readDuration(form);
+  if (!total.success || !materials.success || minutes === null) return { message: "Enter a total price, valid materials cost and duration." };
+  const labor = Math.round(Number(total.data) * 100) - materials.data;
+  if (labor < 0) return { message: "Materials cannot cost more than the total price." };
+  const variation = z.string().trim().min(1).max(65).safeParse(form.get("variation"));
+  if (form.has("variation") && !variation.success) return { message: "Enter a size or length for the variation." };
+  const name = String(form.get("name") ?? "");
+  const input = serviceInput.safeParse({
+    ...Object.fromEntries(form), name: variation.success ? `${name.trim()} · ${variation.data}` : name,
+    duration_minutes: String(minutes), labor_cents: (labor / 100).toFixed(2),
+    materials_cents: (materials.data / 100).toFixed(2), booking_mode: "request",
+  });
   if (!input.success) return invalid(input.error);
+  const addonIds = [...new Set(form.getAll("addon"))];
+  if (addonIds.length) {
+    const ids = z.array(rowId).max(12).safeParse(addonIds);
+    if (!ids.success) return { message: "Choose up to 12 add-ons." };
+    const result = await client.from("service_add_ons").select("id").eq("business_id", business.id).in("id", ids.data);
+    if (result.data?.length !== ids.data.length) return { message: "One of those add-ons is unavailable." };
+  }
   const details = menuDetailsInput.safeParse({
+    addonIds,
     notes: input.data.description,
     size: form.get("size") || undefined,
     length: form.get("length") || undefined,
@@ -142,7 +176,7 @@ export async function saveService(id: string | null, _: ActionState, form: FormD
   });
   if (!details.success) return invalid(details.error);
   const { size, length, hair, addOn } = details.data;
-  const menuDetails = size || length || hair || addOn ? details.data : null;
+  const menuDetails = size || length || hair || addOn || addonIds.length ? details.data : null;
   const description = menuDetails ? serviceMenuDescription(menuDetails) : input.data.description;
   if (description.length > 1200) return {
     message: "Shorten the description so the service details fit.",
@@ -170,4 +204,166 @@ export async function deleteService(id: string): Promise<ActionState> {
   revalidatePath("/pro/services");
   revalidatePath("/pro");
   return { ok: true, message: "Service deleted." };
+}
+
+function readDuration(form: FormData, minimum = 5) {
+  const hours = z.string().regex(/^\d{1,2}$/).safeParse(form.get("hours"));
+  const minutes = z.string().regex(/^\d{1,2}$/).safeParse(form.get("minutes"));
+  if (!hours.success || !minutes.success || Number(minutes.data) >= 60) return null;
+  const total = Number(hours.data) * 60 + Number(minutes.data);
+  return total >= minimum && total <= 1440 ? total : null;
+}
+
+export async function duplicateService(id: string): Promise<ActionState> {
+  const { client } = await requireIdentity();
+  const business = await getOwnBusiness();
+  if (!business || business.status === "suspended" || !rowId.safeParse(id).success) return { message: "Service unavailable." };
+  const { data } = await client.from("services")
+    .select("name,description,duration_minutes,buffer_minutes,labor_cents,materials_cents,menu_details")
+    .eq("business_id", business.id).eq("id", id).maybeSingle();
+  if (!data) return { message: "Service unavailable." };
+  const { error } = await client.from("services").insert({
+    ...data, business_id: business.id, name: `${data.name.slice(0, 93)} (copy)`, active: false, booking_mode: "request",
+  });
+  if (error) return { message: "Couldn't duplicate this service." };
+  revalidatePath("/pro/services");
+  return { ok: true, message: "Inactive copy added to your menu." };
+}
+
+export async function bulkServices(_: ActionState, form: FormData): Promise<ActionState> {
+  const { client } = await requireIdentity();
+  const business = await getOwnBusiness();
+  const ids = z.array(rowId).min(1).max(200).safeParse([...new Set(form.getAll("selected"))]);
+  if (!ids.success) return { message: "Select between 1 and 200 services." };
+  if (!business || business.status === "suspended") return { message: "This workspace is unavailable." };
+  const operation = z.enum(["activate", "deactivate", "duration", "buffer"]).safeParse(form.get("operation"));
+  if (!operation.success) return { message: "Choose a bulk edit." };
+  const minutes = readDuration(form, operation.data === "buffer" ? 0 : 5);
+  if (operation.data === "duration" && minutes === null ||
+      operation.data === "buffer" && (minutes === null || minutes > 180)) return { message: "Enter a valid time for this change." };
+  const updates = operation.data === "duration" ? { duration_minutes: minutes! } :
+    operation.data === "buffer" ? { buffer_minutes: minutes! } : { active: operation.data === "activate" };
+  const { data, error } = await client.from("services").update(updates)
+    .eq("business_id", business.id).in("id", ids.data).select("id");
+  if (error || !data.length) return { message: "Couldn't edit these services." };
+  revalidatePath("/pro", "layout");
+  return { ok: true, message: `${data.length} ${data.length === 1 ? "service" : "services"} updated.` };
+}
+
+export async function saveAddOn(id: string | null, _: ActionState, form: FormData): Promise<ActionState> {
+  const { client } = await requireIdentity();
+  const business = await getOwnBusiness();
+  if (!business || business.status === "suspended" || (id && !rowId.safeParse(id).success)) return { message: "This workspace is unavailable." };
+  const input = z.object({ name: z.string().trim().min(1).max(100), price_cents: price }).safeParse(Object.fromEntries(form));
+  const minutes = readDuration(form, 0);
+  if (!input.success || minutes === null) return { message: "Enter a name, valid price and duration." };
+  const values = { ...input.data, duration_minutes: minutes };
+  const result = id
+    ? await client.from("service_add_ons").update(values).eq("business_id", business.id).eq("id", id).select("id").maybeSingle()
+    : await client.from("service_add_ons").insert({ ...values, business_id: business.id }).select("id").single();
+  if (result.error?.code === "23505") return { message: "You already have an add-on with that name." };
+  if (!result.data || result.error) return { message: "Couldn't save the add-on." };
+  revalidatePath("/pro", "layout");
+  return { ok: true, message: id ? "Add-on updated across your menu." : "Add-on created. Attach it to services from their edit forms." };
+}
+
+export async function importServices(_: ActionState, form: FormData): Promise<ActionState> {
+  const { client } = await requireIdentity();
+  const business = await getOwnBusiness();
+  if (!business || business.status === "suspended") return { message: "This workspace is unavailable." };
+  const file = form.get("menu");
+  if (!(file instanceof File) || !file.size || file.size > 75_000) return { message: "Choose a CSV file under 75 KB." };
+  const source = (await file.text()).replace(/^\uFEFF/, "");
+  const rows: string[][] = [];
+  let fields: string[] = [];
+  let value = "";
+  let quoted = false;
+  for (let i = 0; i < source.length; i++) {
+    const character = source[i];
+    if (character === '"') {
+      if (quoted && source[i + 1] === '"') { value += '"'; i++; }
+      else quoted = !quoted;
+    } else if (!quoted && (character === "," || character === "\n" || character === "\r")) {
+      fields.push(value);
+      value = "";
+      if (character !== ",") {
+        if (fields.some(field => field.trim())) rows.push(fields);
+        fields = [];
+        if (character === "\r" && source[i + 1] === "\n") i++;
+      }
+    } else value += character;
+  }
+  fields.push(value);
+  if (fields.some(field => field.trim())) rows.push(fields);
+  const header = rows.shift()?.map(field => field.trim().toLowerCase());
+  if (quoted || header?.join(",") !== "name,price,duration_minutes" || rows.length < 1 || rows.length > 100) {
+    return { message: "Use the header name,price,duration_minutes and include 1 to 100 services." };
+  }
+  const services = [];
+  for (const [index, [name, amount, minutes, ...extra]] of rows.entries()) {
+    const input = serviceInput.safeParse({
+      name, labor_cents: amount, materials_cents: "0", duration_minutes: minutes?.trim(),
+      description: "", active: "true", booking_mode: "request",
+    });
+    if (!input.success || extra.length) return { message: `Check the name, price and duration on service row ${index + 1}. No services were added.` };
+    services.push({ ...input.data, business_id: business.id });
+  }
+  const { error } = await client.from("services").insert(services);
+  if (error) return { message: "Couldn't import services." };
+  revalidatePath("/pro", "layout");
+  return { ok: true, message: `${services.length} ${services.length === 1 ? "service" : "services"} imported.` };
+}
+
+async function setupIssue(businessId: string, step: number) {
+  const { client } = await requireIdentity();
+  if (step === 1 || step === 6) {
+    const services = await client.from("services").select("id").eq("business_id", businessId).eq("active", true).limit(1);
+    if (!services.data?.length) return "Add at least one active service before continuing.";
+  }
+  if (step === 2 || step === 6) {
+    const weekly = await client.from("availability_rules").select("id").eq("business_id", businessId).limit(1);
+    if (!weekly.data?.length) return "Save your weekly hours before continuing.";
+  }
+  if (step === 3 || step === 6) {
+    const policies = await client.from("booking_settings").select("business_id").eq("business_id", businessId).maybeSingle();
+    if (!policies.data) return "Save your booking policies before continuing.";
+  }
+  if (step === 5 || step === 6) {
+    try {
+      const config = sandboxConfig();
+      if (config) {
+        const seller = await sandboxDb(config, db => one(db,
+          "select 1 from stripe_sandbox.sellers where business_id=$1 and active and paused_reason is null", [businessId]));
+        if (!seller) return "Complete Stripe verification in Payment settings before publishing.";
+      }
+    } catch {
+      return "Stripe verification could not be checked. Try again.";
+    }
+  }
+}
+
+export async function advanceSetup(step: number): Promise<ActionState> {
+  const { client } = await requireIdentity();
+  const business = await getOwnBusiness();
+  if (!business || business.status !== "draft" || !Number.isInteger(step) || step < 1 || step > 5 || (business.setup_step ?? 1) !== step) {
+    return { message: "Reload guided setup to continue from your saved step." };
+  }
+  const issue = await setupIssue(business.id, step);
+  if (issue) return { message: issue };
+  const update = client.from("businesses").update({ setup_step: step + 1 }).eq("id", business.id);
+  const { data, error } = await (business.setup_step === null ? update.is("setup_step", null) :
+    update.eq("setup_step", step)).select("id").maybeSingle();
+  if (error || !data) return { message: "Couldn't save your progress. Reload and try again." };
+  revalidatePath("/pro", "layout");
+  redirect("/pro/setup");
+}
+
+export async function publishSetup(_: ActionState, form: FormData): Promise<ActionState> {
+  const visibility = z.enum(["public", "invite_only"]).safeParse(form.get("visibility"));
+  if (!visibility.success) return { message: "Choose who can open your booking page." };
+  const business = await getOwnBusiness();
+  if (business?.setup_step !== 6) return { message: "Finish guided setup before publishing." };
+  const result = await changePublication("published", visibility.data);
+  if (result.ok) redirect("/pro");
+  return result;
 }

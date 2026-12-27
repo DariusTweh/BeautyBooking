@@ -5,11 +5,12 @@ import type { ActionState } from "@/lib/action-state";
 
 type Action = (state: ActionState, form: FormData) => Promise<ActionState>;
 
-export function ActionForm({ action, children, resetOnSuccess = false, className }: {
+export function ActionForm({ action, children, resetOnSuccess = false, className, id }: {
   action: Action;
   children: (state: ActionState, pending: boolean) => ReactNode;
   resetOnSuccess?: boolean;
   className?: string;
+  id?: string;
 }) {
   const [state, dispatch, pending] = useActionState(action, { message: "" });
   const form = useRef<HTMLFormElement>(null);
@@ -22,7 +23,7 @@ export function ActionForm({ action, children, resetOnSuccess = false, className
   }, [state, resetOnSuccess]);
 
   return (
-    <form ref={form} action={dispatch} className={className || "stack"} onSubmit={(event) => {
+    <form id={id} ref={form} action={dispatch} className={className || "stack"} onSubmit={(event) => {
       event.preventDefault();
       const data = new FormData(event.currentTarget);
       startTransition(() => dispatch(data));

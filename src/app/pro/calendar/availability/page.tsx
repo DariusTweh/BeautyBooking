@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Form from "next/form";
-import { RemoveScheduleWindow, ScheduleWindowForm, SchedulingSettingsForm } from "@/components/scheduling-forms";
+import { RemoveScheduleException, ScheduleWindowForm, SchedulingSettingsForm } from "@/components/scheduling-forms";
 import { addDays, localDate, slotTime, wallTime } from "@/lib/booking-format";
 import { getOwnBusiness, requireIdentity } from "@/lib/session";
 import { bookingDate } from "@/lib/booking-validation";
 import { duration } from "@/lib/format";
+import { ScheduleTimezone, TimeOff, WeeklyHours } from "@/components/weekly-hours";
+import { suggestedScheduleZone } from "@/lib/stylist-setup";
 import { weeklyServiceFit } from "@/lib/weekly-service-fit";
 
 export const metadata: Metadata = { title: "Manage availability" };
-const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export default async function Availability({ searchParams }: { searchParams: Promise<{ sampleService?: string; sampleDate?: string }> }) {
   const business = await getOwnBusiness();
@@ -37,17 +38,25 @@ export default async function Availability({ searchParams }: { searchParams: Pro
   const sample = selectedService ? await client.rpc("stylist_example_slots", {
     wanted_service: selectedService.id, local_day: sampleDate,
   }) : null;
+  const suggestion = suggestedScheduleZone(business.city, business.region);
+  const weekly = rules.data.map(({ weekday, opens, closes }) => ({ weekday, opens, closes }))
+    .sort((a, b) => a.weekday - b.weekday || a.opens - b.opens || a.closes - b.closes);
+
   return <>
-    <Link className="back-link" href="/pro/calendar">← Back to calendar</Link>
-    <div><h1>Availability</h1><p className="muted">Hours are in {business.timezone.replaceAll("_", " ")}. Existing holds and confirmed appointments keep their time.</p></div>
+    <header className="workspace-heading">
+      <div><h1>Availability</h1><p className="muted">Schedule time zone · {business.timezone.replaceAll("_", " ")}</p></div>
+      {business.status === "draft" && <Link className="button secondary" href="/pro/setup">Resume setup</Link>}
+    </header>
     <section className="panel stack">
       <h2>Weekly hours</h2>
-      {!rules.data.length && <p className="muted">Add hours before customers can choose a time.</p>}
-      {rules.data.map((rule) => <div key={rule.id} className="booking-summary result">
-        <p>{weekdays[rule.weekday]} · {wallTime(rule.opens)} to {wallTime(rule.closes)}</p>
-        <RemoveScheduleWindow id={rule.id} rule />
-      </div>)}
-      <ScheduleWindowForm weekday today={today} />
+      {suggestion && suggestion !== business.timezone && <p role="status">
+        Your business is in {business.city}, {business.region}. Review your schedule time zone. The local time zone is {suggestion}.
+      </p>}
+      <details open={!!suggestion && suggestion !== business.timezone || undefined}><summary>Change schedule time zone</summary>
+        <div className="details-body"><ScheduleTimezone key={business.timezone} timezone={business.timezone}
+          suggested={suggestion} timezones={[...new Set(["UTC", business.timezone, ...Intl.supportedValuesOf("timeZone")])]} /></div>
+      </details>
+      <WeeklyHours key={business.timezone} rules={weekly} timezone={business.timezone} />
     </section>
     <section className="panel stack" aria-labelledby="example-times">
       <h2 id="example-times">Check appointment times</h2>
@@ -82,14 +91,15 @@ export default async function Availability({ searchParams }: { searchParams: Pro
       </>}
     </section>
     <section className="panel stack">
-      <h2>Date exceptions</h2>
+      <h2>Time off and date exceptions</h2>
+      <details><summary>Block a date range</summary><div className="details-body"><TimeOff today={today} timezone={business.timezone} /></div></details>
       <p className="muted">Replace weekly hours for a date or block the full day. An exception also overrides overnight hours carried into that date.</p>
       {!exceptions.data.length && <p className="muted">No date exceptions.</p>}
       {exceptions.data.map((exception) => <div key={exception.id} className="booking-summary result">
         <p>{exception.local_date} · {exception.closed ? "Closed" : `${wallTime(exception.opens)} to ${wallTime(exception.closes)}`}</p>
-        <RemoveScheduleWindow id={exception.id} rule={false} />
+        <RemoveScheduleException id={exception.id} />
       </div>)}
-      <ScheduleWindowForm weekday={false} today={today} />
+      <details><summary>Change hours for a date</summary><div className="details-body"><ScheduleWindowForm today={today} /></div></details>
     </section>
     <section className="panel stack">
       <h2 id="booking-policies" tabIndex={-1}>Quote and cancellation settings</h2>

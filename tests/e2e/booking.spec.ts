@@ -36,14 +36,16 @@ async function makeProfessional(page: Page, request: APIRequestContext, visibili
   await expect(page.getByRole("button", { name: "Return to draft" })).toBeVisible();
   await page.goto("/pro/services");
   await page.getByLabel("Service name").fill("Protective twists");
-  await page.getByLabel("Labor price (USD)").fill("75.50");
-  await page.getByLabel("Materials price (USD)").fill("11");
+  await page.getByLabel("Total price (USD)").fill("86.50");
+  await page.getByText("Details and advanced options").click();
+  await page.getByLabel("Materials within total (USD)").fill("11");
   await page.getByLabel("Buffer after appointment (minutes)").fill("15");
   await page.getByLabel("Add-on (optional)").fill("Curly ends\nHair included on request");
   await page.getByRole("button", { name: "Add service" }).click();
   await expect(page.getByRole("article", { name: "Protective twists" })).toBeVisible();
   await page.goto("/pro/calendar/availability");
-  const exceptions = page.getByRole("heading", { name: "Date exceptions" }).locator("..");
+  const exceptions = page.getByRole("heading", { name: "Time off and date exceptions" }).locator("..");
+  await exceptions.getByText("Change hours for a date").click();
   await exceptions.getByLabel("Exception date").fill(day);
   await exceptions.getByRole("button", { name: "Save date exception" }).click();
   await expect(exceptions.getByText(`${day} · 9:00 AM to 5:00 PM`)).toBeVisible();
@@ -197,7 +199,7 @@ test("hosted-style sandbox payment UI exposes the quote breakdown and checkout e
   await enrollSandboxSeller(pro.slug, `acct_UI${pro.suffix.replaceAll("-", "")}`);
   await owner.goto("/pro/earnings");
   await expect(owner.getByRole("heading", { name: "Earnings" })).toBeVisible();
-  await expect(owner.getByRole("heading", { name: "Transaction history" })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "Appointment payments" })).toBeVisible();
   const customerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const customer = await customerContext.newPage();
   try {

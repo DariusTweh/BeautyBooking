@@ -2,7 +2,8 @@
 
 import { createStylistDraft } from "@/app/pro/actions";
 import type { ActionState } from "@/lib/action-state";
-import { specialtyOptions, workLocationOptions } from "@/lib/stylist-setup";
+import { useState } from "react";
+import { suggestedScheduleZone, specialtyOptions, workLocationOptions } from "@/lib/stylist-setup";
 import { ActionForm, Field, SelectField, Submit } from "./forms";
 
 export function SpecialtyFields({ state, workLocation, specialty, required = false }: {
@@ -24,6 +25,10 @@ export function SpecialtyFields({ state, workLocation, specialty, required = fal
 }
 
 export function StylistSetupForm({ timezones }: { timezones: string[] }) {
+  const [city, setCity] = useState("");
+  const [region, setRegion] = useState("");
+  const [zone, setZone] = useState("");
+  const suggested = suggestedScheduleZone(city, region);
   return <ActionForm action={createStylistDraft}>
     {(state, pending) => <>
       <div className="form-grid">
@@ -32,13 +37,14 @@ export function StylistSetupForm({ timezones }: { timezones: string[] }) {
       <Field label="Business or display name" name="name" required maxLength={100} state={state}
         hint="You can change this name later in Profile settings." />
       <div className="form-grid">
-        <Field label="City" name="city" required maxLength={80} state={state} />
-        <Field label="State or region" name="region" required maxLength={80} state={state} />
+        <Field label="City" name="city" required maxLength={80} state={state} value={city} onChange={event => setCity(event.target.value)} />
+        <Field label="State or region" name="region" required maxLength={80} state={state} value={region} onChange={event => setRegion(event.target.value)} />
       </div>
-      <SelectField label="Time zone" name="timezone" defaultValue="" required state={state}>
+      <SelectField label="Time zone" name="timezone" value={zone} onChange={event => setZone(event.target.value)} required state={state}>
         <option value="">Choose the time zone for appointments</option>
         {timezones.map((zone) => <option key={zone} value={zone}>{zone.replaceAll("_", " ")}</option>)}
       </SelectField>
+      {suggested && zone !== suggested && <button type="button" className="button secondary" onClick={() => setZone(suggested)}>Use {suggested}</button>}
       <Submit pending={pending}>Open workspace</Submit>
     </>}
   </ActionForm>;

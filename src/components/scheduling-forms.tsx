@@ -5,21 +5,15 @@ import { changeSchedule, createInvitation, revokeInvitation } from "@/app/pro/sc
 import { schedulingTerms } from "@/lib/booking-format";
 import { ActionForm, Field, SelectField, Submit, TextAreaField } from "./forms";
 
-const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
-export function ScheduleWindowForm({ weekday, today }: { weekday: boolean; today: string }) {
+export function ScheduleWindowForm({ today }: { today: string }) {
   const [closed, setClosed] = useState(false);
   return <ActionForm action={changeSchedule}>
     {(state, pending) => <>
-      <input type="hidden" name="operation" value={weekday ? "weekly" : closed ? "closed" : "override"} />
-      {weekday ? <SelectField label="Day of week" name="weekday" defaultValue="1" state={state}>
-        {weekdays.map((day, index) => <option key={day} value={index}>{day}</option>)}
-      </SelectField> : <>
-        <Field label="Exception date" type="date" name="day" required defaultValue={today} state={state} />
-        <label className="check-label"><input type="checkbox" checked={closed} onChange={(event) => setClosed(event.target.checked)} />
-          Closed all day
-        </label>
-      </>}
+      <input type="hidden" name="operation" value={closed ? "closed" : "override"} />
+      <Field label="Exception date" type="date" name="day" required defaultValue={today} state={state} />
+      <label className="check-label"><input type="checkbox" checked={closed} onChange={(event) => setClosed(event.target.checked)} />
+        Closed all day
+      </label>
       {!closed && <>
         <div className="form-grid">
           <Field label="Opens" name="opens" type="time" required defaultValue="09:00" state={state} />
@@ -27,17 +21,17 @@ export function ScheduleWindowForm({ weekday, today }: { weekday: boolean; today
         </div>
         <label className="check-label"><input name="overnight" type="checkbox" /> Closes next day</label>
       </>}
-      <Submit pending={pending}>{weekday ? "Add weekly hours" : "Save date exception"}</Submit>
+      <Submit pending={pending}>Save date exception</Submit>
     </>}
   </ActionForm>;
 }
 
-export function RemoveScheduleWindow({ id, rule }: { id: string; rule: boolean }) {
+export function RemoveScheduleException({ id }: { id: string }) {
   return <ActionForm action={changeSchedule}>
     {(_, pending) => <>
-      <input type="hidden" name="operation" value={rule ? "remove_weekly" : "remove_exception"} />
+      <input type="hidden" name="operation" value="remove_exception" />
       <input type="hidden" name="id" value={id} />
-      <Submit pending={pending} className="button secondary">{rule ? "Remove hours" : "Remove exception"}</Submit>
+      <Submit pending={pending} className="button secondary">Remove exception</Submit>
     </>}
   </ActionForm>;
 }
