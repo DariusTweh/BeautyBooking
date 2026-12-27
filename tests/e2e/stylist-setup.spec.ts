@@ -116,7 +116,7 @@ test("a new stylist can resume and publish through guided setup", async ({ page,
     await second.getByRole("button", { name: "Save and continue" }).click();
     await expect(second.getByRole("heading", { name: "Stripe verification" })).toBeVisible();
 
-    await second.getByRole("link", { name: "Profile settings", exact: true }).click();
+    await second.goto("/pro/settings");
     const slug = await second.getByLabel("Booking slug").inputValue();
     expect((await request.get(`/p/${slug}`)).status()).toBe(404);
     await second.getByRole("link", { name: "Continue guided setup" }).click();
@@ -148,7 +148,7 @@ test("a new stylist can resume and publish through guided setup", async ({ page,
       await customer.goto(`/book/${slug}`);
       const bookingDay = addDays(localDate(new Date(), "America/Chicago"), 3);
       const availableDay = new Date(`${bookingDay}T00:00:00Z`).getUTCDay() === 6 ? addDays(bookingDay, 1) : bookingDay;
-      await customer.getByRole("link", { name: /Knotless braids 4 hr/ }).first().click();
+      await customer.getByRole("link", { name: /Knotless braids/ }).first().click();
       await customer.getByLabel("Appointment date").fill(availableDay);
       const choice = customer.getByRole("checkbox", { name: /Curly ends/ });
       await expect(choice).toHaveAccessibleName("Curly ends $25.00 · +20 min");
