@@ -10,9 +10,10 @@ export const metadata: Metadata = { title: "Booking help" };
 
 export default function Help() {
   return <CustomerPage>
-    <PageHero crumbs={[{ label: "Home", href: "/" }, { label: "Help" }]} title="Booking help"
+    <PageHero crumbs={[{ label: "Home", href: "/" }, { label: "Help" }]} title="How Favored works"
       description="Find answers about requests, quotes, changes, and payments." />
-    <Section tone="subtle">
+    <Method />
+    <Section id="booking-help" tone="subtle" className="scroll-mt-36">
       <div className="flex flex-col gap-6 md:gap-10">
         <SectionHeader title="Your appointment" />
         <div>
@@ -21,10 +22,11 @@ export default function Help() {
           <FaqItem question="Where can I request a change or get help?" answer="Open your appointment to see the available changes, messages, and support options." last />
         </div>
         <div className="flex flex-wrap gap-3">
-          <Button href="/account">Your appointments</Button><Button href="/booking-policies" type="secondary">Booking policies</Button>
+          <Button href="/account">Your appointments</Button>
+          <Button href="/booking-policies" type="secondary">Booking policies</Button>
+          <Button href="/trust-and-protection" type="link" className="min-h-11">Trust and protection</Button>
         </div>
       </div>
     </Section>
-    <Method />
   </CustomerPage>;
 }
