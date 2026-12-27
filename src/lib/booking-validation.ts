@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { price, rowId, slug } from "./validation.ts";
 
-export const bookingAddOnId = z.union([rowId, z.string().regex(/^[a-f0-9]{16}$/)]);
+export const bookingAddOnId = z.string().regex(/^[a-f0-9]{16}$/);
 export const bookingDate = z.iso.date();
 export const bookingInstant = z.iso.datetime({ offset: true });
 export const inviteToken = z.string().regex(/^[0-9a-f]{64}$/);
@@ -50,7 +50,7 @@ export function scheduleWindow(data: { opens: number; closes: number; overnight?
 }
 
 export function safeBookingPath(value: string) {
-  if (value.length > 900 || !value.startsWith("/")) return null;
+  if (value.length > 400 || !value.startsWith("/")) return null;
   const [pathname, query, extra] = value.split("?");
   if (extra !== undefined || pathname.includes("#")) return null;
   const parts = pathname.split("/");
@@ -75,7 +75,7 @@ export function safeBookingPath(value: string) {
   if (service.success && date.success) {
     const time = bookingInstant.safeParse(params.get("time"));
     if (time.success) valid.set("time", time.data);
-    for (const extra of [...new Set(params.getAll("extra"))].slice(0, 12)) {
+    for (const extra of [...new Set(params.getAll("extra"))].slice(0, 6)) {
       if (bookingAddOnId.safeParse(extra).success) valid.append("extra", extra);
     }
   }

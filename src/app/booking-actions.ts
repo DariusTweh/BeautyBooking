@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { invalid, type ActionState } from "@/lib/action-state";
 import { bookingAddOnId, bookingInput, inviteToken, quoteInput, transitionInput } from "@/lib/booking-validation";
-import { bookingAddOnOptions, requestedOptionNote } from "@/lib/booking-add-ons";
+import { bookingAddOns, requestedAddOnNote } from "@/lib/booking-add-ons";
 import { requireIdentity } from "@/lib/session";
 import { rowId, slug } from "@/lib/validation";
 import { enforcePilotBooking } from "@/lib/pilot";
@@ -38,17 +38,14 @@ export async function makeBookingRequest(
   let intake = parsed.data.intake;
   const extras = [...new Set(form.getAll("extra"))];
   if (extras.length) {
-    if (extras.length > 12 || extras.some(extra => !bookingAddOnId.safeParse(extra).success)) {
+    if (extras.length > 6 || extras.some(extra => !bookingAddOnId.safeParse(extra).success)) {
       return { message: "Review the available add-ons before sending this request." };
     }
-    const [menu, priced] = await Promise.all([
-      client.rpc("booking_menu", { wanted_slug: pageSlug, private_link: privateLink }),
-      client.rpc("booking_menu_add_ons", { wanted_slug: pageSlug, wanted_service: serviceId, private_link: privateLink }),
-    ]);
+    const menu = await client.rpc("booking_menu", { wanted_slug: pageSlug, private_link: privateLink });
     const service = menu.data?.find(item => item.service_id === serviceId);
-    const selected = service ? bookingAddOnOptions(service.description, priced.data ?? []).filter(option => extras.includes(option.id)) : [];
+    const selected = service ? bookingAddOns(service.description).filter(option => extras.includes(option.id)) : [];
     if (selected.length !== extras.length) return { message: "The service add-ons have changed. Go back and choose from the current list." };
-    intake = [requestedOptionNote(selected), intake].filter(Boolean).join("\n\n");
+    intake = [requestedAddOnNote(selected.map(option => option.name)), intake].filter(Boolean).join("\n\n");
     if (intake.length > 1200) return { message: "Shorten your notes so the add-ons and notes fit in the request." };
   }
   const { data, error } = await client.rpc("booking_request_create", {

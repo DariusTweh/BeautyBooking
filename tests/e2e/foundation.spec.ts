@@ -129,12 +129,12 @@ test("a real email-confirmed account creates, publishes and manages its own menu
   await page.getByRole("link", { name: "More", exact: true }).click();
   await page.getByRole("link", { name: "Services", exact: true }).click();
   await page.getByLabel("Service name").fill("Cedar twists");
-  await page.getByLabel("Total price (USD)").fill("42.001");
+  await page.getByLabel("Labor price (USD)").fill("42.001");
   await page.getByRole("button", { name: "Add service" }).click();
-  await expect(page.getByText("Enter a total price, valid materials cost and duration.")).toBeVisible();
-  await page.getByLabel("Total price (USD)").fill("110.25");
-  await page.getByText("Details and advanced options").click();
-  await page.getByLabel("Materials within total (USD)").fill("15");
+  await expect(page.getByText("Check the highlighted fields.")).toBeVisible();
+  await page.getByLabel("Labor price (USD)").fill("95.25");
+  await page.getByLabel("Materials price (USD)").fill("15");
+  await page.getByLabel("Booking mode").selectOption("instant");
   await page.getByRole("button", { name: "Add service" }).click();
   const service = page.getByRole("article", { name: "Cedar twists" });
   await expect(service).toContainText("$110.25");
@@ -169,14 +169,11 @@ test("a real email-confirmed account creates, publishes and manages its own menu
 
   await page.getByRole("link", { name: "More", exact: true }).click();
   await page.getByRole("link", { name: "Services", exact: true }).click();
-  const edit = service.getByText("Edit service", { exact: true });
-  await edit.click();
-  const editor = edit.locator("..");
-  await editor.getByRole("textbox", { name: "Total price (USD)" }).fill("115");
-  await editor.getByText("Details and advanced options").click();
-  await editor.getByLabel("Status").selectOption("false");
+  await service.getByText("Edit service", { exact: true }).click();
+  await service.getByLabel("Labor price (USD)").fill("100");
+  await service.getByLabel("Status").selectOption("false");
   await service.getByRole("button", { name: "Save service" }).click();
-  await expect(service).toContainText("$115.00 · 1 hr · Inactive");
+  await expect(service).toContainText("$115.00 · Inactive");
   const response = await request.get(`/p/${slug}`);
   expect(await response.text()).not.toContain("Cedar twists");
   await service.getByText("Delete service", { exact: true }).click();

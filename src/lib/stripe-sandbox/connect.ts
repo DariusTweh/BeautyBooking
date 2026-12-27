@@ -108,8 +108,8 @@ export async function findSandboxConnectedAccount(stripe: Stripe, config: Sandbo
 }
 
 export async function createSandboxOnboardingLink(stripe: Stripe, accountId: string, origin: string) {
-  const refresh = new URL("/pro/settings/payments?connect=refresh", origin).href;
-  const returned = new URL("/pro/settings/payments?connect=return", origin).href;
+  const refresh = new URL("/pro/earnings?connect=refresh", origin).href;
+  const returned = new URL("/pro/earnings?connect=return", origin).href;
   try {
     const link = await stripe.v2.core.accountLinks.create({
       account: accountId,
@@ -125,7 +125,7 @@ export async function createSandboxOnboardingLink(stripe: Stripe, accountId: str
 }
 
 export async function createSandboxDashboardLink(stripe: Stripe, accountId: string, origin: string) {
-  const refresh = new URL("/pro/settings/payments?connect=dashboard-refresh", origin).href;
+  const refresh = new URL("/pro/earnings?connect=dashboard-refresh", origin).href;
   try {
     const link = await stripe.v2.core.accountLinks.create({
       account: accountId,

@@ -1,85 +1,126 @@
+import { loadEarnings } from "@/lib/stripe-sandbox/earnings";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { Metric, WorkspaceHeading, WorkspacePanel } from "@/components/workspace/ui";
 import { approveInstantQuote, requestInstantQuote } from "@/app/stripe-sandbox-actions";
-import { bookingTime, localDate } from "@/lib/booking-format";
+import { bookingTime } from "@/lib/booking-format";
 import { money } from "@/lib/format";
 import { getOwnBusiness } from "@/lib/session";
-import { sandboxConfig } from "@/lib/stripe-sandbox/config";
-import { loadEarnings } from "@/lib/stripe-sandbox/earnings";
-
-const payoutStatus: Record<string, string> = {
-  reserved: "Queued", pending: "Pending", in_transit: "In transit", paid: "Paid",
-  failed: "Failed", canceled: "Canceled", review: "Under review",
-};
+import { sandboxConfig, sandboxPublishableKey } from "@/lib/stripe-sandbox/config";
+import { caseLabels, readTrust, trustLabel } from "@/lib/trust";
+import { SandboxSellerDashboard } from "@/components/sandbox-seller-dashboard";
+import { SandboxConnectPanel } from "@/components/sandbox-connect-panel";
 
 export default async function Earnings({ searchParams }: { searchParams: Promise<{ cashout?: string; notice?: string; connect?: string }> }) {
-  const [business, query] = await Promise.all([getOwnBusiness(), searchParams]);
-  if (!business) return <><h1>Earnings</h1><Link href="/pro/setup">Set up your business</Link></>;
-  if (query.connect) redirect(`/pro/settings/payments?connect=${encodeURIComponent(query.connect)}`);
+  const business = await getOwnBusiness();
+  const query = await searchParams;
+  if (!business) return <><WorkspaceHeading title="Earnings" /><WorkspacePanel title="Set up your workspace">
+    <p>Create a business before connecting payments.</p><Link href="/pro/setup" className="button">Start stylist setup</Link>
+  </WorkspacePanel></>;
+  let config: ReturnType<typeof sandboxConfig>;
   try {
-    const config = sandboxConfig();
-    if (!config) return <><h1>Earnings</h1><p>Sandbox payments are disabled in this environment.</p></>;
-    const data = await loadEarnings(config, business.id, query.cashout);
-    const entries = [
-      ["Available for payout", data.available === null ? "Unavailable" : money(data.available), "Settled booking funds eligible for payout."],
-      ["Pending settlement", money(data.pending), "Booking funds waiting for processing or transfer settlement. Fees may still apply."],
-      ["Deposits held until appointment completion", money(data.held), "Deposits collected for appointments that are still open."],
-      ["Net earnings", money(data.net), "Released booking funds after processing fees, commission, reversals and recorded payout fees."],
-    ];
+    config = sandboxConfig();
+  } catch (error) {
+    console.error("[sandbox-earnings-config]", error instanceof Error ? error.message : "Unknown configuration error");
     return <>
-      <header className="workspace-heading"><div><h1>Earnings</h1><p className="muted">Sandbox payments</p></div>
-        <Link href="/pro/settings/payments" className="button secondary">Payment settings</Link>
-      </header>
-      {!data.seller && <p>Connect Stripe in Payment settings to receive sandbox payments.</p>}
-      {(!data.historyVerified || data.available === null) && <p role="status">Stripe is temporarily unavailable. Some balances or payout statuses could not be verified.</p>}
-      <dl className="earnings-grid">
-        {entries.map(([label, value, detail]) => <div key={label}><dt>{label}</dt><dd>{value}</dd><p>{detail}</p></div>)}
-      </dl>
+      <Link className="back-link" href="/pro/calendar">← Back to calendar</Link>
+      <h1>Sandbox earnings</h1>
       <section className="panel stack">
-        <h2>Next scheduled payout</h2>
-        <p>{data.next?.arrival ? `${money(data.next.amount)} · Estimated arrival ${data.next.arrival.toISOString().slice(0, 10)}` : "No confirmed arrival date yet."}</p>
-        {data.processing > 0 && <p>{money(data.processing)} from completed appointments is awaiting release.</p>}
-        {data.review > 0 && <p>{money(data.review)} is under review. <Link href="/pro/trust">View booking restrictions</Link>.</p>}
-        {data.seller?.active === false || data.seller?.paused_reason ? <p>Payouts are paused. Check Payment settings for details.</p> : null}
-        {query.notice === "unavailable" && <p role="status">An instant payout is unavailable. Request an updated quote when your destination and funds are eligible.</p>}
-        {query.notice === "queued" && <p role="status">Test payout requested. It is pending provider processing.</p>}
-        {data.seller?.instant_destination && !data.seller.paused_reason && config.instantCap > 0 && !data.quote &&
-          <form action={requestInstantQuote}><button className="button secondary">Check instant cashout</button></form>}
-        {data.quote && <div className="stack">
-          <p>{money(data.quote.gross)} eligible · {money(data.quote.fee)} processor cost · {money(data.quote.net)} estimated receipt.</p>
-          <p>{data.quote.destination_last4 ? `Stripe test destination ending in ${data.quote.destination_last4}` : "Eligible Stripe test destination"}</p>
-          <p>Stripe will report the payout arrival estimate after initiation. Timing can vary.</p>
-          <form action={approveInstantQuote.bind(null, data.quote.id)} className="stack">
-            <label className="check-label"><input type="checkbox" name="cashout-consent" required /> I agree to this sandbox cashout amount and fee.</label>
-            <button className="button">Request sandbox instant payout</button>
-          </form>
-        </div>}
-      </section>
-      <section className="panel stack">
-        <h2>Payout history</h2>
-        {!data.history.length && <p>{data.historyVerified ? "No payouts yet." : "Payout history could not be verified."}</p>}
-        <ul className="workspace-list">{data.history.map(item => <li key={item.id}>
-          <div><strong>{money(item.amount)}</strong> · {item.method === "instant" ? "Instant" : "Standard"} payout
-            <p className="muted small">{localDate(item.created, business.timezone)}{item.bookingLinked ? "" : " · Stripe account payout · booking link unavailable"}</p>
-          </div>
-          <span className="status">{payoutStatus[item.status] ?? item.status}</span>
-        </li>)}</ul>
-      </section>
-      <section className="panel stack">
-        <h2>Appointment payments</h2>
-        {!data.charges.length && <p>No appointment payments yet.</p>}
-        <ul className="workspace-list">{data.charges.map(item => <li key={item.id}>
-          <div><Link href={`/pro/appointments/${item.booking_id}`}>{item.phase === "deposit" ? "Deposit and protection" : "Remaining balance"}</Link>
-            <p className="muted small">{bookingTime(item.recorded_at.toISOString(), business.timezone)} · {item.disposition.replaceAll("_", " ")}</p>
-          </div>
-          <div>{money(item.gross)}{item.external_refunded > 0 && <p>{money(item.external_refunded)} refunded</p>}
-            {item.receipt_url && <a href={item.receipt_url} target="_blank" rel="noreferrer">Receipt</a>}
-          </div>
-        </li>)}</ul>
+        <h2>Sandbox setup needs attention</h2>
+        <p role="status">Stripe sandbox settings are invalid for this deployment. Earnings and onboarding will be available once the staging configuration is corrected.</p>
       </section>
     </>;
-  } catch (error) {
-    console.error("[sandbox-earnings-load]", error instanceof Error ? error.name : "Unknown error");
-    return <><h1>Earnings</h1><p role="status">Payment records are temporarily unavailable. Refresh to try again.</p><Link href="/pro/settings/payments">Payment settings</Link></>;
   }
+  if (!config) return <><h1>Sandbox earnings</h1><section className="panel stack"><p>Stripe sandbox payments are disabled for this staging environment.</p></section></>;
+  let data: Awaited<ReturnType<typeof loadEarnings>>;
+  try {
+    data = await loadEarnings(config, business.id, query);
+  } catch (error) {
+    console.error("[sandbox-earnings-load]", error instanceof Error ? error.message.slice(0, 180) : "unknown error");
+    return <><h1>Sandbox earnings</h1><section className="panel stack"><h2>Payment data unavailable</h2>
+      <p role="status">We could not load sandbox payment data. Refresh this page; if it continues, confirm the hosted database migration and worker connection.</p>
+      <SandboxConnectPanel status="Payment readiness could not be checked." notice={query.connect} />
+    </section></>;
+  }
+  const publishableKey = sandboxPublishableKey();
+  const connectionStatus = !data.seller ? "Not connected" : data.seller.paused_reason ? "Action required" : data.seller.active ? "Ready" : "Onboarding incomplete";
+  const connectionReason = data.seller?.paused_reason ?? (data.seller?.active
+    ? "Ready for Stripe sandbox payments and standard payouts."
+    : "Create a Stripe sandbox account to enable payment-required bookings.");
+  const trust = data.seller ? await readTrust("professional", business.id) : { restrictedCases: [], providerRestrictions: [] };
+  return <>
+    <WorkspaceHeading title="Earnings" description="Stripe sandbox · USD" />
+    <div className="ws-metrics ws-earnings-metrics">
+      <Metric icon="earnings" label="Gross service collected" value={money(data.grossService)} note="Individual deposits and balances before refunds and fees" />
+      <Metric icon="requests" label="Customer payments" value={money(data.captured)} note="After refunds, including booking fees" />
+      <Metric icon="clock" label="Pending release" value={money(data.pending)} note={`${money(data.held)} separately held until completion`} />
+      <Metric icon="earnings" label="Released funds" value={money(data.available)} note="Before Stripe payout eligibility checks" />
+      <Metric icon="overview" label="Paid out" value={money(data.paidOut)} note="Provider marked paid" />
+    </div>
+    <section className="panel stack">
+      <h2>Payment readiness</h2>
+      <p><strong>{connectionStatus}</strong> · {connectionReason}</p>
+      {!data.seller && <SandboxConnectPanel status="No Stripe sandbox account is associated yet." notice={query.connect} />}
+      {data.seller && <SandboxConnectPanel accountId={data.seller.account_id} status={connectionReason} notice={query.connect} ready={data.seller.active && !data.seller.paused_reason} />}
+    </section>
+    {!data.seller ? <section className="panel stack"><h2>Sandbox payout history</h2><p>No sandbox payouts yet.</p></section> : <>
+    <section className="panel stack">
+      <h2>Payout controls</h2>
+      {data.seller.paused_reason && <p role="status">{data.seller.paused_reason}</p>}
+      {trust.restrictedCases.length > 0 && <div>
+        <p>Payouts for these appointments are restricted while their cases are reviewed.</p>
+        <ul>{trust.restrictedCases.map(item => <li key={item.id}>
+          <Link href={`/support/${item.id}`}>{caseLabels[item.kind]}</Link> · {trustLabel(item.status)}
+        </li>)}</ul>
+      </div>}
+      {trust.providerRestrictions.length > 0 && <ul>{trust.providerRestrictions.map(item => <li key={`${item.booking}-${item.reason}`}>
+        <Link href={`/pro/appointments/${item.booking}`}>{item.reason}</Link>
+      </li>)}</ul>}
+      <p>Standard sandbox payouts run on the configured schedule when funds are eligible. The platform adds no standard cashout fee.</p>
+      <p className="muted small">Standard payout control: once funds are settled, released and eligible, the protected worker schedules the payout automatically. Pending or disputed funds cannot be requested manually.</p>
+      {query.notice === "unavailable" && <p role="status">An instant payout is unavailable. Request an updated quote when your destination and funds are eligible.</p>}
+      {query.notice === "queued" && <p role="status">Test payout requested. It is pending provider processing.</p>}
+      {data.seller.instant_destination && !data.seller.paused_reason && config.instantCap > 0 && !data.quote &&
+        <form action={requestInstantQuote}><button className="button secondary">Check instant cashout</button></form>}
+      {data.quote && <div className="stack">
+        <p>{money(data.quote.gross)} eligible · {money(data.quote.fee)} processor cost · {money(data.quote.net)} estimated receipt.</p>
+        <p>{data.quote.destination_last4 ? `Stripe test destination ending in ${data.quote.destination_last4}` : "Eligible Stripe test destination"}</p>
+        <p>Stripe will report the payout arrival estimate after initiation. Timing can vary.</p>
+        <form action={approveInstantQuote.bind(null, data.quote.id)} className="stack">
+          <label className="check-label"><input type="checkbox" name="cashout-consent" required /> I agree to this sandbox cashout amount and fee.</label>
+          <button className="button">Request sandbox instant payout</button>
+        </form>
+      </div>}
+    </section>
+    <section className="panel stack">
+      <h2>Transaction history</h2>
+      {!data.charges.length && <p>No sandbox transactions yet.</p>}
+      {!!data.charges.length && <ul className="unlisted ws-bookings">{data.charges.map(item => <li key={item.id} className="ws-ledger-row">
+        <div><strong>{item.phase === "deposit" ? "Deposit and booking fee" : "Remaining balance"}</strong>
+          <p className="small muted">{bookingTime(item.recorded_at.toISOString(), business.timezone)} · {item.disposition.replaceAll("_", " ")}</p>
+          <Link href={`/pro/appointments/${item.booking_id}`}>Booking {item.booking_id.slice(0, 8).toUpperCase()}</Link>
+          {item.receipt_url && <> · <a href={item.receipt_url} target="_blank" rel="noreferrer">Receipt</a></>}
+        </div>
+        <div><strong>{money(item.gross)} gross</strong>
+          {item.external_refunded > 0 && <p className="small">{money(item.external_refunded)} refunded</p>}
+          {item.seller_net != null && <p className="small">{money(item.seller_net)} net · {money(item.service_processing ?? 0)} processing
+            {!!item.commission && ` · ${money(item.commission)} adjustment`}{!!item.reversed && ` · ${money(item.reversed)} reversed`}</p>}
+        </div>
+      </li>)}</ul>}
+    </section>
+    {publishableKey && data.seller.active && !data.seller.paused_reason && business.status !== "suspended" &&
+      <SandboxSellerDashboard key={data.seller.account_id} publishableKey={publishableKey} />}
+    <section className="panel stack">
+      <h2>Sandbox payout history</h2>
+      {!data.payouts.length && <p>No sandbox payouts yet.</p>}
+      {!!data.payouts.length && <ul className="unlisted ws-bookings">{data.payouts.map(item => <li key={item.job_id} className="ws-ledger-row">
+        <div><strong>{item.method === "instant" ? "Instant payout" : "Standard payout"}</strong>
+          <p className="small muted">{bookingTime(item.created_at.toISOString(), business.timezone)}{item.destination_last4 && ` · Destination ending in ${item.destination_last4}`}</p>
+        </div>
+        <div><strong>{money(item.net)} · {item.status.replaceAll("_", " ")}</strong>
+          {item.arrival_at && (item.status === "pending" || item.status === "in_transit") &&
+            <p className="small muted">Stripe estimate {bookingTime(item.arrival_at.toISOString(), business.timezone)}</p>}
+        </div>
+      </li>)}</ul>}
+    </section>
+    </>}</>;
 }

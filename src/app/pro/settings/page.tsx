@@ -19,7 +19,7 @@ export default async function Settings() {
       <WorkspaceHeading title="Settings" description="Manage your business, booking rules, and account." />
       <div className="ws-split">
         <WorkspacePanel title="Working hours and policies"><TextLink href="/pro/calendar/availability">Manage working hours</TextLink><TextLink href="/pro/calendar/availability#booking-policies">Review booking policies</TextLink></WorkspacePanel>
-        <WorkspacePanel title="Account and payments"><TextLink href="/pro/notifications">Booking notifications</TextLink><TextLink href="/pro/settings/payments">Payment settings</TextLink><TextLink href="/pro/trust">Professional checks</TextLink><TextLink href="/account">Open customer account</TextLink></WorkspacePanel>
+        <WorkspacePanel title="Account and payments"><TextLink href="/pro/notifications">Booking notifications</TextLink><TextLink href="/pro/trust">Payments and professional checks</TextLink><TextLink href="/account">Open customer account</TextLink></WorkspacePanel>
       </div>
       <section className="panel stack">
         <h2>{business ? "Business details" : "Start a draft"}</h2>
@@ -32,9 +32,7 @@ export default async function Settings() {
           <section id="publication" className="panel stack">
             <h2>Publication</h2>
             <p>Status <strong className="status">{business.status}</strong></p>
-            {business.status === "draft" && business.setup_step !== null
-              ? <Link className="button" href="/pro/setup">Continue guided setup</Link>
-              : business.status !== "suspended" && <PublicationForm published={business.status === "published"} />}
+            {business.status !== "suspended" && <PublicationForm published={business.status === "published"} />}
           </section>
           <section className="panel stack" id="location-privacy">
             <h2>Location and address privacy</h2>

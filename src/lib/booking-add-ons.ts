@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { duration, money } from "./format";
 import { quoteAddOnPrefix } from "./service-templates";
 
 export function bookingAddOns(description: string) {
@@ -16,15 +15,4 @@ export function bookingAddOns(description: string) {
 
 export function requestedAddOnNote(names: string[]) {
   return names.length ? `Requested add-ons for the quote: ${names.join(", ")}` : "";
-}
-
-export function bookingAddOnOptions(description: string, priced: { id: string; name: string; price_cents: number; duration_minutes: number }[]) {
-  return [
-    ...priced.map(item => ({ id: item.id, name: item.name, detail: `${money(item.price_cents)} · +${duration(item.duration_minutes)}` })),
-    ...bookingAddOns(description).map(item => ({ ...item, detail: null })),
-  ];
-}
-
-export function requestedOptionNote(options: ReturnType<typeof bookingAddOnOptions>) {
-  return requestedAddOnNote(options.map(item => item.detail ? `${item.name} (${item.detail})` : item.name));
 }

@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { invalid, type ActionState } from "@/lib/action-state";
-import { bookingDate, parseSchedule, scheduleWindow } from "@/lib/booking-validation";
-import { getOwnBusiness, requireIdentity } from "@/lib/session";
-import { businessInput, rowId } from "@/lib/validation";
+import { parseSchedule, scheduleWindow } from "@/lib/booking-validation";
+import { requireIdentity } from "@/lib/session";
+import { rowId } from "@/lib/validation";
 
 export async function changeSchedule(_: ActionState, form: FormData): Promise<ActionState> {
   const { client } = await requireIdentity();
@@ -49,57 +49,4 @@ export async function revokeInvitation(id: string): Promise<ActionState> {
   if (error) return { message: "Couldn't revoke this invitation." };
   revalidatePath("/pro/invites");
   return { ok: true, message: "Invitation revoked." };
-}
-
-const weeklyWindows = z.array(z.object({
-  weekday: z.number().int().min(0).max(6),
-  opens: z.number().int().min(0).max(1439),
-  closes: z.number().int().min(1).max(2879),
-}).refine(item => item.closes > item.opens && item.closes <= item.opens + 1440)).max(70);
-
-export async function saveWeeklyHours(
-  previous: z.infer<typeof weeklyWindows>, timezone: string, _: ActionState, form: FormData,
-): Promise<ActionState> {
-  const { client } = await requireIdentity();
-  let windows: unknown;
-  try { windows = JSON.parse(String(form.get("windows"))); }
-  catch { return { message: "Enter valid opening and closing times." }; }
-  const parsed = weeklyWindows.safeParse(windows);
-  const expected = weeklyWindows.safeParse(previous);
-  if (!parsed.success || !expected.success) return { message: "Closing must follow opening. Select ‘Next day’ for overnight hours." };
-  if (new Set(parsed.data.map(({ weekday, opens, closes }) => `${weekday}/${opens}/${closes}`)).size !== parsed.data.length) {
-    return { message: "Remove duplicate work periods before saving." };
-  }
-  const { error } = await client.rpc("replace_weekly_hours", {
-    windows: parsed.data, previous: expected.data, expected_timezone: timezone,
-  });
-  if (error?.code === "40001") return { message: "Availability changed in another session. Reload before saving." };
-  if (error) return { message: "Couldn't save your weekly hours." };
-  revalidatePath("/pro", "layout");
-  return { ok: true, message: "Weekly hours saved." };
-}
-
-export async function saveTimeOff(timezone: string, _: ActionState, form: FormData): Promise<ActionState> {
-  const { client } = await requireIdentity();
-  const dates = z.object({ first_day: bookingDate, last_day: bookingDate }).safeParse(Object.fromEntries(form));
-  if (!dates.success || dates.data.last_day < dates.data.first_day) return { message: "Choose a start date and an end date in order." };
-  const { error } = await client.rpc("record_time_off", { ...dates.data, expected_timezone: timezone });
-  if (error?.code === "40001") return { message: "The time zone changed. Reload before saving time off." };
-  if (error) return { message: "Choose up to 366 days of time off starting today or later." };
-  revalidatePath("/pro", "layout");
-  return { ok: true, message: "Time off saved." };
-}
-
-export async function saveScheduleTimezone(_: ActionState, form: FormData): Promise<ActionState> {
-  const { client } = await requireIdentity();
-  const business = await getOwnBusiness();
-  if (!business || business.status === "suspended") return { message: "This workspace is unavailable." };
-  const timezone = businessInput.shape.timezone.safeParse(form.get("timezone"));
-  if (!timezone.success) return invalid(timezone.error);
-  if (form.get("confirm") !== "on") return { message: "Confirm how this change affects future availability." };
-  const { error, data } = await client.from("businesses").update({ timezone: timezone.data })
-    .eq("id", business.id).eq("timezone", String(form.get("previous"))).select("id").maybeSingle();
-  if (error || !data) return { message: "Couldn't update the time zone. Reload and try again." };
-  revalidatePath("/pro", "layout");
-  return { ok: true, message: "Schedule time zone saved. Existing reservations keep their booked times." };
 }
