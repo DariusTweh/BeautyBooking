@@ -123,6 +123,8 @@ try {
     const snapshots = async (page, name, heading) => {
       await page.getByRole("heading", { name: heading, level: 1 }).waitFor({ timeout: 15000 });
       await page.evaluate(() => document.fonts.ready);
+      const headingFont = await page.getByRole("heading", { name: heading, level: 1 }).evaluate(node => getComputedStyle(node).fontFamily);
+      assert.match(headingFont, /Satoshi/i, `${name} heading uses ${headingFont}`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       assert(overflow <= 0, `${name} overflows ${width}px by ${overflow}px`);
       assert.equal(await page.locator(":is(.legacy-ui, .site-header, .site-footer):visible").count(), 0, name);
