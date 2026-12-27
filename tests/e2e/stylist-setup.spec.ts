@@ -142,7 +142,7 @@ test("a new stylist can resume and publish through guided setup", async ({ page,
       await customer.locator("label").filter({ has: customer.getByText("Knotless braids", { exact: true }) }).filter({ has: customer.locator('input[name="service"]') }).click();
       await customer.getByRole("button", { name: /^Continue(?: to .+)?$/i }).click();
       const choice = customer.getByRole("checkbox", { name: /Curly ends/ });
-      await expect(choice).toHaveAccessibleName("Curly ends · $25.00 · +20 min");
+      await expect(choice).toHaveAccessibleName("Curly ends · $25.00 · +20 min Priced in your quote");
       await customer.locator("label").filter({ has: choice }).click();
       await expect(choice).toBeChecked();
       await customer.getByRole("button", { name: /^Continue(?: to .+)?$/i }).click();

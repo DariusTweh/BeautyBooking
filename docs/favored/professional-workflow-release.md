@@ -2,9 +2,11 @@
 
 ## Production
 
-The redesigned customer and stylist sign-in and registration are live on the [production site](https://beauty-booking-staging-beta.vercel.app/sign-in?intent=stylist). The authenticated-workspace migration is implemented in this checkout. Its production rollout has a separate compatibility blocker.
+The redesigned [professional workspace](https://beauty-booking-staging-beta.vercel.app/pro) and the Favored sign-in flow are live on the production alias. Release commit `f90cbb3` on `release/favored-workspace-production` integrates the approved workspace into the existing `8fae5e7` customer baseline. The production build was staged without assigning the live alias and promoted after verification. [Vercel deployment](https://vercel.com/nyoni-desgin-agency/beauty-booking-staging/4UejDugZsFARsAJc6UGewVXRoAQn)
 
-The active local branch began at `f8cde8c`. Production was serving the customer redesign from `8fae5e7`, with public marketing routes, appointment sign-in continuation, a different professional route tree and payment presentation merged after the local baseline. The production sign-in release was built on `8fae5e7` and changes only the sign-in and registration presentation, shared Auth form, and Favored visual components used by those screens. The production build was staged without assigning domains, checked for home, registration, sign-in, booking continuation, and the protected workspace redirect, then promoted. The live alias was checked again after promotion. [Verified Vercel build](https://vercel.com/nyoni-desgin-agency/beauty-booking-staging/DpnSiQ1GKjFhGXKF4bd5weQkqDBU)
+The merge preserved the customer booking wizard, the professional request filters, the appointment drawer, the online-client history, and the embedded Stripe management and payout workflows. The Stripe actions, Stripe libraries, provider webhooks, and customer authentication actions match the previous production source. The added notification handling checks reminder eligibility before dispatch and keeps the existing quote and payment messages.
+
+The merged build and lint passed. Local verification against the production-aligned Supabase schema included 52 unit checks, 70 database checks, authenticated workflow screenshots at 1440, 768 and 390 px, browser coverage of sign-in, quotes, rescheduling, cancellation, private invitations, group booking, manual scheduling, and a mocked Stripe quote breakdown. Live checks verified the home page and sign-in, the promoted production alias, and the signed-out protection of Calendar, Manual Appointment Creation and Payment Settings. No live payment was submitted during verification.
 
 The hosted Supabase project `yexvdwjftmwnykexmgda` now has the three workspace migrations:
 
@@ -14,7 +16,7 @@ The hosted Supabase project `yexvdwjftmwnykexmgda` now has the three workspace m
 
 The Supabase CLI connected using its authenticated session. The release migration directory included the two already-applied history files from the promoted customer branch and excluded the separate Stripe direct-payment migration. The matched-history native rehearsal passed all 19 appointment and booking regression cases. The production catalog confirmed row-level security on the four new tables and no anonymous read grant. The filtered dry run was clean after the push. No Vault secrets, roles, seeds, or Stripe payment migrations were applied.
 
-The workspace frontend still needs to be reconciled with the deployed customer and payment source and verified against the hosted schema. Reminder settings default to disabled. Enabling them in production requires the compatible notification worker that rechecks delivery eligibility.
+The merged release includes the notification worker eligibility check. Reminder settings default to disabled.
 
 ## Local verification
 
@@ -85,4 +87,4 @@ The financial captures use the local sandbox database, a fictional seller and pa
 
 - The local professional tools and Auth pages no longer mount the legacy wrapper or load `src/app/pro/workspace.css`. Existing booking and form components retain their business behavior and render Favored markup in the workspace.
 - In this checkout, the public and internal route group still uses `.legacy-ui` and its scoped compatibility rules in `src/app/globals.css`. Shared form and booking markup supports that downstream customer and operations presentation.
-- Production still runs its previous professional navigation, calendar, request queue, appointment drawer, profile and payment surfaces pending the compatibility release above. The pre-existing production public site remains on its deployed Favored customer implementation.
+- The deployed customer and internal pages retain their prior visual components. Shared appointment and payment components run within the Favored workspace layout and preserve the previous booking and payment behavior.
