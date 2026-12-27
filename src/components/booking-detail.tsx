@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CalendarCheck, CalendarClock, CalendarDays } from "lucide-react";
 import styles from "./booking-detail.module.css";
+import { sandboxCancellation } from "@/lib/booking-payment-copy";
 import { loadAppointmentFunds } from "@/lib/stripe-sandbox/appointment-funds";
 import { Button } from "./aveeya/Button";
 import { ShareLink } from "./workspace/share-link";
@@ -32,8 +33,6 @@ const eventLabels = {
   completed: "Appointment completed",
   no_show: "Marked no-show",
 } as const;
-
-const sandboxCancellation = "Cancellations and no-shows before service completion are routed for a full sandbox refund, subject to review for disputed payments.";
 
 function QuoteSummary({ quote, sandbox }: { quote: Tables<"booking_quotes">; sandbox: boolean }) {
   return <div className="booking-summary stack">

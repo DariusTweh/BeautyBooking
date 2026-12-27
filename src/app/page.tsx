@@ -4,11 +4,13 @@ import { CtaSection } from "@/components/aveeya/CtaSection";
 import { CustomerPage } from "@/components/aveeya/CustomerPage";
 import { DoctorCard } from "@/components/aveeya/DoctorCard";
 import { Hero } from "@/components/aveeya/Hero";
+import { FavoredRewardsSection, PolicyReminderSection } from "@/components/aveeya/LaunchBookingBenefits";
 import { MarketingFacts, MarketingFaq } from "@/components/aveeya/MarketingDetails";
 import { Method } from "@/components/aveeya/Method";
 import { RevealImage } from "@/components/aveeya/Reveal";
 import { Section, SectionHeader } from "@/components/aveeya/Section";
 import { ServiceCategories } from "@/components/aveeya/ServiceCategories";
+import { bookingFeeExplanation } from "@/lib/booking-payment-copy";
 import { discoverProfessionals } from "@/lib/directory";
 import { editorialPhotos } from "@/lib/editorial-photography";
 import { homeFaq, individualBookingFee, marketingMetadata } from "@/lib/public-marketing";
@@ -44,18 +46,20 @@ export default async function Home() {
     <Section tone="subtle" className="py-14 md:py-20 lg:py-24">
       <div className="grid gap-7 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16">
         <div className="flex flex-col items-start gap-4">
-          <SectionHeader label="Trust and protection" title="A better booking experience for both sides." />
+          <SectionHeader label="Trust and protection" title="Book the look. Protect your deposit." />
+          <p className="max-w-[48ch] leading-7 text-ink-2">Favored connects your deposit to an appointment, the terms you agreed to, and a payment record you can find again.</p>
           <Button href="/trust-and-protection" type="link" className="min-h-11">See what Favored documents</Button>
         </div>
         <MarketingFacts facts={[
           ["Know what you’re agreeing to", "Review the service price, deposit and booking terms before you accept or pay."],
-          ["Collect deposits in one place", "Professionals can see whether a required deposit has been paid from the appointment."],
+          ["Pay through Stripe Checkout", "When a deposit is required, use the checkout linked to your appointment and return to check its payment status."],
           ["Keep a shared record", "Return to the agreement, confirmed status and payment breakdown from your account."],
-          ["Get help with a booking", "Open the appointment to see available options for changes or to report an issue."],
+          ["Know what the " + individualBookingFee + " booking fee supports", bookingFeeExplanation + " Open the appointment for available changes or to report an issue."],
         ]} />
       </div>
     </Section>
     <Method />
+    <PolicyReminderSection />
     <Section tone="subtle" className="py-14 md:py-20 lg:py-24">
       <div className="flex flex-col gap-7 md:gap-10">
         <SectionHeader label="Explore services" title="Find a service that fits."
@@ -107,6 +111,7 @@ export default async function Home() {
         ]} />
       </div>
     </Section>
+    <FavoredRewardsSection />
     <Section className="py-14 md:py-20 lg:py-24">
       <div className="grid gap-6 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)] lg:gap-16">
         <SectionHeader title="Before you book or switch." label="Common questions" />

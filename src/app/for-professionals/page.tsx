@@ -2,6 +2,7 @@ import Image from "next/image";
 import { Button } from "@/components/aveeya/Button";
 import { CtaSection } from "@/components/aveeya/CtaSection";
 import { CustomerPage } from "@/components/aveeya/CustomerPage";
+import { PolicyReminderSection } from "@/components/aveeya/LaunchBookingBenefits";
 import { MarketingFacts, MarketingFaq } from "@/components/aveeya/MarketingDetails";
 import { Breadcrumb } from "@/components/aveeya/PageHero";
 import { Container, Section, SectionHeader } from "@/components/aveeya/Section";
@@ -51,16 +52,21 @@ export default function ForProfessionals() {
     </section>
     <Section tone="subtle" className="py-14 md:py-20 lg:py-24">
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-16">
-        <SectionHeader label="For the work behind the appointment" title="Spend less time coordinating bookings." />
+        <div className="flex flex-col gap-4">
+          <SectionHeader label="Two-sided booking trust" title="Protect your time and your earnings." />
+          <p className="max-w-[48ch] leading-7 text-ink-2">Set expectations before a visit, collect deposits when payments are enabled, and keep a record if either side needs help.</p>
+        </div>
         <MarketingFacts facts={[
           ["Monthly software bills", "Keep a booking workspace without a mandatory subscription or commission on the clients you bring."],
           ["Repeating prices in messages", "Publish your service menu, durations and listed prices on one shareable page."],
           ["Tracking times and requests by hand", "Review requests, offer another time and manage confirmed appointments from your workspace."],
           ["Collecting deposits separately", "See required deposits and payment status alongside the booking when payments are enabled."],
-          ["Searching for agreements", "Find the accepted quote, terms and payment history from the appointment. Use the booking’s support tools to report an issue."],
+          ["Keeping agreements on record", "See which quote and terms the customer accepted, along with the appointment and payment history."],
+          ["Preparing for a dispute", "Keep the accepted quote and payment timeline together. If a chargeback occurs, add supporting information to an open case for human review."],
         ]} />
       </div>
     </Section>
+    <PolicyReminderSection professional />
     <Section className="py-14 md:py-20 lg:py-24">
       <div className="flex flex-col gap-7 md:gap-10">
         <SectionHeader label="Inside the workspace" title="See what you can manage."

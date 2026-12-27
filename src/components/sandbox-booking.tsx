@@ -1,4 +1,5 @@
 import styles from "./booking-detail.module.css";
+import { bookingFeeExplanation, sandboxCancellation } from "@/lib/booking-payment-copy";
 import { isVerifyingCheckout } from "@/lib/stripe-sandbox/presentation";
 import { money } from "@/lib/format";
 import { loadBookingPayments } from "@/lib/stripe-sandbox/booking-payment";
@@ -22,7 +23,7 @@ export function SandboxBookingPanel({ request, offer, accepted, state, funds, pr
   const depositTotal = money(state.deposit + state.protection);
   return <section id={professional ? undefined : "payment"} className="panel stack scroll-mt-44" aria-labelledby="sandbox-booking-title">
     <h2 id="sandbox-booking-title">Stripe sandbox payments</h2>
-    <p>Test funds only. Payment status updates after Stripe’s signed event is reconciled by the payment worker.</p>
+    <p>Test payments only. Your appointment page shows the payment status after Stripe confirms the payment.</p>
     {verifying && <SandboxPaymentRefresh />}
     <p>Payment status · <strong>{state.label}</strong></p>
     {(state.financial_hold || state.review) && <p role="status">Checkout is unavailable while this payment is under review.</p>}
@@ -30,17 +31,23 @@ export function SandboxBookingPanel({ request, offer, accepted, state, funds, pr
     {state.service !== null && <div className="booking-summary stack">
       <strong>{state.depositCharge || accepted ? "Payment breakdown" : "Payment breakdown before confirmation"}</strong>
       <dl className={styles.amounts}>
-        <dt>Service price</dt><dd>{money(state.service)}</dd>
+        <dt>Agreed service price</dt><dd>{money(state.service)}</dd>
         <dt>{state.depositCharge ? "Service deposit captured" : "Service deposit"}</dt><dd>{money(state.deposit)}</dd>
-        <dt>One booking protection fee</dt><dd>{money(state.protection)}</dd>
-        {(state.payDeposit || state.recovery) && <><dt>Deposit due now, including protection fee</dt><dd>{depositTotal}</dd></>}
+        <dt>Favored booking fee</dt><dd>{money(state.protection)}</dd>
+        {(state.payDeposit || state.recovery) && <><dt>Total due now</dt><dd>{depositTotal}</dd></>}
+        {state.payBalance && <><dt>Total due now</dt><dd>{money(state.remaining)}</dd></>}
         <dt>Total paid after refunds</dt><dd>{money(state.captured - state.refunded)}</dd>
         <dt>Remaining service balance</dt><dd>{money(state.remaining)}</dd>
         {state.refunded > 0 && <><dt>Refunded</dt><dd>{money(state.refunded)}</dd></>}
       </dl>
+      <p className="small">{bookingFeeExplanation} The service deposit counts toward the agreed service price.</p>
+    </div>}
+    {controls && (state.payDeposit && offer || state.recovery && accepted || state.payBalance && state.balanceQuote) && <div className="stack">
+      <p><strong>Cancellation and refund terms</strong></p>
+      <p className="small">{sandboxCancellation} Payments captured after an expired booking hold are routed for a test refund.</p>
     </div>}
     {controls && state.payDeposit && offer && <>
-      <p>Pay the deposit in Stripe Checkout to confirm this appointment. Cancellations, no-shows and captures after the hold expires are routed for a full test refund.</p>
+      <p>Continue to Stripe Checkout to pay the amount due. Check this appointment for confirmation after payment is verified.</p>
       <SandboxCheckoutForm booking={request.id} quote={offer.id} total={depositTotal} balance={false} />
     </>}
     {controls && state.recovery && accepted && <>
@@ -52,7 +59,7 @@ export function SandboxBookingPanel({ request, offer, accepted, state, funds, pr
     {state.history.length > 0 && <details className={styles.activity}>
       <summary>Payment activity</summary>
     {state.history.map(item => <p key={item.id}>
-      {item.phase === "deposit" ? "Deposit and protection" : "Service balance"} · {money(item.gross)} ·{" "}
+      {item.phase === "deposit" ? "Deposit and booking fee" : "Service balance"} · {money(item.gross)} ·{" "}
       {item.external_refunded ? `${money(item.external_refunded)} refunded`
         : item.refund_status ? `Refund ${item.refund_status}`
         : item.disposition === "accepted" ? "Captured in sandbox" : "Reconciliation required"}

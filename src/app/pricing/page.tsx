@@ -3,6 +3,7 @@ import { CustomerPage } from "@/components/aveeya/CustomerPage";
 import { MarketingFacts } from "@/components/aveeya/MarketingDetails";
 import { PageHero } from "@/components/aveeya/PageHero";
 import { Section, SectionHeader } from "@/components/aveeya/Section";
+import { bookingFeeExplanation } from "@/lib/booking-payment-copy";
 import { money } from "@/lib/format";
 import { individualBookingFee, individualBookingFeeCents, marketingMetadata } from "@/lib/public-marketing";
 
@@ -40,9 +41,10 @@ export default function Pricing() {
         <div className="flex flex-col gap-5">
           <SectionHeader label="For clients" title={individualBookingFee + " per individual booking."} />
           <MarketingFacts facts={[
+            ["What the booking fee supports", bookingFeeExplanation],
             ["Service price", "Your professional sets their service prices. A quote shows the final service price when the booking requires review."],
             ["Deposit due", "Where required, checkout shows your deposit, the booking fee and the remaining service balance. The deposit goes toward the service price."],
-            ["Changes and cancellations", "Review the terms on your appointment or quote before accepting and paying."],
+            ["Changes and cancellations", "Review the applicable cancellation and refund terms on your quote before accepting and paying. Review any extra service fees your professional discloses before you agree."],
           ]} />
         </div>
       </div>

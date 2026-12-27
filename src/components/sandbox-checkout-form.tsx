@@ -11,8 +11,8 @@ export function SandboxCheckoutForm({ booking, quote, balance, total, recovery =
       <label className="check-label">
         <input className="size-[18px] shrink-0 accent-[var(--gray-950)]" type="checkbox" name="sandbox-consent" required />
         {balance ? `I accept this ${total} sandbox balance and the test refund terms.`
-          : recovery ? `I accept this ${total} sandbox recovery deposit and the test refund terms.`
-          : `I accept this quote and ${total} sandbox deposit, including the test refund terms.`}
+          : recovery ? `I accept the test refund terms and the ${total} total due, including the booking fee.`
+          : `I accept this quote, the test refund terms, and the ${total} total due, including the booking fee.`}
       </label>
       <Button submit fullWidth disabled={pending}>{pending ? "Opening Stripe…" : recovery ? "Recover sandbox deposit checkout" : balance ? "Open sandbox balance checkout" : "Accept quote and pay deposit"}</Button>
     </>}

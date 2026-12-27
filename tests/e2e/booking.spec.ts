@@ -226,6 +226,7 @@ test("hosted-style sandbox payment UI exposes the quote breakdown and checkout e
     await owner.goto("/pro/requests?filter=new");
     await owner.getByRole("link", { name: /Protective twists/ }).click();
     await owner.getByLabel("Quoted labor price (USD)").fill("82");
+    await owner.getByLabel("Quoted materials price (USD)").fill("11");
     await owner.getByRole("button", { name: "Send quote and hold time" }).click();
     await expect(owner.getByRole("heading", { name: "Quote awaiting acceptance" })).toBeVisible();
     await expect(owner.getByRole("button", { name: "Copy deposit payment link" })).toBeVisible();
@@ -240,8 +241,14 @@ test("hosted-style sandbox payment UI exposes the quote breakdown and checkout e
     await expect(customer).toHaveURL(`${bookingPath}#payment`);
     await expect(customer.getByRole("heading", { name: "Stripe sandbox payments" })).toBeVisible();
     await expect(customer.getByText("Payment breakdown before confirmation")).toBeVisible();
-    await expect(customer.getByText("Deposit due now", { exact: false })).toBeVisible();
-    await expect(customer.getByText("One booking protection fee", { exact: false })).toBeVisible();
+    const payment = customer.getByRole("region", { name: "Stripe sandbox payments" });
+    await expect(payment.locator("dl")).toContainText("Agreed service price$93.00");
+    await expect(payment.locator("dl")).toContainText("Service deposit$50.00");
+    await expect(payment.locator("dl")).toContainText("Favored booking fee$2.99");
+    await expect(payment.locator("dl")).toContainText("Total due now$52.99");
+    await expect(payment.locator("dl")).toContainText("Remaining service balance$43.00");
+    await expect(payment.getByText("Cancellation and refund terms", { exact: true })).toBeVisible();
+    await expect(payment.getByText(/booking fee supports your documented appointment/)).toBeVisible();
     await expect(customer.getByRole("button", { name: "Accept quote and pay deposit" })).toBeVisible();
     for (const width of [360, 390, 768, 1440]) {
       for (const page of [customer, owner]) {

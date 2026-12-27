@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { bookingFeeExplanation } from "./booking-payment-copy";
 import { editorialPhotos } from "./editorial-photography";
 import { money } from "./format";
 
@@ -37,7 +38,7 @@ const pricingAnswers = {
 };
 
 export const homeFaq = [
-  ["How does Favored make money?", "The launch model charges customers a flat " + individualBookingFee + " fee on individual bookings. Standard provider processing costs may also apply."],
+  ["What does the booking fee pay for?", "Favored charges customers a flat " + individualBookingFee + " fee on individual bookings. " + bookingFeeExplanation],
   ["Is there a monthly subscription for professionals?", pricingAnswers.monthly],
   ["Do you take a commission from my existing clients?", pricingAnswers.commission],
   ["When is my appointment confirmed?", "For a request, your professional reviews the details and sends a quote. Accept it and pay any required deposit. Check your appointment page for confirmed status once the required steps are complete."],
