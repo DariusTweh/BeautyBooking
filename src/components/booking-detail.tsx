@@ -157,7 +157,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
           <h1 id="appointment-service">{request.service_name}</h1></>}
         {professional && <p><Link href={`/pro/clients?client=${request.customer_id}`}>{clientReference(request.customer_id)}</Link></p>}
         <p>Appointment status · <strong className="status">{statusLabel}</strong></p>
-        <h2>{confirmed ? "Appointment time" : currentOffer ? "Offered time" : "Requested time"}</h2>
+        <h2>{confirmed ? "Appointment time" : currentOffer ? awaitingInstantPayment ? "Reserved time" : "Offered time" : "Requested time"}</h2>
         <p><time dateTime={confirmed?.starts_at ?? currentOffer?.starts_at ?? request.requested_start}>
           {bookingTime(confirmed?.starts_at ?? currentOffer?.starts_at ?? request.requested_start, accepted?.timezone ?? currentOffer?.timezone ?? request.timezone)}
         </time> · {duration(accepted?.duration_minutes ?? currentOffer?.duration_minutes ?? request.duration_minutes)}</p>
@@ -167,7 +167,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
         {status === "expired" && <p className="muted">The time to respond has passed. A new request can start from the professional’s booking page.</p>}
         {confirmed && accepted && <QuoteSummary quote={accepted} sandbox={!!sandbox} guidance={detail.guidance.find(row => row.quote_id === accepted.id)?.policy} />}
         {currentOffer && <section className={styles.offer}>
-          <h2>{confirmed ? "Alternate time offered" : "Quote awaiting acceptance"}</h2>
+          <h2>{confirmed ? "Alternate time offered" : awaitingInstantPayment ? "Reserved for payment" : "Quote awaiting acceptance"}</h2>
           <p className="muted">Held until {bookingTime(currentOffer.expires_at, currentOffer.timezone)}.</p>
           <QuoteSummary quote={currentOffer} sandbox={!!sandbox} guidance={detail.guidance.find(row => row.quote_id === currentOffer.id)?.policy} />
           {quoteLink && <div className="stack">

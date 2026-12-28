@@ -49,7 +49,7 @@ export function verifyCompletedCheckout(session: Stripe.Checkout.Session, intent
   }
 }
 
-async function syncCapture(db: Client, stripe: Stripe, config: SandboxConfig, intentId: string, sessionHint?: string, merchant?: string) {
+export async function syncCapture(db: Client, stripe: Stripe, config: SandboxConfig, intentId: string, sessionHint?: string, merchant?: string) {
   const scope = merchant ? { stripeAccount: merchant } : undefined;
   const intent = await stripe.paymentIntents.retrieve(intentId, {}, scope);
   assertTestObject(intent);
