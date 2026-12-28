@@ -54,8 +54,9 @@ type ReadScope = {
 export async function readTrust<S extends keyof ReadScope>(scope: S, target?: string) {
   const { client } = await requireIdentity();
   const { data, error } = await client.rpc("trust_read", { scope, target });
-  if (error?.code === "42501" || !data) notFound();
+  if (error?.code === "42501") notFound();
   if (error) throw new Error("Couldn't load trust information.");
+  if (!data) notFound();
   return data as unknown as ReadScope[S];
 }
 

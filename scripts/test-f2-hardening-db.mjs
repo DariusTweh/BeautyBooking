@@ -85,6 +85,34 @@ try {
   } finally {
     await db.query("rollback");
   }
+  await db.query("begin");
+  try {
+    const {rows: [staff]} = await db.query(`select u.id from auth.users u
+      where u.email_confirmed_at is not null and not u.is_anonymous
+        and not exists(select from trust_ops.staff s where s.user_id=u.id) limit 1`);
+    assert.ok(staff);
+    await db.query("select set_config('request.jwt.claims',$1,true)", [JSON.stringify({sub:staff.id})]);
+    await db.query("set local role authenticated");
+    await db.query("savepoint unauthorized");
+    await assert.rejects(db.query("select public.favored_hq_overview(30)"), {code:"42501"});
+    await db.query("rollback to savepoint unauthorized");
+    await db.query("reset role");
+    await db.query("insert into trust_ops.staff(user_id,role) values($1,'support')", [staff.id]);
+    await db.query("set local role authenticated");
+    const overview=async()=> (await db.query("select public.favored_hq_overview(30) as value")).rows[0].value;
+    assert.equal((await overview()).sandbox_finance,null);
+    const totals=(await overview()).activity;
+    assert.ok(totals.registered_stylists>=totals.published_profiles);
+    await db.query("savepoint invalid_range");
+    await assert.rejects(db.query("select public.favored_hq_overview(31)"), {code:"22023"});
+    await db.query("rollback to savepoint invalid_range");
+    await db.query("reset role");
+    await db.query("insert into trust_ops.staff(user_id,role) values($1,'finance')", [staff.id]);
+    await db.query("set local role authenticated");
+    assert.equal(typeof (await overview()).sandbox_finance.platform_fee_gross,"number");
+  } finally {
+    await db.query("rollback");
+  }
   console.log(JSON.stringify({ operational_tables: tableNames.length, private_bucket: storageEnabled, retention_trigger: true, finance_worker_grants: true, restricted_notification_role: true }));
 } finally {
   await db.end();

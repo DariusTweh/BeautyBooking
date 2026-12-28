@@ -707,6 +707,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      favored_hq_overview: { Args: { days: number }; Returns: Json };
       today_preparation: { Args: { wanted_business: string; local_day: string }; Returns: { booking_id: string; service_name: string; starts_at: string; policy: Json }[] };
       link_stylist_client: { Args: { appointment: string; wanted_client: string }; Returns: string };
       read_booking_evidence: { Args: { wanted: string }; Returns: Json };
