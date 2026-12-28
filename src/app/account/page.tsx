@@ -23,8 +23,8 @@ export default async function Account({ searchParams }: { searchParams: Promise<
     .eq("customer_id", userId).order("created_at", { ascending: false });
   if (result.error) throw new Error("Couldn't load your appointments.");
 
-  const [rewardResult,favoritesResult,rebookResult,followups,notifications]=await Promise.all([
-    client.rpc("welcome_reward_summary"),client.rpc("customer_favorite_stylists"),client.rpc("customer_rebook_options"),client.rpc("get_visit_followups"),client.rpc("appointment_notification_history"),
+  const [rewardResult,favoritesResult,rebookResult,followups,notifications,rewardHistory]=await Promise.all([
+    client.rpc("welcome_reward_summary"),client.rpc("customer_favorite_stylists"),client.rpc("customer_rebook_options"),client.rpc("get_visit_followups"),client.rpc("appointment_notification_history"),client.rpc("customer_reward_history"),
   ]);
   const favorites=favoritesResult.data??[];
   const rebook=new Map((rebookResult.data??[]).map(item=>[item.booking,item]));
@@ -75,6 +75,13 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       <PageHero crumbs={[{ label: "Home", href: "/" }, { label: "Account" }]} title="Your account" description={email ?? ""} />
       <Container className="flex flex-col gap-6 pb-[72px] md:pb-24 lg:pb-[120px]">
       <WelcomeReward data={rewardResult.data} unavailable={!!rewardResult.error} />
+      {!!rewardHistory.data?.length && <section className="rounded-md border border-line p-5 md:p-7">
+        <h2 className="text-xl">Reward activity</h2>
+        <ul className="unlisted">{rewardHistory.data.map(item => <li key={item.id} className="border-t border-line py-3 text-sm">
+          <Link className="underline" href={`/bookings/${item.booking}`}>View appointment</Link>
+          <p className="capitalize">{item.status} · {bookingTime(item.activity_at, "UTC")}</p>
+        </li>)}</ul>
+      </section>}
       <section id="email-preferences" className="rounded-md border border-line p-5 md:p-7">
         <h2 className="text-xl">After-visit email preferences</h2>
         <form action={updateVisitFollowups} className="flex flex-col items-start gap-3">

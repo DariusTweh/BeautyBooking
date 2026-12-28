@@ -707,6 +707,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      customer_reward_history: { Args: Record<string, never>; Returns: { id: string; booking: string; status: string; activity_at: string }[] };
       appointment_notification_history: { Args: Record<never, never>; Returns: {
         id: string; purpose: string; status: string; activity_at: string; booking_id: string | null; group_id: string | null;
       }[] };

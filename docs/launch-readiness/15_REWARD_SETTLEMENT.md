@@ -28,3 +28,14 @@ The read-only Stripe sandbox check on the previously verified merchant found act
 The sandbox summary reads application fee records and reconciles them against matching Stripe platform balance transactions. It exposes unmatched and pending gross fees, observed settled fee net after recorded fee reversals, internal earmarks, and reward obligations. These are sandbox ledger figures. Determining spendable cash requires a current verified platform balance, adjustments for payouts, approved allocations, and other obligations. A fee balance transaction being available at one point does not establish current treasury liquidity.
 
 Before Checkout application can ship even in sandbox, confirm the mechanism with Stripe and authorize the commercial and refund terms. Require atomic reservation of the reward and treasury funds, separate customer charge and supplement references, idempotent provider confirmation, and controlled compensation or staff review when settlement fails. Verify abandoned Checkout, insufficient funds, simultaneous redemption, duplicate and late events, full and partial refund, appointment reversal, disputes and transfer failure. No provider operation has verified the $5 supplement for this account configuration. Reward redemption remains disabled.
+
+## Funding comparison for the same $50 deposit
+
+| Method | Customer pays | Application fee | Favored cash supplement | Merchant deposit principal | Remaining balance |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Keep the booking fee | $47.99 | $2.99 | $5.00 | $50.00 | $100.00 |
+| Waive the booking fee | $47.99 | $0.00 | $2.01 | $50.00 | $100.00 |
+
+The waiver reduces pre-funded cash by $2.99 and forgoes $2.99 of fee revenue. Both methods cost Favored $5 relative to an undiscounted booking before any transfer or processing changes. Stripe sees the same customer card amount under either method. Confirm that per-payment fee omission actually collects $0 with Favored’s pricing configuration. Obtain approval for the recipient capability, transfer funding source and commercial terms while retaining Stripe-managed fees and losses. Any provider assessment attributable to Favored’s supplement belongs to Favored. [Direct charges](https://docs.stripe.com/connect/direct-charges?platform=web&ui=stripe-hosted) · [Transfer creation](https://docs.stripe.com/api/transfers/create)
+
+The local fixture ledger uses synthetic settled funds. It serializes reservation attempts, records both model amounts, rejects duplicate bookings and insufficient funds, and holds captured or disputed rewards for reconciliation. A verified full unwind can restore the same entitlement if the five qualifying visits remain valid. A partial refund stays in review. `FAVORED_REWARD_CHECKOUT_PREVIEW=false` is the default. A local preview can change the displayed amount only. The payment action rejects reward submissions and the Stripe worker lacks access to the fixture commands.

@@ -7,6 +7,7 @@ import { sandboxCancellation } from "@/lib/booking-payment-copy";
 import { loadAppointmentFunds } from "@/lib/stripe-sandbox/appointment-funds";
 import { Button } from "./aveeya/Button";
 import { ShareLink } from "./workspace/share-link";
+import { sandboxConfig } from "@/lib/stripe-sandbox/config";
 import { runtimeEnv } from "@/lib/runtime-env";
 import { BookingTrustPanel } from "./trust-panels";
 import Form from "next/form";
@@ -137,7 +138,10 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
   const funds = professional && sandbox?.history.some(item => item.disposition === "accepted")
     ? await loadAppointmentFunds(id, request.business_id, status).catch(() => ["Temporarily unavailable"])
     : [];
-  const reward = !professional && status === "completed"
+  const rewardPreviewEnabled = !professional && !!sandbox?.payDeposit && process.env.FAVORED_REWARD_CHECKOUT_PREVIEW === "true" &&
+    runtimeEnv().F1_DEPLOYMENT_ENV === "local" && !process.env.VERCEL_ENV &&
+    !!sandboxConfig()?.direct?.businesses.includes(request.business_id);
+  const reward = !professional && (status === "completed" || rewardPreviewEnabled)
     ? await (await sessionClient()).rpc("welcome_reward_summary")
     : null;
   const depositDue = !!sandbox && ((sandbox.payDeposit && !!currentOffer) || (sandbox.recovery && !!accepted));
@@ -189,10 +193,11 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
         </section>}
       </section>
       {sandboxError && <section className="panel stack"><h2>Payment status unavailable</h2><p role="status">Refresh the booking to try again.</p></section>}
-      {sandbox && <SandboxBookingPanel request={request} offer={currentOffer} accepted={accepted} state={sandbox} funds={funds} professional={professional} verifyingPayment={verifyingPayment} />}
+      {sandbox && <SandboxBookingPanel request={request} offer={currentOffer} accepted={accepted} state={sandbox} funds={funds} professional={professional} verifyingPayment={verifyingPayment}
+        rewardPreview={rewardPreviewEnabled && !!reward?.data && typeof reward.data === "object" && !Array.isArray(reward.data) && reward.data.state === "earned"} />}
       {!sandbox && !sandboxError && <section className="panel stack"><h2>Payment</h2><p>Payment status · Scheduling only</p></section>}
     </div>
-    {reward && <WelcomeReward data={reward.data} unavailable={!!reward.error} />}
+    {reward && status === "completed" && <WelcomeReward data={reward.data} unavailable={!!reward.error} />}
     {professional && detail.owner && detail.owner.status !== "suspended" && ((status === "confirmed" && started) || status === "in_progress") &&
       <section className="panel stack"><h2>Next action</h2>
         {status === "confirmed" && <BookingCommand id={id} command="start" label="Mark in progress" />}

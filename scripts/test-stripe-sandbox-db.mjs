@@ -686,11 +686,61 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
       assert.equal(summary.pending_platform_fee_gross,299);
       assert.equal(summary.unmatched_platform_fee_gross,299);
       assert.equal((await one(db,"select platform_ops.sandbox_treasury_summary($1) as summary",[config.direct.account])).summary.settled_platform_fee_net,0);
+      const discounted = await booking(48,15000);
+      await admin();
+      const operation = randomUUID();
+      const reserve = (operationId, method) => one(db,"select platform_ops.reserve_fixture_reward($1,$2,$3,$4,$5,$6) id",
+        [operationId,customer,discounted.id,discounted.quote,config.direct.account,method]);
+      const rewardEvent = (key, kind, ref=null, amount=null, redemption=operation) => one(db,
+        "select platform_ops.apply_fixture_reward_event($1,$2,$3,$4,$5) state",[key,redemption,kind,ref,amount]);
+      const available = async () => Number((await one(db,"select platform_ops.reward_fixture_balance() cents")).cents);
+      await deny(()=>reserve(operation,"fee_waiver"),{code:"22023",message:/Insufficient settled/});
+      await db.query("insert into platform_ops.reward_fixture_funding values($1,500)",[randomUUID()]);
+      assert.equal((await reserve(operation,"fee_waiver")).id,operation);
+      assert.equal((await reserve(operation,"fee_waiver")).id,operation);
+      await deny(()=>reserve(randomUUID(),"fee_waiver"),{code:"22023"});
+      assert.equal(await available(),299);
+      const peer = await connectLocalLedger();
+      try {
+        const {rows: [locks]}=await peer.query("select pg_try_advisory_lock(hashtextextended($1,8274)) customer,pg_try_advisory_lock(837401) treasury",[customer]);
+        assert.deepEqual(locks,{customer:false,treasury:false});
+      } finally { await peer.end(); }
+      const failure=randomUUID();
+      assert.equal((await rewardEvent(failure,"payment_failed")).state,"released");
+      assert.equal((await rewardEvent(failure,"payment_failed")).state,"released");
+      await deny(()=>rewardEvent(failure,"cancel"),{code:"22023",message:/Conflicting reward event/});
+      assert.equal(await available(),500);
+      const abandoned=randomUUID();
+      await reserve(abandoned,"full_supplement");
+      await db.query("update platform_ops.reward_redemptions set expires_at=now()-interval '1 minute' where id=$1",[abandoned]);
+      assert.equal((await one(db,"select platform_ops.expire_fixture_rewards(10) n")).n,1);
+      assert.equal(await available(),500);
+      assert.equal((await rewardEvent(randomUUID(),"capture","ch_fixture_late",4799,abandoned)).state,"expired");
+      const used=randomUUID();
+      await reserve(used,"full_supplement");
+      await deny(()=>rewardEvent(randomUUID(),"capture","ch_fixture_wrong",4800,used),{code:"22023"});
+      assert.equal((await rewardEvent(randomUUID(),"capture","ch_fixture_ok",4799,used)).state,"captured");
+      assert.equal((await rewardEvent(randomUUID(),"settlement","tr_fixture_ok",500,used)).state,"settled");
+      assert.equal(await available(),0);
+      assert.equal((await rewardEvent(randomUUID(),"partial_refund","re_fixture_partial",100,used)).state,"review");
+      assert.equal(await available(),0);
+      await deny(()=>rewardEvent(randomUUID(),"full_unwind","re_fixture_partial",100,used),{code:"22023"});
+      assert.equal((await rewardEvent(randomUUID(),"full_unwind","re_fixture_full",4799,used)).state,"reversed");
+      assert.equal(await available(),500);
+      await actor(owner);
+      assert.equal((await one(db,"select count(*)::int n from public.customer_reward_history()")).n,0);
+      await actor(customer);
+      assert.ok((await one(db,"select count(*)::int n from public.customer_reward_history()")).n>0);
+      await admin();
+      const losing=randomUUID();
+      await reserve(losing,"full_supplement");
       const job=(await one(db,`select id,status from platform_ops.notification_outbox where payload->>'booking_id'=$1
         and payload->>'reminder_kind'='rewards'`,[paid[0].booking]));
       assert.equal(job.status,"queued");
       await db.query("update stripe_sandbox.charges set external_refunded=1 where id=$1",[paid[0].charge]);
       assert.deepEqual((await reserves()).entries.at(-1),[-100,400]);
+      assert.equal((await one(db,"select state from platform_ops.reward_redemptions where id=$1",[losing])).state,"released");
+      assert.equal(await available(),500);
       assert.equal((await treasury()).earned_reward_obligations,0);
       await db.query("update platform_ops.notification_outbox set status='sending' where id=$1",[job.id]);
       assert.equal((await one(db,"select platform_ops.reminder_send_allowed($1) as allowed",[job.id])).allowed,false);

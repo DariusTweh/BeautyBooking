@@ -18,6 +18,7 @@ import { paymentCollectionSuspended } from "@/lib/pilot";
 export async function openSandboxCheckout(booking: string, quote: string, phase: string, _: ActionState, form: FormData): Promise<ActionState> {
   const { userId } = await requireIdentity();
   if (paymentCollectionSuspended()) return { message: "Payment collection is temporarily suspended by support." };
+  if (form.has("reward") || form.has("reward_method")) return { message: "Reward redemption is unavailable." };
   const installment = z.enum(["deposit","balance"]).safeParse(phase);
   if (!rowId.safeParse(booking).success || !rowId.safeParse(quote).success || !installment.success || form.get("sandbox-consent") !== "on") {
     return { message: "Confirm the sandbox amount and terms before opening checkout." };

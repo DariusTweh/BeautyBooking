@@ -5,6 +5,7 @@ import { money } from "@/lib/format";
 import { loadBookingPayments } from "@/lib/stripe-sandbox/booking-payment";
 import type { Tables } from "@/lib/database.types";
 import { SandboxPaymentRefresh } from "./sandbox-payment-refresh";
+import { RewardCheckoutPreview } from "./reward-checkout-preview";
 import { SandboxCheckoutForm } from "./sandbox-checkout-form";
 
 type Request = Tables<"booking_requests">;
@@ -14,9 +15,9 @@ export async function loadSandboxBooking(request: Request, pending?: Quote, acce
   return (await loadBookingPayments([{ ...request, quote: accepted ?? pending }])).get(request.id);
 }
 
-export function SandboxBookingPanel({ request, offer, accepted, state, funds, professional, verifyingPayment }: {
+export function SandboxBookingPanel({ request, offer, accepted, state, funds, professional, verifyingPayment, rewardPreview }: {
   request: Request; offer?: Quote; accepted?: Quote; state: NonNullable<Awaited<ReturnType<typeof loadSandboxBooking>>>;
-  funds: string[]; professional: boolean; verifyingPayment?: boolean;
+  funds: string[]; professional: boolean; verifyingPayment?: boolean; rewardPreview?: boolean;
 }) {
   const verifying = isVerifyingCheckout(!!verifyingPayment, professional, request.status, state.open_phases);
   const controls = !verifying && !professional;
@@ -46,6 +47,8 @@ export function SandboxBookingPanel({ request, offer, accepted, state, funds, pr
       <p><strong>Cancellation and refund terms</strong></p>
       <p className="small">{sandboxCancellation} Payments captured after an expired booking hold are routed for a test refund.</p>
     </div>}
+    {controls && rewardPreview && state.payDeposit && offer && state.service !== null && state.deposit >= 251 &&
+      <RewardCheckoutPreview service={state.service} deposit={state.deposit} />}
     {controls && state.payDeposit && offer && <>
       <p>Continue to Stripe Checkout to pay the amount due. Check this appointment for confirmation after payment is verified.</p>
       <SandboxCheckoutForm booking={request.id} quote={offer.id} total={depositTotal} balance={false} />
