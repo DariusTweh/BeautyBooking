@@ -8,7 +8,6 @@ import { notFound } from "next/navigation";
 import { bookingAddOns } from "@/lib/booking-add-ons";
 import { addDays, localDate, policyDeadlines } from "@/lib/booking-format";
 import { bookingDate, bookingInstant } from "@/lib/booking-validation";
-import { duration, money } from "@/lib/format";
 import { getIdentity } from "@/lib/session";
 import { publicClient } from "@/lib/supabase";
 import { slug as slugInput } from "@/lib/validation";

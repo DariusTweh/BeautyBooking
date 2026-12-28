@@ -33,7 +33,9 @@ test("HQ enforces staff and finance access and renders its queues across viewpor
       await page.setViewportSize({ width, height: 950 });
       await expect(page.getByText("No verification requests.")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await page.screenshot({ path: info.outputPath(`hq-empty-${width}.png`), fullPage: true });
+      const height = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.setViewportSize({ width, height });
+      await page.screenshot({ path: info.outputPath(`hq-empty-${width}.png`), animations: "disabled" });
     }
 
     await db.query("insert into trust_ops.staff(user_id,role) values($1,'support'),($1,'finance')", [user]);
@@ -46,10 +48,18 @@ test("HQ enforces staff and finance access and renders its queues across viewpor
     for (const width of [1440, 768, 390]) {
       await page.setViewportSize({ width, height: 950 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await page.screenshot({ path: info.outputPath(`hq-populated-${width}.png`), fullPage: true });
+      const height = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.setViewportSize({ width, height });
+      await page.screenshot({ path: info.outputPath(`hq-populated-${width}.png`), animations: "disabled" });
     }
     await row.click();
     await expect(page).toHaveURL(new RegExp(`/admin/cases/${caseId}$`));
+    await expect(page.getByRole("link", { name: "Back to Favored HQ" })).toBeVisible();
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 950 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.screenshot({ path: info.outputPath(`hq-case-${width}.png`), animations: "disabled" });
+    }
   } finally {
     if (user) await db.query("delete from trust_ops.staff where user_id=$1", [user]);
     await db.query("delete from trust_ops.cases where id=$1", [caseId]);

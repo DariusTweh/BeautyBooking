@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { AveeyaAction } from "@/components/favored/ui";
+import "@/components/favored/workspace.css";
 import { notFound } from "next/navigation";
 import { StaffAppointmentEvidence } from "@/components/staff-appointment-evidence";
 import { CasePanel } from "@/components/trust-panels";
@@ -12,5 +13,9 @@ export default async function StaffCasePage({ params }: { params: Promise<{ id: 
   const { id } = await params;
   if (!rowId.safeParse(id).success || !(await getIdentity()).userId) notFound();
   const detail = await readTrust("staff_case",id);
-  return <div className="wrap narrow page-space stack"><Link href="/admin">← Staff dashboard</Link><CasePanel detail={detail} staff />{detail.booking && <StaffAppointmentEvidence id={detail.booking} />}</div>;
+  return <div className="fv-group-workflow"><div className="fv-workflow fv-stack">
+    <div><AveeyaAction href="/admin" variant="secondary">Back to Favored HQ</AveeyaAction></div>
+    <CasePanel detail={detail} staff />
+    {detail.booking && <StaffAppointmentEvidence id={detail.booking} />}
+  </div></div>;
 }
