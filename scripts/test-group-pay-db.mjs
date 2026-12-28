@@ -239,6 +239,72 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       assert.ok((await create(10,15)).id);
       await reject(db,()=>create(11,16),"22023");
     });
+    await t.test("drafts are private, recover incomplete details, reserve nothing and submit once",async()=>{
+      const request=id();
+      const payload={title:"Recover this request",occasion:"wedding",location:"",start:"",startOccurrence:"first",
+        ready:"",readyOccurrence:"first",guests:[{id:"",name:"First place",service:"",intake:"",sponsor:true}]};
+      const save=async(expected,submit)=>one(db,`select public.group_write_request_draft($1,false,$2,$3,$4,$5) as value`,
+        [slug,request,expected,payload,submit]);
+      await role(db,organizer);
+      assert.equal((await save(0,false)).value.revision,1);
+      const read=(await one(db,"select public.group_read_request_draft($1,false) as value",[slug])).value;
+      assert.equal(read.payload.guests[0].sponsor,true);
+      await reject(db,()=>save(0,false),"40001");
+      await db.query("reset role");
+      assert.equal((await one(db,"select count(*)::int as n from group_ops.events where id=$1",[request])).n,0);
+      assert.equal((await one(db,"select count(*)::int as n from group_pay.checkouts where event_id=$1",[request])).n,0);
+      await role(db,stranger);
+      assert.equal((await one(db,"select public.group_read_request_draft($1,false) as value",[slug])).value,null);
+      await reject(db,()=>save(1,false),"42501");
+      await role(db,organizer);
+      payload.start=await date(26);
+      payload.guests.push({id:"",name:"Second place",service,intake:"",sponsor:false});
+      assert.equal((await save(1,true)).value.submitted,request);
+      assert.equal((await save(1,true)).value.submitted,request);
+      assert.equal((await one(db,"select cardinality(public.group_read_sponsorship_intent($1)) as n",[request])).n,1);
+      await role(db,adult);
+      assert.equal((await one(db,"select cardinality(public.group_read_sponsorship_intent($1)) as n",[request])).n,0);
+      await db.query("reset role");
+      assert.equal((await one(db,"select count(*)::int as n from group_ops.events where id=$1",[request])).n,1);
+    });
+    await t.test("ten places span three dates and leave gaps open in the shared stylist calendar",async()=>{
+      const {id:event}=await create(10,40);
+      await db.query("reset role");
+      const guests=(await db.query("select id from group_ops.guests where event_id=$1 order by position",[event])).rows;
+      const dayNames=[];
+      for(const day of [40,41,42]) dayNames.push((await date(day)).slice(0,10));
+      const items=guests.map((guest,index)=>({guest:guest.id,day:dayNames[Math.floor(index/4)],time:"",duration:30,buffer:15,labor:9000,materials:0}));
+      const operation=id();
+      const invoke=async(publish,payload=items)=>(await one(db,`select public.group_schedule_quote($1,$2,1,$3,'Three-day fixture',$4) as value`,
+        [event,operation,JSON.stringify(payload),publish])).value;
+      await role(db,stranger);
+      await reject(db,()=>invoke(false),"42501");
+      await role(db,owner);
+      const preview=await invoke(false);
+      assert.equal(preview.schedule.length,10);
+      assert.equal(preview.schedule[0].startsAt.slice(11,16),"08:00");
+      assert.equal(preview.schedule[1].startsAt.slice(11,16),"08:45");
+      await db.query("reset role");
+      assert.equal((await one(db,"select count(*)::int as n from group_ops.reservations where event_id=$1",[event])).n,0);
+      await role(db,owner);
+      await reject(db,()=>invoke(true),"22023");
+      const approved=items.map((item,index)=>({...item,time:preview.schedule[index].startsAt.slice(11,16)}));
+      await reject(db,()=>invoke(true,approved.map((item,index)=>index===1?{...item,time:approved[0].time}:item)),"23P01");
+      const {quote}=await invoke(true,approved);
+      assert.equal((await invoke(true,approved)).quote,quote);
+      await role(db,organizer);
+      await command(db,"accept",{id:event,quote});
+      await db.query("reset role");
+      const reservations=(await db.query("select status,occupied from group_ops.reservations where quote_id=$1",[quote])).rows;
+      assert.deepEqual(reservations.map(row=>row.status),["confirmed","confirmed","confirmed"]);
+      const contested=await one(db,`select booking_engine.fits($1,tstzrange($2::timestamptz,$2::timestamptz+interval '15 minutes','[)'),null) as fits`,
+        [business,preview.schedule[0].startsAt]);
+      assert.equal(contested.fits,false);
+      const gap=await one(db,`select booking_engine.fits($1,tstzrange($2::timestamptz,$2::timestamptz+interval '15 minutes','[)'),null) as fits`,
+        [business,dayNames[0]+"T15:00:00Z"]);
+      assert.equal(gap.fits,true);
+      assert.equal((await one(db,"select protection_cents from group_ops.quotes where id=$1",[quote])).protection_cents,999);
+    });
     const event=(await create(2,12,true)).id;
     await db.query("reset role");
     const roster=(await db.query("select id from group_ops.guests where event_id=$1 order by position",[event])).rows;
@@ -248,7 +314,36 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
     await reject(db,()=>command(db,"join",{token:invite}),"42501");
     await role(db,adult);
     await command(db,"join",{token:invite});
-    await db.query("select public.group_select_service($1,$2,$3,$4)",[event,roster[0].id,service,id()]);
+    await t.test("configured add-ons and private reference images stay scoped to the participant and stylist",async()=>{
+      await db.query("reset role");
+      const addon=(await one(db,`insert into public.service_add_ons(business_id,name,price_cents,duration_minutes)
+        values($1,'Additional braid styling',500,10) returning id`,[business])).id;
+      await db.query("update public.services set menu_details=$2 where id=$1",[service,
+        {addonIds:[addon],size:"Small",length:"Waist length",preparation:"Wash before arrival."}]);
+      await role(db,adult);
+      const save=(additions)=>db.query("select public.group_save_service_intake($1,$2,$3,$4,$5,$6)",
+        [event,roster[0].id,service,id(),additions,"Private color preference"]);
+      await reject(db,()=>save([id()]),"22023");
+      await save([addon]);
+      await reject(db,()=>db.query("select public.group_write_reference($1,$2,'image/png','aW52YWxpZA==')",[event,roster[0].id]),"22023");
+      const png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jaj8AAAAASUVORK5CYII=";
+      const upload=(file)=>db.query("select public.group_write_reference($1,$2,$3,$4)",[event,roster[0].id,file?"image/png":null,file]);
+      const list=async()=> (await one(db,"select public.group_reference_options($1) as value",[event])).value;
+      const read=async(ref)=> (await one(db,"select public.group_read_reference($1) as value",[ref])).value;
+      await upload(png);
+      const first=(await list())[0].reference;
+      assert.equal((await read(first)).type,"image/png");
+      await role(db,organizer);assert.equal(await read(first),null);
+      await role(db,stranger);assert.equal(await read(first),null);
+      await role(db,owner);assert.equal((await read(first)).type,"image/png");
+      await role(db,adult);await upload(png);
+      const second=(await list())[0].reference;
+      assert.notEqual(first,second);assert.equal(await read(first),null);
+      await upload(null);assert.equal(await read(second),null);
+      await db.query("reset role");
+      const snapshot=(await one(db,"select requested_service from group_ops.guests where id=$1",[roster[0].id])).requested_service;
+      assert.deepEqual([snapshot.labor,snapshot.duration,snapshot.addOns[0].id,snapshot.size],[9500,40,addon,"Small"]);
+    });
     await role(db,organizer);
     await reject(db,()=>db.query("select public.group_payment_attest($1,$2,'guardian')",[event,roster[0].id]),"42501");
     await db.query("select public.group_payment_attest($1,$2,'guardian')",[event,roster[1].id]);
@@ -304,6 +399,28 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       assert.equal((await one(db,`select count(*)::int as n from platform_ops.notification_outbox
         where payload->>'group_event_id'=$1 and payload->>'reminder_kind'='group_preparation'`,[event])).n,2);
     });
+    await t.test("paid amendment consent is scoped and leaves the accepted quote and charge intact",async()=>{
+      const op=id();
+      const terms=[event,roster[0].id,op,10500,45,await date(21),"first","Extend service time."];
+      const propose=()=>one(db,`select public.group_propose_paid_amendment($1,$2,$3,$4,$5,$6,$7,$8) as proposal`,terms);
+      await role(db,stranger);
+      await reject(db,propose,"42501");
+      await role(db,owner);
+      assert.equal((await propose()).proposal,op);
+      assert.equal((await propose()).proposal,op);
+      await role(db,organizer);
+      assert.deepEqual((await one(db,"select public.group_read_paid_amendments($1) as list",[event])).list,[]);
+      await reject(db,()=>db.query("select public.group_decide_paid_amendment($1,$2,true)",[event,op]),"42501");
+      await role(db,adult);
+      await db.query("select public.group_decide_paid_amendment($1,$2,true)",[event,op]);
+      const [view]=(await one(db,"select public.group_read_paid_amendments($1) as list",[event])).list;
+      assert.equal(view.decision,"accepted");
+      assert.equal(view.oldPrice,9000);
+      assert.equal(view.newPrice,10500);
+      await db.query("reset role");
+      assert.equal((await one(db,"select accepted_quote from group_ops.events where id=$1",[event])).accepted_quote,quote);
+      assert.equal((await one(db,"select count(*)::int n from group_pay.checkouts where event_id=$1",[event])).n,2);
+    });
     await t.test("an approved partial cancellation refunds the original payers and waits for merchant funds",async()=>{
       await role(db,adult);
       await command(db,"guest_cancel",{id:event});
@@ -311,7 +428,15 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       const jobs=(await db.query(`select j.*,k.payer_id,c.cents as gross from group_pay.refund_jobs j
         join group_pay.charges c on c.id=j.charge_id join group_pay.checkouts k on k.id=c.checkout_id
         where j.source_quote=$1 order by j.cents`,[quote])).rows;
-      assert.deepEqual(jobs.map(job=>[job.cents,job.payer_id]),[[2000,organizer],[3000,adult]]);
+      assert.deepEqual(jobs.map(job=>[job.cents,job.payer_id]),[[2000,organizer],[3249,adult]]);
+      const fees = new Map();
+      for (const job of jobs) if (job.allocation_fee_cents) {
+        const ref = `fee_${id().replaceAll("-","")}`;
+        await db.query("insert into group_pay.application_fees values($1,$2,$3,$4,0)",
+          [ref,job.charge_id,merchant,job.allocation_fee_cents]);
+        fees.set(ref,{ id:ref,amount:job.allocation_fee_cents,amount_refunded:0,currency:"usd",livemode:false,
+          account:merchant,charge:job.charge_id,refunds:[] });
+      }
       await role(db,finance);
       for (const job of jobs) await db.query("select public.finance_review_decide($1,true,'Verified original payer and service principal.')",[job.finance_review_id]);
       await db.query("reset role");
@@ -325,6 +450,17 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       const provider={
         charges:{retrieve:async(charge,_,options)=>{scope(options);return original.get(charge);}},
         balance:{retrieve:async(_,options)=>{scope(options);return {livemode:false,available:[{currency:"usd",source_types:{card:funds}}]};}},
+        applicationFees:{
+          retrieve:async(fee)=>fees.get(fee),
+          listRefunds:async function* (fee){yield* fees.get(fee).refunds;},
+          createRefund:async(fee,input)=>{
+            const original=fees.get(fee);
+            const refund={...input,id:"fr_"+id().replaceAll("-",""),currency:"usd",fee};
+            original.amount_refunded+=input.amount;
+            original.refunds.push(refund);
+            return refund;
+          },
+        },
         refunds:{
           list:async function* ({charge},options){scope(options);yield* [...refunds.values()].filter(item=>item.charge===charge);},
           create:async(input,options)=>{
@@ -345,6 +481,7 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       await refundLateGroupCaptures(db,provider,{platform:"acct_FixturePlatform"});
       await refundLateGroupCaptures(db,provider,{platform:"acct_FixturePlatform"});
       assert.equal(refunds.size,2);
+      assert.deepEqual([...fees.values()].map(fee=>[fee.refunds.length,fee.amount_refunded]),[[1,249]]);
       await role(db,adult);
       const view=(await one(db,"select public.group_payment_read($1) as value",[event])).value;
       assert.equal(view.cases[0].status,"refunded");

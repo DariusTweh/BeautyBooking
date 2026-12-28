@@ -79,6 +79,51 @@ export async function completeGroupGuest(id: string, guest: string, _: ActionSta
   return { ok: true, message: "Guest appointment marked complete." };
 }
 
+export async function cancelRepresentedGroupPlace(id: string, guest: string, _: ActionState, form: FormData): Promise<ActionState> {
+  if (!rowId.safeParse(id).success || !rowId.safeParse(guest).success || form.get("confirm-cancellation") !== "on") {
+    return { message: "Confirm the participant’s cancellation." };
+  }
+  const { client } = await requireIdentity();
+  const { error } = await client.rpc("group_cancel_represented_place", { wanted: id, place: guest });
+  if (error) return { message: "This participant cannot be cancelled through this action." };
+  refreshGroupViews(id);
+  return { ok: true, message: "Participant cancelled. Any eligible refund goes to the original payer after review." };
+}
+
+export async function proposePaidGroupAmendment(id: string, operation: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const input = z.object({
+    place: rowId,
+    cents: price,
+    minutes: z.coerce.number().int().min(5).max(720),
+    start: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
+    occurrence: z.enum(["first", "second"]),
+    reason: z.string().trim().min(1).max(1000),
+  }).safeParse({ place: form.get("place"), cents: form.get("price"), minutes: form.get("minutes"),
+    start: form.get("start"), occurrence: form.get("startOccurrence"), reason: form.get("reason") });
+  if (![id, operation].every(value => rowId.safeParse(value).success) || !input.success) {
+    return { message: "Enter the revised price, duration, appointment time and reason." };
+  }
+  const { place, cents, minutes, start, occurrence, reason } = input.data;
+  const { client } = await requireIdentity();
+  const { error } = await client.rpc("group_propose_paid_amendment", { wanted: id, place, operation, cents, minutes,
+    proposed_start: start, which_occurrence: occurrence, explanation: reason });
+  if (error) return { message: "The change could not be proposed. Check the appointment and any pending change." };
+  refreshGroupViews(id);
+  return { ok: true, message: "Proposal sent for participant review." };
+}
+
+export async function decidePaidGroupAmendment(id: string, proposal: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const decision = form.get("decision");
+  if (![id, proposal].every(value => rowId.safeParse(value).success) || (decision !== "accept" && decision !== "decline")) {
+    return { message: "Choose whether to accept or decline the proposed terms." };
+  }
+  const { client } = await requireIdentity();
+  const { error } = await client.rpc("group_decide_paid_amendment", { wanted: id, proposal, accept: decision === "accept" });
+  if (error) return { message: "You cannot review this proposal or the original appointment has changed." };
+  refreshGroupViews(id);
+  return { ok: true, message: "Your decision was recorded." };
+}
+
 export async function recordGroupExternal(id: string, guest: string, action: "report" | "confirm" | "contest", _: ActionState): Promise<ActionState> {
   void _;
   if (!rowId.safeParse(id).success || !rowId.safeParse(guest).success) return { message: "Invalid group place." };

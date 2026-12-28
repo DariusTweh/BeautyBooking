@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { money } from "@/lib/format";
 import type { GroupPayment } from "@/lib/group-payments";
-import { acceptGroupPlace, attestGroupAuthority, authorizeGroupCoverage, changeGroupPaymentMode, completeGroupGuest, openGroupCheckout, recordGroupExternal } from "@/app/group-payment-actions";
+import { acceptGroupPlace, attestGroupAuthority, authorizeGroupCoverage, cancelRepresentedGroupPlace, changeGroupPaymentMode, completeGroupGuest, openGroupCheckout, recordGroupExternal } from "@/app/group-payment-actions";
 import { ActionForm, Submit } from "./forms";
 
 const refundLabels = {
@@ -100,6 +100,15 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
           <Submit pending={pending}>Accept quote for {g.name}</Submit>
         </>}
       </ActionForm>}
+      {payment.direct && organizer && g.authority && g.mayAccept && !g.completed && <details>
+        <summary>Cancel {g.name}’s place</summary>
+        <ActionForm action={cancelRepresentedGroupPlace.bind(null,group.id,g.id)}>
+          {(_,pending)=><>
+            <label className="fv-check"><input type="checkbox" name="confirm-cancellation" required /> Confirm this participant’s cancellation.</label>
+            <Submit pending={pending}>Cancel place</Submit>
+          </>}
+        </ActionForm>
+      </details>}
       <p>{g.completed ? `Service completed · Final balance due now${g.dueAt ? ` (since ${new Date(g.dueAt).toLocaleString()})` : ""}` : "Service pending"}{g.covered ? " · Organizer voluntarily covers this place" : ""}</p>
       {g.completed && g.balancePaid<g.balance && payment.recoveryUntil && <p>Overdue recovery and support window ends {new Date(payment.recoveryUntil).toLocaleString()}. This is not the payment due date.</p>}
       {g.externalPaid>0 && <p>Confirmed external balance {money(g.externalPaid)} · No Stripe transfer from that amount.</p>}

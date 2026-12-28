@@ -1,10 +1,16 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
+import { requireIdentity } from "@/lib/session";
+import { attestGroupAuthority } from "@/app/group-payment-actions";
 import { bookingTime } from "@/lib/booking-format";
 import { money } from "@/lib/format";
-import { groupStatus, type GroupDetail, type GroupGuestDetail, type GuestQuote, type GroupQuote, type GroupSummary } from "@/lib/group-booking";
+import { groupStatus, type GroupDetail, type GroupGuestDetail, type GroupReferenceSlot, type GuestQuote, type GroupQuote, type GroupSummary } from "@/lib/group-booking";
 import { GroupActionForm, GroupQuoteFields, GroupRosterFields, GroupStartFields } from "./group-forms";
+import { GroupIntakeFields } from "./group-intake-fields";
+import { GroupReferenceForm } from "./group-reference-form";
 import type { GroupPayment } from "@/lib/group-payments";
+import { GroupPaidAmendments } from "./group-paid-amendments";
+import { GroupAmendmentForm } from "./group-amendment-form";
 import { GroupPaymentPanel } from "./group-payment-panel";
 
 function Schedule({ quote, timezone, totals }: { quote: GroupQuote | GuestQuote; timezone: string; totals?: boolean }) {
@@ -56,14 +62,8 @@ function GuestDashboard({ group }: {group:GroupGuestDetail}) {
       {group.canChange && !group.accepted && !!group.services?.length && <GroupActionForm command="guest_service"
         target={group.id} operation={randomUUID()} label="Save service selection">
         <input type="hidden" name="guest" value={group.guest.id}/>
-        <label className="fv-field">Choose your service
-          <select name="service" required defaultValue="">
-            <option value="" disabled>Select from the stylist’s menu</option>
-            {group.services.map(service=><option key={service.id} value={service.id}>
-              {service.name} · {money(service.labor+service.materials)} · {service.duration} min
-            </option>)}
-          </select>
-        </label>
+        <GroupIntakeFields services={group.services} initial={group.services.find(service=>service.name===group.guest.service.name)?.id}
+          notes={group.guest.intake} chosen={group.guest.service.addOns?.map(item=>item.id)} />
       </GroupActionForm>}
     </section>
     {group.canChange && <section className="fv-card fv-stack">
@@ -80,7 +80,7 @@ function GuestDashboard({ group }: {group:GroupGuestDetail}) {
   </>;
 }
 
-function Roster({ group }: {group:GroupDetail}) {
+function Roster({ group, sponsorIntent, references }: {group:GroupDetail; sponsorIntent: readonly string[]; references: GroupReferenceSlot[]}) {
   return <section className="fv-card fv-stack">
     <h2>Requested participants</h2>
     <ul className="fv-unlisted fv-stack">{group.guests.map(guest => <li className="fv-record fv-stack" key={guest.id}>
@@ -88,6 +88,29 @@ function Roster({ group }: {group:GroupDetail}) {
       <p>{guest.requested ? "Requested" : guest.cancelConfirmed ? "Cancelled" : guest.cancelRequested ? "Cancellation requested" : "Removal requested"}</p>
       {guest.intake && <p className="fv-message">{guest.intake}</p>}
       {guest.privateIntake && <p className="fv-message">Private guest intake · {guest.privateIntake}</p>}
+      {group.role==="stylist" && !!guest.serviceSnapshot.addOns?.length && <p>Requested add-ons · {guest.serviceSnapshot.addOns.map(item=>item.name).join(", ")}</p>}
+      {group.role==="organizer" && !group.accepted && guest.requested && !guest.linked && !guest.invited
+        && !references.some(slot=>slot.guest===guest.id && slot.canEdit) && <details>
+        <summary>Record authority for {guest.name}</summary>
+        <GroupAmendmentForm action={attestGroupAuthority.bind(null,group.id,guest.id)} label="Record authority">
+          <label className="fv-field">I am this participant’s
+            <select name="authority" required defaultValue="">
+              <option value="" disabled>Select your role</option>
+              <option value="self">Service recipient</option>
+              <option value="organizer_managed">Authorized representative</option>
+              <option value="guardian">Authorized guardian</option>
+            </select>
+          </label>
+          <label className="fv-check"><input type="checkbox" name="authority-consent" required /> I have authority to accept service terms for this participant.</label>
+        </GroupAmendmentForm>
+      </details>}
+      {group.role==="organizer" && !group.accepted && guest.requested && references.some(slot=>slot.guest===guest.id && slot.canEdit) && <details>
+        <summary>Choose service for {guest.name}</summary>
+        <GroupActionForm command="guest_service" target={group.id} operation={randomUUID()} label="Save service selection">
+          <input type="hidden" name="guest" value={guest.id} />
+          <GroupIntakeFields services={group.services} initial={guest.service} chosen={guest.serviceSnapshot.addOns?.map(item=>item.id)} />
+        </GroupActionForm>
+      </details>}
       {group.role==="organizer" && group.canChange && guest.requested && !guest.linked && <details>
         <summary>{guest.invited ? "Manage guest invitation" : "Invite this guest"}</summary>
         <GroupActionForm command="invite" target={group.id} operation={randomUUID()} label="Create private invite">
@@ -99,6 +122,7 @@ function Roster({ group }: {group:GroupDetail}) {
         </GroupActionForm>}
       </details>}
       {guest.linked && <p className="fv-muted">Guest joined</p>}
+      {sponsorIntent.includes(guest.id) && <p className="fv-muted">Sponsorship planned. Confirm separately before payment.</p>}
     </li>)}</ul>
     {group.role==="organizer" && group.canChange && <details>
       <summary>Request guest, service, or time changes</summary>
@@ -113,14 +137,28 @@ function Roster({ group }: {group:GroupDetail}) {
   </section>;
 }
 
-function ManagerDashboard({ group,payment }: {group: GroupDetail;payment:GroupPayment}) {
-  const estimate = group.guests.filter(guest=>guest.requested).reduce((sum,guest)=>
+function ManagerDashboard({ group,payment,sponsorIntent,references }: {group: GroupDetail;payment:GroupPayment;sponsorIntent:readonly string[];references:GroupReferenceSlot[]}) {
+  const active = group.guests.filter(guest=>guest.requested);
+  const estimate = active.reduce((sum,guest)=>
     sum+guest.serviceSnapshot.labor+guest.serviceSnapshot.materials,0);
-  const missingServices = group.guests.filter(guest=>guest.requested && !guest.service).length;
-  const workload = (group.accepted ?? group.offered)?.items.reduce((minutes,item)=>minutes+item.duration,0) ??
-    group.guests.filter(guest=>guest.requested).reduce((minutes,guest)=>minutes+guest.serviceSnapshot.duration,0);
+  const missingServices = active.filter(guest=>!guest.service).length;
+  const scheduled = (group.accepted ?? group.offered)?.items.filter(item=>active.some(guest=>guest.id===item.id)) ?? [];
+  const workload = scheduled.length ? scheduled.reduce((minutes,item)=>minutes+item.duration,0) :
+    active.reduce((minutes,guest)=>minutes+guest.serviceSnapshot.duration,0);
+  const currentPayments = payment.guests.filter(guest=>active.some(place=>place.id===guest.id));
   return <>
-    {group.role==="stylist" && <p>{group.guests.filter(guest=>guest.requested).length} participants · {workload} service minutes</p>}
+    {group.role==="stylist" && <section className="fv-card fv-stack">
+      <h2>Group progress</h2>
+      <p>{active.length} participants · {workload} service minutes</p>
+      <div className="fv-form-grid">
+        <p>{active.length-missingServices} of {active.length} services selected</p>
+        <p>{scheduled.length} of {active.length} appointments allocated</p>
+        <p>{currentPayments.filter(guest=>guest.accepted).length} of {active.length} quotes accepted</p>
+        <p>{currentPayments.filter(guest=>guest.depositPaid>=guest.deposit && (guest.bookingFeePaid??0)>=(guest.bookingFee??0)).length} of {active.length} deposits covered</p>
+        <p>{scheduled.filter(item=>item.prep).length} appointments with preparation instructions</p>
+        <p>{references.filter(slot=>slot.reference).length} private reference photos available</p>
+      </div>
+    </section>}
     {!group.accepted && !group.offered && <section className="fv-card fv-stack">
       <h2>Requested schedule and estimate</h2>
       <p>{group.start.replace("T"," at ")} · {group.timezone.replaceAll("_"," ")}</p>
@@ -142,11 +180,11 @@ function ManagerDashboard({ group,payment }: {group: GroupDetail;payment:GroupPa
       </>}
     </section>}
     {group.changesDeclined && <p role="status">The stylist declined the requested changes. The accepted agreement still applies.</p>}
-    <Roster group={group}/>
+    <Roster group={group} sponsorIntent={sponsorIntent} references={references}/>
     {group.role==="stylist" && group.canChange && !group.changesDeclined && !missingServices && group.guests.some(g=>g.requested) && <section className="fv-card fv-stack">
       <h2>Quote this group</h2>
       <p>Guests are served one at a time in the order shown. Every buffer is reserved on the calendar.</p>
-      <GroupActionForm command="offer" target={group.id} operation={randomUUID()} label="Send group quote">
+      <GroupActionForm command="offer" target={group.id} operation={randomUUID()} label="Send group quote" timezone={group.timezone}>
         <GroupQuoteFields group={group} />
       </GroupActionForm>
     </section>}
@@ -175,8 +213,15 @@ function ManagerDashboard({ group,payment }: {group: GroupDetail;payment:GroupPa
   </>;
 }
 
-export function GroupDashboard({ group,payment,workspace = false }: {group: GroupDetail | GroupGuestDetail;payment:GroupPayment;workspace?:boolean}) {
-  return <div className={workspace ? "fv-stack" : "wrap narrow page-space fv-stack"}>
+export async function GroupDashboard({ group,payment }: {group: GroupDetail | GroupGuestDetail;payment:GroupPayment}) {
+  const {client}=await requireIdentity();
+  const [referenceResult,sponsorResult]=await Promise.all([
+    client.rpc("group_reference_options",{wanted:group.id}),
+    group.role==="organizer" ? client.rpc("group_read_sponsorship_intent",{wanted:group.id}) : null,
+  ]);
+  const sponsorIntent=sponsorResult?.data ?? [];
+  const references=(referenceResult.data ?? []) as GroupReferenceSlot[];
+  return <div className={"fv-stack"}>
     <Link className="fv-back-link" href={group.role==="stylist" ? "/pro/groups" : "/groups"}>← Group bookings</Link>
     <section className="fv-record">
       <h1>{group.title}</h1><p>{group.business} · <strong>{payment.state==="provisional" ?
@@ -186,6 +231,18 @@ export function GroupDashboard({ group,payment,workspace = false }: {group: Grou
         "Scheduling only. No payment is collected and protection isn’t active."}</p>
     </section>
     <GroupPaymentPanel group={{id:group.id,role:group.role}} payment={payment}/>
-    {group.role==="guest" ? <GuestDashboard group={group}/> : <ManagerDashboard group={group} payment={payment}/>}
+    {!!references.length && <section className="fv-card fv-stack">
+      <h2>Private reference photos</h2>
+      {references.map(slot=><details key={slot.guest}>
+        <summary>{slot.name} · {slot.reference ? "Photo available" : "Add reference photo"}</summary>
+        {slot.reference && <Link href={`/groups/reference/${slot.reference}`}>Download private photo</Link>}
+        {slot.canEdit && <GroupReferenceForm event={group.id} place={slot.guest} hasImage={!!slot.reference} />}
+      </details>)}
+    </section>}
+    {payment.direct && <GroupPaidAmendments id={group.id} timezone={group.timezone} editablePlaces={group.role==="stylist"
+      ? payment.guests.filter(guest => guest.depositPaid > 0 && !guest.completed
+        && group.accepted?.items.some(item => item.id === guest.id && Date.parse(item.start) > Date.now()))
+      : []}/>}
+    {group.role==="guest" ? <GuestDashboard group={group}/> : <ManagerDashboard group={group} payment={payment} sponsorIntent={sponsorIntent} references={references}/>}
   </div>;
 }

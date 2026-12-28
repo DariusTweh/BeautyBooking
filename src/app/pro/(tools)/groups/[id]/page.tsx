@@ -12,5 +12,5 @@ export default async function ProfessionalGroup({ params }: { params: Promise<{ 
   const group=await readGroup("event",id);
   if (group.role!=="stylist") notFound();
   const payment=await readGroupPayment(id);
-  return <GroupDashboard group={group} payment={payment} workspace/>;
+  return <GroupDashboard group={group} payment={payment}/>;
 }

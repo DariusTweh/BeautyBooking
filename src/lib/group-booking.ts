@@ -5,7 +5,11 @@ import { requireIdentity } from "./session";
 export const occasions = ["wedding","birthday","family","prom","other"] as const;
 export const occasionLabels = { wedding: "Wedding", birthday: "Birthday", family: "Family appointment", prom: "Prom", other: "Other event" };
 export type GroupStatus = "requested" | "confirmed" | "completed" | "declined" | "cancelled";
-export type GroupService = { id: string; name: string; labor: number; materials: number; duration: number; buffer: number };
+export type GroupServiceAddOn = { id: string; name: string; cents: number; minutes: number };
+export type GroupService = { id: string; name: string; labor: number; materials: number; duration: number; buffer: number;
+  addOns?: GroupServiceAddOn[]; category?: string | null; size?: string | null; length?: string | null;
+  hair?: string | null; preparation?: string | null; requirements?: string | null };
+export type GroupReferenceSlot = { guest: string; name: string; reference: string | null; canEdit: boolean };
 type ServiceSnapshot = Omit<GroupService, "id">;
 export type GroupGuest = {
   id: string; name: string; service: string | null; serviceSnapshot: ServiceSnapshot; requested: boolean;

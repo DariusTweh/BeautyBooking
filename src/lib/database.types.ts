@@ -714,6 +714,18 @@ export type Database = {
       group_payment_configure: { Args: { wanted: string; selected: string }; Returns: Json }
       group_payment_cover: { Args: { wanted: string; place: string; enabled: boolean }; Returns: Json }
       group_payment_attest: { Args: { wanted: string; place: string; authority: string }; Returns: boolean }
+      group_cancel_represented_place: { Args: { wanted: string; place: string }; Returns: boolean }
+      group_read_request_draft: { Args: { profile_slug: string; private_link: boolean }; Returns: Json }
+      group_write_request_draft: { Args: { profile_slug: string; private_link: boolean; operation: string; expected: number; details: Json; submit: boolean }; Returns: Json }
+      group_read_sponsorship_intent: { Args: { wanted: string }; Returns: string[] }
+      group_schedule_quote: { Args: { wanted: string; operation: string; expected_revision: number; details: Json; terms: string; publish: boolean }; Returns: Json }
+      group_save_service_intake: { Args: { wanted: string; place: string; service_id: string; operation: string; extras: string[]; notes: string }; Returns: boolean }
+      group_write_reference: { Args: { wanted: string; place: string; media: string | null; encoded: string | null }; Returns: boolean }
+      group_reference_options: { Args: { wanted: string }; Returns: Json }
+      group_read_reference: { Args: { wanted: string }; Returns: Json }
+      group_read_paid_amendments: { Args: { wanted: string }; Returns: Json }
+      group_propose_paid_amendment: { Args: { wanted: string; place: string; operation: string; cents: number; minutes: number; proposed_start: string; which_occurrence: string; explanation: string }; Returns: string }
+      group_decide_paid_amendment: { Args: { wanted: string; proposal: string; accept: boolean }; Returns: boolean }
       group_payment_consent: { Args: { wanted: string; quote: string; place: string }; Returns: boolean }
       group_payment_sponsor: { Args: { wanted: string; place: string; principal: number | null; cover_fee: boolean; cover_balance: boolean }; Returns: boolean }
       group_guest_service_menu: { Args: { wanted: string }; Returns: Json }

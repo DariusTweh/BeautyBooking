@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, Check, Plus } from "lucide-react";
 import { makeBookingRequest } from "@/app/booking-actions";
 import { continueAfterSignIn } from "@/app/auth/actions";
 import { rowId } from "@/lib/validation";
-import { requestedAddOnNote } from "@/lib/booking-add-ons";
+import { requestedAddOnNote } from "@/lib/booking-add-on-note";
 import { duration } from "@/lib/format";
 import { Button } from "./Button";
 import { cn } from "./cn";

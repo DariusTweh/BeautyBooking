@@ -117,8 +117,9 @@ test("Pass D protects booking trust, human decisions, and final-balance-first pa
       assert.equal((await run("select trust_ops.financial_hold($1) as active",[booking])).active,true);
     });
 
-    await t.test("only settled final service funds take pilot commission, and a case holds releases", async () => {
+    await t.test("only settled final service funds take historical commission, and a case holds releases", async () => {
       await admin();
+      await db.query("update public.booking_requests set created_at=(select commission_cutoff-interval '1 day' from stripe_sandbox.launch_policy) where id=$1", [booking]);
       const suffix = booking.replaceAll("-","");
       const deposit="ch_D"+suffix, final="ch_F"+suffix;
       const {id:attempt}=await run("select stripe_sandbox.prepare_checkout($1,$2,$3,'deposit') as id",[customer,booking,quote]);

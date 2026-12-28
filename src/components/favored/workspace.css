@@ -3,7 +3,7 @@
 @font-face { font-family: Satoshi; src: url("/fonts/satoshi/500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
 @font-face { font-family: Satoshi; src: url("/fonts/satoshi/700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 
-.fv-workspace, .fv-auth {
+.fv-workspace, .fv-auth, .fv-group-workflow {
   --fv-bg: #faf7f2;
   --fv-surface: #fffefa;
   --fv-subtle: #f1e9ed;
@@ -24,6 +24,8 @@
   color: var(--fv-ink);
   font: 400 1rem/1.5 Satoshi, system-ui, sans-serif;
 }
+.fv-group-workflow > .fv-workflow { width: min(100%, 960px); margin-inline: auto; padding: clamp(20px, 5vw, 50px); }
+.fv-group-workflow :where(h1, h2, h3, a, button, input) { font-family: Satoshi, system-ui, sans-serif; }
 :is(.fv-workspace, .fv-auth) :where(a) { color: inherit; }
 :is(.fv-workspace, .fv-auth) :where(button, input) { font: inherit; }
 :is(.fv-workspace, .fv-auth) :where(a, button, summary, input, select, textarea):focus-visible { outline: 2px solid var(--fv-focus); outline-offset: 3px; }

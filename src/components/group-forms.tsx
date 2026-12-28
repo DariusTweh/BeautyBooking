@@ -1,20 +1,30 @@
 "use client";
 
-import { useActionState, useRef, useState, type ReactNode } from "react";
+import { startTransition, useActionState, useRef, useState, type ReactNode } from "react";
 import { writeGroup } from "@/app/group-actions";
 import type { GroupDetail, GroupGuest, GroupService } from "@/lib/group-booking";
 import { money } from "@/lib/format";
+import { bookingTime } from "@/lib/booking-format";
 
-export function GroupActionForm({ command,target,operation,label,children }: {
-  command: string; target: string; operation: string; label: string; children?: ReactNode;
+export function GroupActionForm({ command,target,operation,label,children,timezone }: {
+  command: string; target: string; operation: string; label: string; children?: ReactNode; timezone?: string;
 }) {
   const [state,action,pending] = useActionState(writeGroup.bind(null,command,target,operation),{message:""});
   const [copied,setCopied] = useState(false);
   const inviteField = useRef<HTMLInputElement>(null);
-  return <form className="fv-stack" action={action}>
+  return <form className="fv-stack" action={action} onSubmit={event => {
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    if (!(submitter instanceof HTMLButtonElement) || submitter.value !== "preview") return;
+    event.preventDefault();
+    const data = new FormData(event.currentTarget, submitter);
+    startTransition(() => action(data));
+  }}>
     {children}
     <button className="fv-action fv-action--secondary" disabled={pending}>{pending ? "Saving…" : label}</button>
     {state.message && <p role="status" className={state.ok ? "fv-feedback" : "fv-feedback fv-error"}>{state.message}</p>}
+    {state.suggested?.length && timezone ? <ul className="fv-unlisted fv-stack">
+      {state.suggested.map((item,index)=><li key={index} className="fv-record">{item.name} · {bookingTime(item.startsAt,timezone)}</li>)}
+    </ul> : null}
     {state.invitePath && <div className="fv-stack">
       <label className="fv-field">Private guest invite link <input ref={inviteField} readOnly
         value={typeof window === "undefined" ? state.invitePath : window.location.origin+state.invitePath} /></label>
@@ -26,11 +36,11 @@ export function GroupActionForm({ command,target,operation,label,children }: {
   </form>;
 }
 
-export function GroupStartFields({ start,occurrence,includeReady,ready,readyOccurrence }: {
-  start?: string; occurrence?: string; includeReady?: boolean; ready?: string | null; readyOccurrence?: string;
+export function GroupStartFields({ start,occurrence,includeReady,ready,readyOccurrence,required = true }: {
+  start?: string; occurrence?: string; includeReady?: boolean; ready?: string | null; readyOccurrence?: string; required?: boolean;
 }) {
   return <div className="fv-form-grid">
-    <label className="fv-field">Event start <input type="datetime-local" name="start" step={900} defaultValue={start} required /></label>
+    <label className="fv-field">Event start <input type="datetime-local" name="start" step={900} defaultValue={start} required={required} /></label>
     <label className="fv-field">Event start occurrence
       <select name="startOccurrence" defaultValue={occurrence ?? "first"}>
         <option value="first">First or only time</option><option value="second">Second time when clocks go back</option>
@@ -96,7 +106,19 @@ export function GroupQuoteFields({ group }: { group: GroupDetail }) {
           <label className="fv-field">Service duration (minutes) <input name="duration" type="number" min="5" max="720" defaultValue={defaults.duration} required/></label>
           <label className="fv-field">Buffer after service (minutes) <input name="buffer" type="number" min="0" max="180" defaultValue={defaults.buffer} required/></label>
         </div>
-        <label className="fv-field">Guest preparation <textarea name="prep" defaultValue={prior?.prep} maxLength={1000} rows={2}/></label>
+        <label className="fv-field">Guest preparation <textarea name="prep" defaultValue={prior?.prep ?? guest.serviceSnapshot.preparation ?? ""} maxLength={1000} rows={2}/></label>
+        <details>
+          <summary>Assign an individual appointment date</summary>
+          <div className="fv-form-grid">
+            <label className="fv-field">Appointment date for {guest.name}<input type="date" name="appointmentDay" /></label>
+            <label className="fv-field">Appointment time for {guest.name}<input type="time" name="appointmentTime" step={900} /></label>
+            <label className="fv-field">Time occurrence
+              <select name="appointmentOccurrence" defaultValue="first">
+                <option value="first">First or only time</option><option value="second">Second time when clocks go back</option>
+              </select>
+            </label>
+          </div>
+        </details>
         <div className="fv-actions">
           {i>0 && <button className="fv-action fv-action--secondary" type="button" onClick={()=>move(i,-1)}>Move {guest.name} earlier</button>}
           {i<guests.length-1 && <button className="fv-action fv-action--secondary" type="button" onClick={()=>move(i,1)}>Move {guest.name} later</button>}
@@ -105,5 +127,6 @@ export function GroupQuoteFields({ group }: { group: GroupDetail }) {
     })}
     <label className="fv-field">Group agreement <textarea name="terms" defaultValue={(group.offered??group.accepted)?.terms ??
       "The organizer and stylist can request cancellation before the event starts. Accepted price changes and any payments are shown in the group dashboard."} maxLength={1000} required rows={3}/></label>
+    <button type="submit" name="schedule-action" value="preview" className="fv-action fv-action--secondary">Suggest times from assigned dates</button>
   </>;
 }

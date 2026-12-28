@@ -74,10 +74,11 @@ export async function refundLateGroupCaptures(db:Client,stripe:Stripe,config:San
     join group_pay.checkouts k on k.id=c.checkout_id
     where c.disposition='refund_due' and c.cents>c.refunded_cents and ($1::uuid is null or k.event_id=$1)
     on conflict do nothing`,[onlyEvent??null]);
-  const jobs=await db.query<{id:string;charge_id:string;guest_id:string|null;cents:number;started_at:Date|null;merchant_account_id:string|null;finance_review_id:string|null}>(
+  const jobs=await db.query<{id:string;charge_id:string;guest_id:string|null;cents:number;started_at:Date|null;merchant_account_id:string|null;finance_review_id:string|null;allocation_fee_cents:number|null;fee_started_at:Date|null}>(
     `select j.*,q.merchant_account_id from group_pay.refund_jobs j join group_pay.charges c on c.id=j.charge_id
       join group_pay.checkouts k on k.id=c.checkout_id join group_ops.quotes q on q.id=k.quote_id
-      where j.status='queued' and j.next_attempt_at<=clock_timestamp() and ($1::uuid is null or k.event_id=$1)
+      where (j.status='queued' or (j.status='submitted' and j.allocation_fee_cents>0 and j.fee_refund_id is null))
+        and j.next_attempt_at<=clock_timestamp() and ($1::uuid is null or k.event_id=$1)
         and (j.finance_review_id is null or group_pay.direct_refund_approved(j.id))
       order by j.created_at limit 50`,[onlyEvent??null]);
   for (const job of jobs.rows) {
@@ -91,7 +92,7 @@ export async function refundLateGroupCaptures(db:Client,stripe:Stripe,config:San
       } catch (error) {
         const providerError = error as { type?: string };
         if (!["StripeConnectionError","StripeRateLimitError","StripeAPIError","StripeIdempotencyError"].includes(providerError.type??"")) {
-          await db.query("update group_pay.refund_jobs set status='review' where id=$1 and status='queued'",[job.id]);
+          await db.query("update group_pay.refund_jobs set status='review' where id=$1",[job.id]);
         }
       }
       continue;
@@ -122,36 +123,88 @@ export async function refundLateGroupCaptures(db:Client,stripe:Stripe,config:San
 }
 
 async function dispatchDirectGroupRefund(
-  db:Client,stripe:Stripe,config:SandboxConfig,job:{id:string;charge_id:string;cents:number;started_at:Date|null},merchant:string,
+  db:Client,stripe:Stripe,config:SandboxConfig,
+  job:{id:string;charge_id:string;cents:number;started_at:Date|null;allocation_fee_cents:number|null;fee_started_at:Date|null},
+  merchant:string,
 ) {
   if (merchant===config.platform) throw new Error("The group refund must use its original stylist merchant.");
   const scope={stripeAccount:merchant};
+  const delay=()=>db.query("update group_pay.refund_jobs set next_attempt_at=now()+interval '30 minutes' where id=$1",[job.id]);
   const submitted=async(refund:Stripe.Refund)=>{
     if (providerId(refund.charge)!==job.charge_id || refund.amount!==job.cents || refund.currency!=="usd" ||
         refund.metadata?.e2_refund!==job.id) throw new Error("The Stripe refund differs from its approval.");
     await syncGroupEvent(db,stripe,config,{id:job.id,kind:"refund.updated",object_id:refund.id,account_id:merchant,attempts:0});
-    await db.query("update group_pay.refund_jobs set provider_id=$2,status='submitted' where id=$1",[job.id,refund.id]);
+    if (!job.allocation_fee_cents) return;
+    if (refund.status==="succeeded") return reverseGroupAllocationFee(db,stripe,job,merchant);
+    if (refund.status==="failed" || refund.status==="canceled") throw new Error("The customer refund needs review.");
+    await delay();
   };
+  let reserved=0;
   for await (const refund of stripe.refunds.list({charge:job.charge_id,limit:100},scope)) {
     if (refund.metadata?.e2_refund===job.id) return submitted(refund);
-    if (!["failed","canceled"].includes(refund.status??"")) throw new Error("A different refund already exists for this charge.");
+    if (["failed","canceled"].includes(refund.status??"")) continue;
+    if (job.allocation_fee_cents===null || !await one(db,`select 1 from group_pay.refund_jobs j
+      where j.id::text=$1 and j.charge_id=$2 and j.cents=$3 and j.allocation_fee_cents is not null
+        and (j.provider_id is null or j.provider_id=$4) and group_pay.direct_refund_approved(j.id)`,
+      [refund.metadata?.e2_refund??"",job.charge_id,refund.amount,refund.id])) {
+      throw new Error("A different refund already exists for this charge.");
+    }
+    reserved+=refund.amount;
   }
   if (job.started_at && Date.now()-+job.started_at>=20*60*60*1000) throw new Error("The original refund attempt needs review.");
   const charge=await stripe.charges.retrieve(job.charge_id,{},scope);
   assertTestObject(charge);
   if (charge.id!==job.charge_id || charge.currency!=="usd" || charge.disputed || !charge.paid || !charge.captured ||
-      charge.amount_refunded!==0 || charge.amount_captured<job.cents) throw new Error("The original group capture needs review.");
+      charge.amount_refunded>reserved || charge.amount_captured-reserved<job.cents) throw new Error("The original group capture needs review.");
+  if (job.allocation_fee_cents) await loadGroupAllocationFee(db,stripe,job.charge_id,merchant,job.allocation_fee_cents);
   const balance=await stripe.balance.retrieve({},scope);
   assertTestObject(balance);
   if ((balance.available.find(row=>row.currency==="usd")?.source_types?.card??0)<job.cents) {
-    await db.query("update group_pay.refund_jobs set next_attempt_at=now()+interval '30 minutes' where id=$1",[job.id]);
+    await delay();
     return;
   }
   await db.query("update group_pay.refund_jobs set started_at=coalesce(started_at,clock_timestamp()) where id=$1",[job.id]);
   const refund=await stripe.refunds.create({charge:charge.id,amount:job.cents,metadata:{e2_refund:job.id},
-    reason:"requested_by_customer",refund_application_fee:job.cents===charge.amount_captured},
+    reason:"requested_by_customer",refund_application_fee:job.allocation_fee_cents===null && job.cents===charge.amount_captured},
   {...scope,idempotencyKey:`favored-group-refund:${job.id}`});
   await submitted(refund);
+}
+
+async function loadGroupAllocationFee(db:Client,stripe:Stripe,chargeId:string,merchant:string,amount:number,requireCapacity=true) {
+  const original=await one<{id:string;cents:number}>(db,`select id,cents from group_pay.application_fees
+    where charge_id=$1 and owner_account_id=$2`,[chargeId,merchant]);
+  if (!original) throw new Error("The original application fee is awaiting reconciliation.");
+  const fee=await stripe.applicationFees.retrieve(original.id);
+  assertTestObject(fee);
+  if (providerId(fee.account)!==merchant || providerId(fee.charge)!==chargeId || fee.amount!==original.cents ||
+      fee.currency!=="usd" || (requireCapacity && fee.amount-fee.amount_refunded<amount)) {
+    throw new Error("The original group application fee needs review.");
+  }
+  return fee;
+}
+
+async function reverseGroupAllocationFee(
+  db:Client,stripe:Stripe,job:{id:string;charge_id:string;allocation_fee_cents:number|null;fee_started_at:Date|null},merchant:string,
+) {
+  const amount=job.allocation_fee_cents;
+  if (!amount) return;
+  const fee=await loadGroupAllocationFee(db,stripe,job.charge_id,merchant,amount,false);
+  const record=async(refund:Stripe.FeeRefund)=>{
+    if (refund.amount!==amount || refund.currency!=="usd" || providerId(refund.fee)!==fee.id ||
+        refund.metadata?.favored_group_refund!==job.id) throw new Error("The application fee reversal differs from its approval.");
+    await db.query(`update group_pay.refund_jobs set fee_refund_id=$2 where id=$1
+      and (fee_refund_id is null or fee_refund_id=$2)`,[job.id,refund.id]);
+  };
+  for await (const refund of stripe.applicationFees.listRefunds(fee.id,{limit:100})) {
+    if (refund.metadata?.favored_group_refund===job.id) return record(refund);
+  }
+  if (fee.amount-fee.amount_refunded<amount || (job.fee_started_at && Date.now()-+job.fee_started_at>=20*60*60*1000)) {
+    throw new Error("The original application fee reversal needs review.");
+  }
+  await db.query("update group_pay.refund_jobs set fee_started_at=coalesce(fee_started_at,clock_timestamp()) where id=$1",[job.id]);
+  const refund=await stripe.applicationFees.createRefund(fee.id,{amount,metadata:{favored_group_refund:job.id}},
+    {idempotencyKey:`favored-group-fee-refund:${job.id}`});
+  await record(refund);
 }
 
 export async function releaseCompletedGroupGuests(db:Client,stripe:Stripe,config:SandboxConfig) {
@@ -187,7 +240,7 @@ export async function releaseCompletedGroupGuests(db:Client,stripe:Stripe,config
     const transfer=await one<{id:string;provider_id:string|null;status:string;started_at:Date|null}>(db,`insert into group_pay.transfers(charge_id,guest_id,business_id,cents)
       values($1,$2,$3,$4) on conflict(charge_id,guest_id) do update set charge_id=excluded.charge_id returning id,provider_id,status,started_at`,
     [row.id,row.guest_id,row.business_id,net]);
-    await db.query("update group_pay.transfers set commission_cents=$2 where id=$1 and status='queued' and provider_id is null",[transfer?.id,commission]);
+    await db.query("update group_pay.transfers set commission_cents=$2 where id=$1 and provider_id is null",[transfer?.id,commission]);
     if (!transfer || transfer.provider_id || transfer.status!=="queued") continue;
     if (net===0) {
       await db.query("update group_pay.transfers set status='submitted' where id=$1",[transfer.id]);

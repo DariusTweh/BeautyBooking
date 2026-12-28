@@ -105,7 +105,7 @@ export async function syncGroupEvent(db: Client, stripe: Stripe, config: Sandbox
       where group_pay.refunds.charge_id=excluded.charge_id and group_pay.refunds.cents=excluded.cents`,
     [refund.id,chargeId,refund.amount,refund.status,providerId(refund.balance_transaction)??null]);
     if (merchant && refund.metadata?.e2_refund) {
-      await db.query(`update group_pay.refund_jobs set provider_id=$2,status='submitted'
+      await db.query(`update group_pay.refund_jobs set provider_id=$2,status=case when status='review' then status else 'submitted' end
         where id=$1 and (provider_id is null or provider_id=$2)`,[refund.metadata.e2_refund,refund.id]);
     }
     return refreshGroupCharge(db,stripe,config,await stripe.charges.retrieve(chargeId,{},scope),merchant);
