@@ -14,6 +14,7 @@ test("F1 deployment configuration fails closed for live money and marketplace di
     FAVORED_STAGING_SUPABASE_REF: "abcdefghijklmnopqrst",
   };
   assert.equal(runtimeEnv(staging).F1_DEPLOYMENT_ENV, "staging");
+  assert.throws(() => runtimeEnv({ VERCEL_ENV: "preview" }), /explicit staging/);
   assert.throws(() => runtimeEnv({ ...staging, VERCEL_ENV: "production" }), /Preview/);
   assert.throws(() => runtimeEnv({ ...staging, NEXT_PUBLIC_SUPABASE_URL: "https://yexvdwjftmwnykexmgda.supabase.co",
     FAVORED_STAGING_SUPABASE_REF: "yexvdwjftmwnykexmgda" }), /pinned Supabase/);

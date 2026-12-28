@@ -81,6 +81,9 @@ export function runtimeEnv(env: Readonly<Record<string, string | undefined>> = p
     const origin = new URL(value.NEXT_PUBLIC_APP_ORIGIN);
     if (origin.protocol !== "https:") throw new Error("Staging and production require an HTTPS app origin.");
   }
+  if (env.VERCEL_ENV === "preview" && value.F1_DEPLOYMENT_ENV !== "staging") {
+    throw new Error("Vercel Preview requires explicit staging configuration.");
+  }
   if (value.F1_DEPLOYMENT_ENV === "staging") {
     if (env.VERCEL_ENV === "production") throw new Error("Staging configuration requires a Preview deployment.");
     assertStagingSupabase(env.NEXT_PUBLIC_SUPABASE_URL, value.FAVORED_STAGING_SUPABASE_REF);
