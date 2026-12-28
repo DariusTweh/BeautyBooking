@@ -46,7 +46,7 @@ for (const width of [320, 360, 390, 430, 768, 1440]) {
     await page.getByRole("link", { name: /Mara Vale.*Desert Braid Studio.*Las Vegas/ }).click();
     await expect(page.getByRole("heading", { name: "Mara Vale", level: 1 })).toBeVisible();
     await expect(page.getByText("Demo profile")).toBeVisible();
-    await expect(page.getByText("Medium knotless braids")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Medium knotless braids", exact: true })).toBeVisible();
     await expect(page.getByText("Seasonal sample service")).toHaveCount(0);
     await noOverflow(page);
     await page.getByRole("link", { name: /Book with / }).click();
