@@ -34,7 +34,8 @@ test("a new stylist can resume and publish through guided setup", async ({ page,
   await page.getByLabel("Service CSV").setInputFiles({
     name: "menu.csv", mimeType: "text/csv", buffer: Buffer.from('name,price,duration_minutes\n"Twists, short",95,90'),
   });
-  await page.getByRole("button", { name: "Import services" }).click();
+  await page.getByRole("button", { name: "Preview services" }).click();
+  await page.getByRole("button", { name: "Import 1 service" }).click();
   await expect(page.getByRole("article", { name: "Twists, short" })).toContainText("$95.00");
   await page.getByText("Browse service templates").click();
   await page.getByRole("searchbox", { name: "Search templates" }).fill("knot");
