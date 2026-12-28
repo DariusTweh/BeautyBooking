@@ -28,6 +28,9 @@ export function messageFor(row: { purpose: string; payload: Record<string, unkno
   const followup = row.payload.reminder_kind === "review" ? "Review your appointment"
     : row.payload.reminder_kind === "rebooking" ? "Book another appointment"
     : row.payload.reminder_kind === "rewards" ? "Favored Rewards progress"
+    : row.payload.reminder_kind === "group_pending_selection" ? "Choose your group service"
+    : row.payload.reminder_kind === "group_pending_consent" ? "Review your group appointment terms"
+    : row.payload.reminder_kind === "group_pending_payment" ? "Group Checkout reminder"
     : row.payload.reminder_kind === "deposit" ? "Appointment deposit reminder" : undefined;
   const subject = lifecycle ?? followup ?? names[row.purpose] ?? "Favored booking update";
   const reference = String(row.payload.booking_id ?? row.payload.group_event_id ?? row.payload.review_id ?? "your booking");

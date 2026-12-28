@@ -332,6 +332,18 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
     await reject(db,()=>command(db,"join",{token:invite}),"42501");
     await role(db,adult);
     await command(db,"join",{token:invite});
+    await t.test("pending service selection follows the claimed place and is suppressed after selection",async()=>{
+      await db.query("reset role");
+      const pending=await one(db,`update platform_ops.notification_outbox set status='sending'
+        where payload->>'guest_id'=$1 and payload->>'reminder_kind'='group_pending_selection' returning id,recipient`,[roster[0].id]);
+      assert.equal(pending.recipient,adult);
+      const allowed=async()=> (await one(db,"select platform_ops.reminder_send_allowed($1) as allowed",[pending.id])).allowed;
+      assert.equal(await allowed(),true);
+      await role(db,adult);
+      await db.query("select public.group_select_service($1,$2,$3,$4)",[event,roster[0].id,service,id()]);
+      await db.query("reset role");
+      assert.equal(await allowed(),false);
+    });
     await t.test("configured add-ons and private reference images stay scoped to the participant and stylist",async()=>{
       await db.query("reset role");
       const addon=(await one(db,`insert into public.service_add_ons(business_id,name,price_cents,duration_minutes)
@@ -382,6 +394,15 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
     await role(db,adult);
     await reject(db,()=>db.query("select public.group_payment_prepare($1,'deposit')",[event]),"22023");
     await db.query("select public.group_payment_consent($1,$2,$3)",[event,quote,roster[0].id]);
+    await t.test("accepted consent suppresses the reminders for the adult and guardian",async()=>{
+      await db.query("reset role");
+      const rows=(await db.query(`update platform_ops.notification_outbox set status='sending'
+        where payload->>'quote_id'=$1 and payload->>'reminder_kind'='group_pending_consent'
+        returning id,recipient`,[quote])).rows;
+      assert.deepEqual(new Set(rows.map(row=>row.recipient)),new Set([adult,organizer]));
+      for(const row of rows) assert.equal((await one(db,"select platform_ops.reminder_send_allowed($1) as allowed",[row.id])).allowed,false);
+      await role(db,adult);
+    });
     await t.test("group policy snapshots distinguish guardian consent, participant acceptance and sponsorship",async()=>{
       const read=async()=> (await one(db,"select public.group_policy_evidence($1) as rows",[event])).rows;
       const [participant]=await read();
@@ -408,10 +429,17 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       await db.query("reset role");
       const ref=attempt.id.replaceAll("-","");
       await db.query("update group_pay.checkouts set state='open',session_id=$2 where id=$1",[attempt.id,`cs_test_${ref}`]);
+      const job=await one(db,`update platform_ops.notification_outbox o set status='sending'
+        from group_pay.checkouts k where k.id=$1 and o.payload->>'checkout_id'=k.id::text
+        and o.payload->>'reminder_kind'='group_pending_payment' returning o.id, o.recipient,k.payer_id`,[attempt.id]);
+      assert.equal(job.recipient,job.payer_id);
+      const allowed=async()=> (await one(db,"select platform_ops.reminder_send_allowed($1) as allowed",[job.id])).allowed;
+      assert.equal(await allowed(),true);
       const query=()=>one(db,"select group_pay.apply_capture($1,$2,$3,$4,$5) as disposition",
         [attempt.id,`cs_test_${ref}`,`pi_${ref}`,`ch_${ref}`,attempt.cents]);
       assert.equal((await query()).disposition,"accepted");
       assert.equal((await query()).disposition,"accepted");
+      assert.equal(await allowed(),false);
     }
     await t.test("payer authority stays separate from consent and in-flight sponsorship excludes a competing payer",async()=>{
       const sponsor=await prepare(organizer);
@@ -443,7 +471,7 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
         o.payload->>'reminder_text' as body,(o.payload->>'deadline')::timestamptz as deadline,i.starts_at
         from platform_ops.notification_outbox o
         join group_ops.quote_items i on i.quote_id=$2 and i.guest_id::text=o.payload->>'guest_id'
-        where o.payload->>'group_event_id'=$1 and o.purpose='appointment_reminder'`,[event,quote])).rows;
+        where o.payload->>'group_event_id'=$1 and o.purpose='appointment_reminder' and o.payload ? 'deadline'`,[event,quote])).rows;
       const leads={group_preparation:0,group_cancellation:24,group_rescheduling:36,group_dropoff:12,group_arrival:0};
       assert.equal(notices.length,10);
       for(const [user,group] of [[adult,notices.filter(n=>n.recipient===adult)],[organizer,notices.filter(n=>n.recipient===organizer)]]) {
@@ -488,9 +516,9 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       await db.query("reset role");
       assert.equal((await one(db,"select platform_ops.reminder_send_allowed($1) as allowed",[claimed])).allowed,false);
       assert.equal((await one(db,`select count(*)::int as n from platform_ops.notification_outbox
-        where recipient=$1 and payload->>'quote_id'=$2 and status='cancelled'`,[adult,quote])).n,5);
+        where recipient=$1 and payload->>'quote_id'=$2 and status='cancelled' and payload ? 'deadline'`,[adult,quote])).n,5);
       assert.equal((await one(db,`select count(*)::int as n from platform_ops.notification_outbox
-        where recipient=$1 and payload->>'quote_id'=$2 and status='queued'`,[organizer,quote])).n,5);
+        where recipient=$1 and payload->>'quote_id'=$2 and status='queued' and payload ? 'deadline'`,[organizer,quote])).n,5);
       const jobs=(await db.query(`select j.*,k.payer_id,c.cents as gross from group_pay.refund_jobs j
         join group_pay.charges c on c.id=j.charge_id join group_pay.checkouts k on k.id=c.checkout_id
         where j.source_quote=$1 order by j.cents`,[quote])).rows;
