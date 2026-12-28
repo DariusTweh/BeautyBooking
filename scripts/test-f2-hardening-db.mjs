@@ -55,8 +55,8 @@ try {
   await db.query("begin");
   try {
     const { rows: [job] } = await db.query(`insert into platform_ops.notification_outbox
-      (recipient,channel,purpose,dedupe_key,payload,status,attempts,next_attempt_at)
-      select id,'email','confirmation','phase5-delivery-fixture','{}'::jsonb,'sending',1,now()-interval '1 day'
+      (recipient,channel,purpose,dedupe_key,payload,status,attempts,next_attempt_at,created_at)
+      select id,'email','confirmation','phase5-delivery-fixture','{}'::jsonb,'sending',1,now()-interval '1 day','2000-01-01'
       from auth.users limit 1 returning id`);
     assert.ok(job);
     const reference = "phase5-resend-fixture";
@@ -66,9 +66,8 @@ try {
     await db.query("select platform_ops.notification_mark_failed($1,'temporary transport failure')", [job.id]);
     assert.equal(await state(),"failed");
     await db.query("update platform_ops.notification_outbox set next_attempt_at=now()-interval '1 day' where id=$1", [job.id]);
-    const {rows: claims}=await db.query("select * from platform_ops.notification_claim(100)");
-    const claim=claims.find(row=>row.id===job.id);
-    assert.ok(claim);
+    const {rows: [claim]}=await db.query("select * from platform_ops.notification_claim(1)");
+    assert.equal(claim.id,job.id);
     assert.equal(claim.attempts,2);
     await receipt("phase5-delivered","email.delivered","2026-12-01T15:00:00Z");
     assert.equal(await state(),"sending");
@@ -87,10 +86,8 @@ try {
   }
   await db.query("begin");
   try {
-    const {rows: [staff]} = await db.query(`select u.id from auth.users u
-      where u.email_confirmed_at is not null and not u.is_anonymous
-        and not exists(select from trust_ops.staff s where s.user_id=u.id) limit 1`);
-    assert.ok(staff);
+    const {rows: [staff]} = await db.query(`insert into auth.users(id,aud,role,email,email_confirmed_at)
+      values(gen_random_uuid(),'authenticated','authenticated','hq-role-regression@example.test',now()) returning id`);
     await db.query("select set_config('request.jwt.claims',$1,true)", [JSON.stringify({sub:staff.id})]);
     await db.query("set local role authenticated");
     await db.query("savepoint unauthorized");
@@ -152,9 +149,9 @@ try {
   }
   await db.query("begin");
   try {
-    const { rows: [studio] } = await db.query(`select b.id,b.owner_id from public.businesses b
-      join auth.users u on u.id=b.owner_id where u.email_confirmed_at is not null and not u.is_anonymous limit 1`);
+    const { rows: [studio] } = await db.query("select id,owner_id from public.businesses limit 1");
     assert.ok(studio);
+    await db.query("update auth.users set email_confirmed_at=coalesce(email_confirmed_at,now()) where id=$1", [studio.owner_id]);
     await db.query("select set_config('request.jwt.claims',$1,true)", [JSON.stringify({sub:studio.owner_id})]);
     await db.query("set local role authenticated");
     const {rows:[row]}=await db.query("select public.trust_read('professional',$1) as value",[studio.id]);
