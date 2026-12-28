@@ -150,6 +150,18 @@ try {
   } finally {
     await db.query("rollback");
   }
+  await db.query("begin");
+  try {
+    const { rows: [studio] } = await db.query(`select b.id,b.owner_id from public.businesses b
+      join auth.users u on u.id=b.owner_id where u.email_confirmed_at is not null and not u.is_anonymous limit 1`);
+    assert.ok(studio);
+    await db.query("select set_config('request.jwt.claims',$1,true)", [JSON.stringify({sub:studio.owner_id})]);
+    await db.query("set local role authenticated");
+    const {rows:[row]}=await db.query("select public.trust_read('professional',$1) as value",[studio.id]);
+    assert.ok(Array.isArray(row.value.restrictedCases));
+  } finally {
+    await db.query("rollback");
+  }
   console.log(JSON.stringify({ operational_tables: tableNames.length, private_bucket: storageEnabled, retention_trigger: true, finance_worker_grants: true, restricted_notification_role: true }));
 } finally {
   await db.end();

@@ -134,9 +134,9 @@ begin
           select from stripe_sandbox.disputes d where d.charge_id=ch.id and d.status not in ('won','warning_closed')))
         limit 30
       ) x),'[]'::jsonb),
-      'restrictedCases',coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'kind',c.kind,'booking',c.booking_id,
-        'status',trust_ops.case_state(c))) from trust_ops.cases c where c.business_id=wanted
-        and trust_ops.case_is_financial(c.kind) and c.status<>'resolved' and trust_ops.case_state(c)<>'refunded'),'[]'::jsonb),
+      'restrictedCases',coalesce((select jsonb_agg(jsonb_build_object('id',entry.id,'kind',entry.kind,'booking',entry.booking_id,
+        'status',trust_ops.case_state(entry))) from trust_ops.cases entry where entry.business_id=wanted
+        and trust_ops.case_is_financial(entry.kind) and entry.status<>'resolved' and trust_ops.case_state(entry)<>'refunded'),'[]'::jsonb),
       'checks',coalesce((select jsonb_agg(jsonb_build_object('kind',v.kind,'status',trust_ops.verification_state(v),'scope',v.scope))
         from trust_ops.verifications v where v.business_id=wanted),'[]'::jsonb));
   elsif scope='case' or scope='staff_case' then
