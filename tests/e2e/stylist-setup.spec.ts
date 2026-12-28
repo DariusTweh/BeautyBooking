@@ -103,6 +103,12 @@ test("a new stylist can resume and publish through guided setup", async ({ page,
     await signIn(second, email, "stylist");
     await expect(second).toHaveURL("/pro/setup");
     await expect(second.getByRole("heading", { name: "Booking policies" })).toBeVisible();
+    await second.getByLabel("Cancellation notice (hours)").fill("24");
+    await second.getByRole("button", { name: "Save policy draft" }).click();
+    await second.getByLabel("I have reviewed the saved draft.").check();
+    await second.getByRole("button", { name: "Publish policy" }).click();
+    await expect(second.getByRole("heading", { name: "Published policy preview" })).toBeVisible();
+    await second.getByText("Appointment hold and Checkout terms", { exact: true }).click();
     await second.getByLabel("Cancellation terms for new quotes").fill("Contact me to reschedule before the appointment.");
     await second.getByLabel("I’ve reviewed the terms my clients will see on new quotes.").check();
     await second.getByRole("button", { name: "Save scheduling settings" }).click();
@@ -143,7 +149,7 @@ test("a new stylist can resume and publish through guided setup", async ({ page,
       await customer.locator("label").filter({ has: customer.getByText("Knotless braids", { exact: true }) }).filter({ has: customer.locator('input[name="service"]') }).click();
       await customer.getByRole("button", { name: /^Continue(?: to .+)?$/i }).click();
       const choice = customer.getByRole("checkbox", { name: /Curly ends/ });
-      await expect(choice).toHaveAccessibleName("Curly ends · $25.00 · +20 min Priced in your quote");
+      await expect(choice).toHaveAccessibleName("Curly ends · +$25 · +20 min Priced in your quote");
       await customer.locator("label").filter({ has: choice }).click();
       await expect(choice).toBeChecked();
       await customer.getByRole("button", { name: /^Continue(?: to .+)?$/i }).click();
@@ -154,8 +160,8 @@ test("a new stylist can resume and publish through guided setup", async ({ page,
       await expect(customer).toHaveURL(/\/bookings\/[0-9a-f-]+$/);
       await expect(customer.getByRole("heading", { name: "Requested time" })).toBeVisible();
       await expect(customer.getByText("Requested add-ons: Curly ends ($25.00, +20 min)")).toBeVisible();
-      await second.goto("/pro/calendar");
-      await second.getByRole("link", { name: "Knotless braids" }).click();
+      await second.goto("/pro/requests?filter=new");
+      await second.getByRole("link", { name: /Knotless braids/ }).click();
       await expect(second.getByText("Requested add-ons: Curly ends ($25.00, +20 min)")).toBeVisible();
     } finally {
       await customer.close();
