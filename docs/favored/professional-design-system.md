@@ -1,6 +1,8 @@
 # Favored professional design system
 
-The purchased Aveeya UI Kit is the source for layout, component behavior, and responsive patterns. The approved Favored customer frontend supplies the brand palette and editorial imagery. Use the workspace shell and shared components in [src/components/favored](../../src/components/favored) when extending the professional frontend.
+The approved Favored workspace, built from the purchased Aveeya UI Kit, is the sole visual authority for new workflows. Carry its Satoshi typography, palette, layout, navigation, cards, forms, buttons, icons and responsive behavior into organizer, participant, stylist, merchant, payment, scheduling and support flows. Use the shared components in [src/components/favored](../../src/components/favored) and preserve approved Favored screens.
+
+Beauty Booking is obsolete as a design reference. Extract usable business logic and render it with approved Favored components. Leave its old visual components, layouts and styling out of new work, including recolored versions.
 
 ## Component mapping
 
@@ -26,5 +28,7 @@ The purchased Aveeya UI Kit is the source for layout, component behavior, and re
 - Keep the original UI kit archive, Figma document, sample clinic assets and test screenshots outside deployment uploads. Use the sourced font and approved Favored assets needed by the application.
 
 ## Review procedure
+
+Compare new screens with the approved workspace at 1440, 768 and 390 px. Review navigation, hierarchy, typography, spacing, component states and relevant populated and empty views. Confirm that legacy styles do not reach the new workflow.
 
 Run `node tests/visual/favored-overview.mjs` from the repository root. The script starts the project on loopback port 3246 and installs a temporary development-only fixture route for the duration of the run. It captures populated and empty states at 1440, 768 and 390 px, plus the touch menu. Review the images in `.local/favored-workspace-review/`. The [workflow review](professional-workflow-release.md) links to the authenticated captures, loading and error states, and release results.

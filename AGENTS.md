@@ -18,10 +18,9 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Favored frontend design
 
-- Use the purchased Aveeya UI Kit (Avveya in project briefs) and approved Favored brand assets as the authorized visual foundation. The source package is in `~/Downloads/Aveeya-UI-Kit`. Use the approved customer worktree and its reference captures to verify adaptations.
+- The approved Aveeya-based Favored workspace is the sole visual authority for new development across organizer, participant, stylist and account workflows. Use its Satoshi typography, tokens, navigation, surfaces, forms, buttons, responsive layouts, icons and approved assets. The kit source is in `~/Downloads/Aveeya-UI-Kit`.
 - Preserve existing authentication, authorization, database contracts, booking rules, payments, and business logic while replacing presentation.
-- Build every new professional route with the [Favored design system](docs/favored/professional-design-system.md) and reusable primitives in `src/components/favored/`.
-- Keep rejected legacy workspace components and presentation out of new interfaces. Extend actual Aveeya assets and components when a professional workflow needs a new pattern. Do not introduce generic substitute designs.
-- Validate professional UI changes with browser screenshots at 1440, 768, and 390 px, including populated and empty states where applicable. Functional tests do not satisfy visual acceptance on their own.
+- Build new workflows with the [Favored design system](docs/favored/professional-design-system.md) and approved primitives. Extract reusable logic from Beauty Booking when needed and render it with Favored components. Never use or recolor the obsolete Beauty Booking interface as a reference or foundation. Preserve approved Favored screens.
+- Compare changed screens against the approved workspace and review browser screenshots at 1440, 768 and 390 px, including populated and empty states where applicable. Verify typography, spacing, navigation, components and the absence of obsolete styling.
 
 Favored deployments target production unless the requester names another environment. Verify the current live baseline and hosted database compatibility before promoting the tested release.
