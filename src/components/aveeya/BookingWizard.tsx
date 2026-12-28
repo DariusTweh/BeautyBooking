@@ -238,7 +238,7 @@ export function BookingWizard({
                   <input name="instant-terms" type="hidden" value={instantTerms} />
                   <p className="text-sm">Deposit {price(deposit)} · Booking fee $2.99 · Due now {price(deposit + 299)} · Remaining {price(total - deposit)}</p>
                   <p className="text-sm">{instantTerms}</p>
-                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="instant-consent" required />I accept the terms and agree to pay the amount shown in Stripe sandbox.</label>
+                  <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="instant-consent" required className="mt-0.5 size-4! shrink-0" /><span>I accept the terms and agree to pay the amount shown in Stripe sandbox.</span></label>
                 </>}
                 {state.message && <p role="status" className="text-[13px] text-ink-2">{state.message}</p>}
               </> : <p className="text-[15px] leading-6 text-ink-2">{instant ? "Sign in to continue to payment." : "Sign in to send this request."} We’ll keep your service, add-ons, date and time.</p>}
