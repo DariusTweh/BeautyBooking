@@ -23,34 +23,42 @@ export function allocateGroupProcessingFee(lines: Portion[], fee: number) {
 }
 
 export async function expireGroupSessions(db:Client,stripe:Stripe) {
-  const expired=await db.query<{id:string;session_id:string}>(`select id,session_id from group_pay.checkouts
-    where state in ('creating','open') and expires_at<=now() and session_id is not null order by created_at limit 50`);
+  const expired=await db.query<{id:string;session_id:string;merchant_account_id:string|null}>(`
+    select k.id,k.session_id,q.merchant_account_id from group_pay.checkouts k join group_ops.quotes q on q.id=k.quote_id
+    where k.state in ('creating','open') and k.expires_at<=now() and k.session_id is not null order by k.created_at limit 50`);
   for (const item of expired.rows) {
     try {
-      const session=await stripe.checkout.sessions.retrieve(item.session_id);
+      const scope=item.merchant_account_id ? {stripeAccount:item.merchant_account_id} : undefined;
+      const session=await stripe.checkout.sessions.retrieve(item.session_id,{},scope);
       assertTestObject(session);
-      if (session.status==="open") await stripe.checkout.sessions.expire(session.id,{}, {idempotencyKey:`e2-expire:${item.id}`});
+      if (session.status==="open") await stripe.checkout.sessions.expire(session.id,{}, { ...scope,idempotencyKey:`e2-expire:${item.id}`});
       if (session.status==="open" || session.status==="expired") await db.query("update group_pay.checkouts set state='expired' where id=$1 and state in ('creating','open')",[item.id]);
     } catch { await db.query("update group_pay.checkouts set state='review' where id=$1 and state in ('creating','open')",[item.id]); }
   }
 }
 
 export async function refreshGroupFunds(db:Client,stripe:Stripe,config:SandboxConfig) {
-  const sessions=await db.query<{id:string;session_id:string}>(`select id,session_id from group_pay.checkouts
-    where state in ('creating','open') and session_id is not null order by created_at limit 100`);
+  const sessions=await db.query<{id:string;session_id:string;merchant_account_id:string|null}>(`
+    select k.id,k.session_id,q.merchant_account_id from group_pay.checkouts k join group_ops.quotes q on q.id=k.quote_id
+    where k.state in ('creating','open') and k.session_id is not null order by k.created_at limit 100`);
   for (const item of sessions.rows) {
     try {
-      const session=await stripe.checkout.sessions.retrieve(item.session_id);
+      const merchant=item.merchant_account_id??undefined;
+      const session=await stripe.checkout.sessions.retrieve(item.session_id,{},merchant ? {stripeAccount:merchant} : undefined);
       assertTestObject(session);
       if (session.status==="complete" && session.payment_status==="paid" && session.payment_intent) {
-        await capturedGroupCheckout(db,stripe,config,providerId(session.payment_intent)!,session.id);
+        await capturedGroupCheckout(db,stripe,config,providerId(session.payment_intent)!,session.id,merchant);
       } else if (session.status==="expired") await db.query("update group_pay.checkouts set state='expired' where id=$1 and state in ('creating','open')",[item.id]);
     } catch { /* keep for signed event or next reconciliation tick */ }
   }
-  const charges=await db.query<{id:string}>(`select id from group_pay.charges where disposition='accepted'
-    and (availability is distinct from 'available' or balance_transaction is null) order by recorded_at limit 100`);
+  const charges=await db.query<{id:string;merchant_account_id:string|null}>(`
+    select c.id,q.merchant_account_id from group_pay.charges c join group_pay.checkouts k on k.id=c.checkout_id
+    join group_ops.quotes q on q.id=k.quote_id where c.disposition='accepted'
+      and (c.availability is distinct from 'available' or c.balance_transaction is null) order by c.recorded_at limit 100`);
   for (const item of charges.rows) {
-    try { await refreshGroupCharge(db,stripe,config,await stripe.charges.retrieve(item.id)); } catch { /* retry next tick */ }
+    const merchant=item.merchant_account_id??undefined;
+    try { await refreshGroupCharge(db,stripe,config,await stripe.charges.retrieve(item.id,{},merchant ? {stripeAccount:merchant} : undefined),merchant); }
+    catch { /* retry next tick */ }
   }
   const transfers=await db.query<{id:string;provider_id:string}>(`select id,provider_id from group_pay.transfers
     where provider_id is not null and not connected_available and status='submitted' order by created_at limit 100`);
@@ -60,13 +68,34 @@ export async function refreshGroupFunds(db:Client,stripe:Stripe,config:SandboxCo
   }
 }
 
-export async function refundLateGroupCaptures(db:Client,stripe:Stripe,config:SandboxConfig) {
+export async function refundLateGroupCaptures(db:Client,stripe:Stripe,config:SandboxConfig,onlyEvent?:string) {
   await db.query(`insert into group_pay.refund_jobs(charge_id,cents,reason)
-    select id,cents-refunded_cents,'expired_checkout' from group_pay.charges
-    where disposition='refund_due' and cents>refunded_cents on conflict do nothing`);
-  const jobs=await db.query<{id:string;charge_id:string;guest_id:string|null;cents:number;started_at:Date|null}>(
-    "select * from group_pay.refund_jobs where status='queued' order by created_at limit 50");
+    select c.id,c.cents-c.refunded_cents,'expired_checkout' from group_pay.charges c
+    join group_pay.checkouts k on k.id=c.checkout_id
+    where c.disposition='refund_due' and c.cents>c.refunded_cents and ($1::uuid is null or k.event_id=$1)
+    on conflict do nothing`,[onlyEvent??null]);
+  const jobs=await db.query<{id:string;charge_id:string;guest_id:string|null;cents:number;started_at:Date|null;merchant_account_id:string|null;finance_review_id:string|null}>(
+    `select j.*,q.merchant_account_id from group_pay.refund_jobs j join group_pay.charges c on c.id=j.charge_id
+      join group_pay.checkouts k on k.id=c.checkout_id join group_ops.quotes q on q.id=k.quote_id
+      where j.status='queued' and j.next_attempt_at<=clock_timestamp() and ($1::uuid is null or k.event_id=$1)
+        and (j.finance_review_id is null or group_pay.direct_refund_approved(j.id))
+      order by j.created_at limit 50`,[onlyEvent??null]);
   for (const job of jobs.rows) {
+    if (job.merchant_account_id) {
+      if (!job.finance_review_id) {
+        await db.query("update group_pay.refund_jobs set status='review' where id=$1",[job.id]);
+        continue;
+      }
+      try {
+        await dispatchDirectGroupRefund(db,stripe,config,job,job.merchant_account_id);
+      } catch (error) {
+        const providerError = error as { type?: string };
+        if (!["StripeConnectionError","StripeRateLimitError","StripeAPIError","StripeIdempotencyError"].includes(providerError.type??"")) {
+          await db.query("update group_pay.refund_jobs set status='review' where id=$1 and status='queued'",[job.id]);
+        }
+      }
+      continue;
+    }
     const atRisk=await one<{blocked:boolean}>(db,`select exists(select from group_pay.transfers t
       where t.charge_id=$1 and t.provider_id is not null and ($2::uuid is null or t.guest_id=$2))
       or exists(select from group_pay.charges c where c.id=$1 and c.disputed_cents>0) as blocked`,[job.charge_id,job.guest_id]);
@@ -92,11 +121,45 @@ export async function refundLateGroupCaptures(db:Client,stripe:Stripe,config:San
   }
 }
 
+async function dispatchDirectGroupRefund(
+  db:Client,stripe:Stripe,config:SandboxConfig,job:{id:string;charge_id:string;cents:number;started_at:Date|null},merchant:string,
+) {
+  if (merchant===config.platform) throw new Error("The group refund must use its original stylist merchant.");
+  const scope={stripeAccount:merchant};
+  const submitted=async(refund:Stripe.Refund)=>{
+    if (providerId(refund.charge)!==job.charge_id || refund.amount!==job.cents || refund.currency!=="usd" ||
+        refund.metadata?.e2_refund!==job.id) throw new Error("The Stripe refund differs from its approval.");
+    await syncGroupEvent(db,stripe,config,{id:job.id,kind:"refund.updated",object_id:refund.id,account_id:merchant,attempts:0});
+    await db.query("update group_pay.refund_jobs set provider_id=$2,status='submitted' where id=$1",[job.id,refund.id]);
+  };
+  for await (const refund of stripe.refunds.list({charge:job.charge_id,limit:100},scope)) {
+    if (refund.metadata?.e2_refund===job.id) return submitted(refund);
+    if (!["failed","canceled"].includes(refund.status??"")) throw new Error("A different refund already exists for this charge.");
+  }
+  if (job.started_at && Date.now()-+job.started_at>=20*60*60*1000) throw new Error("The original refund attempt needs review.");
+  const charge=await stripe.charges.retrieve(job.charge_id,{},scope);
+  assertTestObject(charge);
+  if (charge.id!==job.charge_id || charge.currency!=="usd" || charge.disputed || !charge.paid || !charge.captured ||
+      charge.amount_refunded!==0 || charge.amount_captured<job.cents) throw new Error("The original group capture needs review.");
+  const balance=await stripe.balance.retrieve({},scope);
+  assertTestObject(balance);
+  if ((balance.available.find(row=>row.currency==="usd")?.source_types?.card??0)<job.cents) {
+    await db.query("update group_pay.refund_jobs set next_attempt_at=now()+interval '30 minutes' where id=$1",[job.id]);
+    return;
+  }
+  await db.query("update group_pay.refund_jobs set started_at=coalesce(started_at,clock_timestamp()) where id=$1",[job.id]);
+  const refund=await stripe.refunds.create({charge:charge.id,amount:job.cents,metadata:{e2_refund:job.id},
+    reason:"requested_by_customer",refund_application_fee:job.cents===charge.amount_captured},
+  {...scope,idempotencyKey:`favored-group-refund:${job.id}`});
+  await submitted(refund);
+}
+
 export async function releaseCompletedGroupGuests(db:Client,stripe:Stripe,config:SandboxConfig) {
   const ready=await db.query<{id:string;checkout_id:string;cents:number;fee_cents:number;business_id:string;account_id:string;
     balance_transaction:string;guest_id:string;event_id:string;phase:string}>(`
     select c.id,c.checkout_id,c.cents,c.fee_cents,e.business_id,s.account_id,c.balance_transaction,a.guest_id,e.id as event_id,ck.phase
     from group_pay.charges c join group_pay.checkouts ck on ck.id=c.checkout_id
+    join group_ops.quotes original on original.id=ck.quote_id and original.merchant_account_id is null
     join group_ops.events e on e.id=ck.event_id join stripe_sandbox.sellers s on s.business_id=e.business_id
     join group_pay.allocations a on a.charge_id=c.id and a.guest_id is not null
     join group_pay.completions done on done.event_id=e.id and done.guest_id=a.guest_id

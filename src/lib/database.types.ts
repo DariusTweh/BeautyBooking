@@ -713,6 +713,11 @@ export type Database = {
       group_payment_read: { Args: { wanted: string }; Returns: Json }
       group_payment_configure: { Args: { wanted: string; selected: string }; Returns: Json }
       group_payment_cover: { Args: { wanted: string; place: string; enabled: boolean }; Returns: Json }
+      group_payment_attest: { Args: { wanted: string; place: string; authority: string }; Returns: boolean }
+      group_payment_consent: { Args: { wanted: string; quote: string; place: string }; Returns: boolean }
+      group_payment_sponsor: { Args: { wanted: string; place: string; principal: number | null; cover_fee: boolean; cover_balance: boolean }; Returns: boolean }
+      group_guest_service_menu: { Args: { wanted: string }; Returns: Json }
+      group_select_service: { Args: { wanted: string; place: string; selected: string; operation: string }; Returns: boolean }
       group_payment_complete: { Args: { wanted: string; place: string }; Returns: Json }
       group_payment_prepare: { Args: { wanted: string; installment: string }; Returns: Json }
       group_payment_external: { Args: { wanted: string; place: string; action: string }; Returns: Json }

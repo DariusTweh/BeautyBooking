@@ -49,36 +49,115 @@ export function verifyCompletedCheckout(session: Stripe.Checkout.Session, intent
   }
 }
 
-async function syncCapture(db: Client, stripe: Stripe, config: SandboxConfig, intentId: string, sessionHint?: string) {
-  const intent = await stripe.paymentIntents.retrieve(intentId);
+async function syncCapture(db: Client, stripe: Stripe, config: SandboxConfig, intentId: string, sessionHint?: string, merchant?: string) {
+  const scope = merchant ? { stripeAccount: merchant } : undefined;
+  const intent = await stripe.paymentIntents.retrieve(intentId, {}, scope);
   assertTestObject(intent);
   const attempt = intent.metadata.c2_attempt;
   if (!attempt || !/^[0-9a-f-]{36}$/i.test(attempt)) return;
   const row = await one<CheckoutRow>(db, `${checkoutSelect} where c.id=$1`, [attempt]);
   const chargeId = providerId(intent.latest_charge);
-  if (!row || !chargeId) throw new Error("Payment has no durable attempt or capture yet.");
-  const knownSession = sessionHint ?? row.session_id ?? (await stripe.checkout.sessions.list({ payment_intent: intentId, limit: 2 })).data
+  if (!row || !chargeId || (row.merchant_account_id ?? undefined) !== merchant) throw new Error("Payment has no durable attempt or capture yet.");
+  const knownSession = sessionHint ?? row.session_id ?? (await stripe.checkout.sessions.list({ payment_intent: intentId, limit: 2 }, scope)).data
     .find((item) => item.metadata?.c2_attempt === attempt)?.id;
   if (!knownSession) throw new Error("Waiting for the sandbox Checkout Session.");
-  const [session, charge] = await Promise.all([stripe.checkout.sessions.retrieve(knownSession), stripe.charges.retrieve(chargeId)]);
+  const [session, charge] = await Promise.all([stripe.checkout.sessions.retrieve(knownSession, {}, scope), stripe.charges.retrieve(chargeId, {}, scope)]);
   verifyCompletedCheckout(session, intent, charge, row);
+  if (merchant) {
+    const expectedFee = row.phase === "deposit" ? row.protection : 0;
+    if ((intent.application_fee_amount ?? 0) !== expectedFee ||
+        (charge.application_fee_amount != null && charge.application_fee_amount !== expectedFee) ||
+        charge.transfer || charge.transfer_data || intent.transfer_data) {
+      throw new Error("The sandbox merchant charge has an unexpected fee or transfer.");
+    }
+  }
   await atomic(db, async () => {
-    const applied = await one<{ result: string }>(db, "select stripe_sandbox.apply_capture($1,$2,$3,$4,$5) as result",
-      [attempt, intent.id, charge.id, charge.amount_captured, charge.currency]);
+    const applied = await one<{ result: string }>(db,
+      "select stripe_sandbox.apply_owned_capture($1,$2,$3,$4,$5,$6) as result",
+      [attempt, intent.id, charge.id, charge.amount_captured, charge.currency, merchant ?? null]);
     if (!applied || ["conflict", "unmatched"].includes(applied.result)) throw new Error("Charge conflicts with a different checkout.");
     await db.query(`update stripe_sandbox.checkouts set session_id=coalesce(session_id,$2)
       where id=$1 and (session_id is null or session_id=$2)`, [attempt, session.id]);
   });
-  await syncCharge(db, stripe, config, charge);
+  await syncCharge(db, stripe, config, charge, merchant);
+  const applicationFeeId = providerId(charge.application_fee);
+  if (merchant && row.phase === "deposit" && applicationFeeId) {
+    await syncApplicationFee(db, stripe, config, applicationFeeId);
+  }
 }
 
-export async function syncCharge(db: Client, stripe: Stripe, config: SandboxConfig, charge: Stripe.Charge) {
+async function syncApplicationFee(db: Client, stripe: Stripe, config: SandboxConfig, id: string) {
+  const fee = await stripe.applicationFees.retrieve(id);
+  assertTestObject(fee);
+  const merchant = providerId(fee.account);
+  if (!merchant || !await one(db, "select 1 from stripe_sandbox.merchant_accounts where account_id=$1", [merchant])) return;
+  const chargeId = fee.fee_source?.charge ?? providerId(fee.charge);
+  const charge = await one<{ merchant_account_id: string; phase: string }>(db, `
+    select r.merchant_account_id,c.phase from stripe_sandbox.charges c
+    join stripe_sandbox.payment_routes r on r.booking_id=c.booking_id where c.id=$1`, [chargeId]);
+  if (!charge) {
+    const group = await one<{ merchant_account_id: string; cents: number }>(db, `select q.merchant_account_id,
+        (select coalesce(sum(l.booking_fee_cents),0)::int from group_pay.checkout_lines l where l.checkout_id=k.id) as cents
+      from group_pay.charges c join group_pay.checkouts k on k.id=c.checkout_id
+      join group_ops.quotes q on q.id=k.quote_id where c.id=$1`, [chargeId]);
+    if (!group) throw new Error("The fee is awaiting the connected charge.");
+    if (fee.currency !== "usd" || fee.originating_transaction || group.merchant_account_id !== merchant ||
+        group.cents !== fee.amount || group.cents <= 0) throw new Error("Unexpected group application fee.");
+    const cash = await syncCash(db, stripe, config, fee.balance_transaction);
+    if (!cash || cash.amount !== fee.amount || providerId(cash.source) !== fee.id) throw new Error("Group fee cash is awaiting reconciliation.");
+    const saved = await db.query(`insert into group_pay.application_fees as f(id,charge_id,owner_account_id,cents,refunded_cents)
+      values($1,$2,$3,$4,$5) on conflict (id) do update set refunded_cents=greatest(f.refunded_cents,excluded.refunded_cents)
+      where f.charge_id=excluded.charge_id and f.owner_account_id=excluded.owner_account_id and f.cents=excluded.cents`,
+    [fee.id,chargeId,merchant,fee.amount,fee.amount_refunded]);
+    if (!saved.rowCount) throw new Error("Conflicting group application fee.");
+    if (fee.amount_refunded > 0) {
+      for await (const refund of stripe.applicationFees.listRefunds(fee.id, { limit: 100 })) {
+        await syncCash(db, stripe, config, refund.balance_transaction);
+      }
+    }
+    return;
+  }
+  if (charge.merchant_account_id !== merchant || charge.phase !== "deposit" ||
+      fee.currency !== "usd" || fee.amount !== 299 || fee.originating_transaction) {
+    throw new Error("Unexpected platform application fee.");
+  }
+  const cash = await syncCash(db, stripe, config, fee.balance_transaction);
+  if (cash && (cash.amount !== fee.amount || providerId(cash.source) !== fee.id)) {
+    throw new Error("Application fee and received platform funds disagree.");
+  }
+  const result = await db.query(`insert into stripe_sandbox.application_fees as f
+    (id,charge_id,merchant_account_id,cents,balance_txn,refunded_cents)
+    values($1,$2,$3,$4,$5,$6) on conflict (id) do update
+      set balance_txn=coalesce(f.balance_txn,excluded.balance_txn),refunded_cents=greatest(f.refunded_cents,excluded.refunded_cents)
+    where f.charge_id=excluded.charge_id and f.cents=excluded.cents and f.merchant_account_id=excluded.merchant_account_id
+      and (f.balance_txn is null or excluded.balance_txn is null or f.balance_txn=excluded.balance_txn)`,
+  [fee.id, chargeId, merchant, fee.amount, cash?.id ?? null, fee.amount_refunded]);
+  if (!result.rowCount) throw new Error("Conflicting application fee.");
+  if (!cash) throw new Error("Application fee awaiting the platform balance transaction.");
+  if (fee.amount_refunded > 0) {
+    for await (const refund of stripe.applicationFees.listRefunds(fee.id, { limit: 100 })) {
+      await syncCash(db, stripe, config, refund.balance_transaction);
+    }
+  }
+}
+
+export async function syncCharge(db: Client, stripe: Stripe, config: SandboxConfig, charge: Stripe.Charge, merchant?: string) {
   assertTestObject(charge);
-  const known = await one<{ id: string }>(db, "select id from stripe_sandbox.charges where id=$1", [charge.id]);
+  const known = await one<{ phase: string }>(db, `select c.phase from stripe_sandbox.charges c
+    join stripe_sandbox.payment_routes r on r.booking_id=c.booking_id
+    where c.id=$1 and r.merchant_account_id is not distinct from $2`, [charge.id, merchant ?? null]);
   if (!known) return;
-  const cash = await syncCash(db, stripe, config, charge.balance_transaction);
+  const cash = await syncCash(db, stripe, config, charge.balance_transaction, merchant);
   if (cash && (cash.amount !== charge.amount_captured || providerId(cash.source) !== charge.id)) {
     throw new Error("Captured charge and balance transaction disagree.");
+  }
+  if (cash && merchant) {
+    const expectedFee = known.phase === "deposit" ? 299 : 0;
+    const applicationFee = cash.fee_details?.filter(detail => detail.type === "application_fee")
+      .reduce((total, detail) => total + detail.amount, 0);
+    if (cash.fee < expectedFee || (applicationFee !== undefined && applicationFee !== expectedFee)) {
+      throw new Error("Merchant settlement does not reconcile the expected booking fee.");
+    }
   }
   await db.query(`update stripe_sandbox.charges set balance_txn=coalesce(balance_txn,$2),
       external_refunded=greatest(external_refunded,$3) where id=$1`,
@@ -96,11 +175,14 @@ export async function syncCharge(db: Client, stripe: Stripe, config: SandboxConf
   }
 }
 
-export async function syncRefund(db: Client, stripe: Stripe, config: SandboxConfig, refund: Stripe.Refund) {
+export async function syncRefund(db: Client, stripe: Stripe, config: SandboxConfig, refund: Stripe.Refund, merchant?: string) {
   const charge = providerId(refund.charge);
-  if (!charge || !await one(db, "select 1 from stripe_sandbox.charges where id=$1", [charge])) return;
-  const inspected = await stripe.charges.retrieve(charge);
+  if (!charge || !await one(db, `select 1 from stripe_sandbox.charges c
+    join stripe_sandbox.payment_routes r on r.booking_id=c.booking_id
+    where c.id=$1 and r.merchant_account_id is not distinct from $2`, [charge, merchant ?? null])) return;
+  const inspected = await stripe.charges.retrieve(charge, {}, merchant ? { stripeAccount: merchant } : undefined);
   assertTestObject(inspected);
+  if (inspected.id !== charge || refund.currency !== inspected.currency) throw new Error("Refund ownership or currency disagrees.");
   const jobId = refund.metadata?.c2_job ?? null;
   if (jobId) {
     const expected = await one<Job>(db, "select * from stripe_sandbox.jobs where id=$1 and operation='refund'", [jobId]);
@@ -108,26 +190,53 @@ export async function syncRefund(db: Client, stripe: Stripe, config: SandboxConf
       throw new Error("Refund differs from the durable request.");
     }
   }
-  for (const item of [refund.balance_transaction, refund.failure_balance_transaction]) await syncCash(db, stripe, config, item);
-  await db.query(`insert into stripe_sandbox.refunds (id,charge_id,amount,status,job_id) values ($1,$2,$3,$4,$5)
+  for (const item of [refund.balance_transaction, refund.failure_balance_transaction]) await syncCash(db, stripe, config, item, merchant);
+  const result = await db.query(`insert into stripe_sandbox.refunds (id,charge_id,amount,status,job_id) values ($1,$2,$3,$4,$5)
     on conflict (id) do update set status=excluded.status
-    where stripe_sandbox.refunds.amount=excluded.amount and stripe_sandbox.refunds.charge_id=excluded.charge_id`,
+    where stripe_sandbox.refunds.amount=excluded.amount and stripe_sandbox.refunds.charge_id=excluded.charge_id
+      and stripe_sandbox.refunds.job_id is not distinct from excluded.job_id`,
   [refund.id, charge, refund.amount, refund.status ?? "review", jobId]);
-  await syncCharge(db, stripe, config, inspected);
+  if (!result.rowCount) throw new Error("Conflicting refund references.");
+  await syncCharge(db, stripe, config, inspected, merchant);
 }
 
-async function syncDispute(db: Client, stripe: Stripe, config: SandboxConfig, dispute: Stripe.Dispute) {
+async function syncDispute(db: Client, config: SandboxConfig, dispute: Stripe.Dispute, merchant?: string) {
   assertTestObject(dispute);
   const charge = providerId(dispute.charge);
-  if (!charge || !await one(db, "select 1 from stripe_sandbox.charges where id=$1", [charge])) return;
+  if (!charge || !await one(db, `select 1 from stripe_sandbox.charges c
+    join stripe_sandbox.payment_routes r on r.booking_id=c.booking_id
+    where c.id=$1 and r.merchant_account_id is not distinct from $2`, [charge, merchant ?? null])) return;
   await atomic(db, async () => {
-    for (const entry of dispute.balance_transactions) await storeCash(db, config.platform, entry);
+    for (const entry of dispute.balance_transactions) await storeCash(db, merchant ?? config.platform, entry);
     const result = await db.query(`insert into stripe_sandbox.disputes values ($1,$2,$3,$4,$5)
       on conflict(id) do update set status=excluded.status,reason=excluded.reason
       where stripe_sandbox.disputes.amount=excluded.amount and stripe_sandbox.disputes.charge_id=excluded.charge_id`,
     [dispute.id, charge, dispute.amount, dispute.status, dispute.reason]);
     if (!result.rowCount) throw new Error("Dispute allocation changed and needs review.");
   });
+}
+
+async function syncRadarWarning(db: Client, stripe: Stripe, config: SandboxConfig, id: string, merchant?: string) {
+  const scope = merchant ? { stripeAccount: merchant } : undefined;
+  const warning = await stripe.radar.earlyFraudWarnings.retrieve(id, {}, scope);
+  assertTestObject(warning);
+  const charge = providerId(warning.charge);
+  if (!charge) throw new Error("Radar warning has no charge.");
+  const saved = await db.query(`insert into stripe_sandbox.radar_warnings as w
+    (id,owner_account_id,charge_id,fraud_type,actionable,occurred_at)
+    select $1,$2,c.id,$3,$4,to_timestamp($5) from stripe_sandbox.charges c
+    join stripe_sandbox.payment_routes r on r.booking_id=c.booking_id
+    where c.id=$6 and r.merchant_account_id is not distinct from $7
+    on conflict (id) do update set actionable=excluded.actionable
+    where w.owner_account_id=excluded.owner_account_id and w.charge_id=excluded.charge_id and w.fraud_type=excluded.fraud_type`,
+  [warning.id, merchant ?? config.platform, warning.fraud_type, warning.actionable, warning.created, charge, merchant ?? null]);
+  if (saved.rowCount) return;
+  const intentId = providerId(warning.payment_intent);
+  if (intentId) {
+    const intent = await stripe.paymentIntents.retrieve(intentId, {}, scope);
+    assertTestObject(intent);
+    if (intent.metadata?.c2_attempt) throw new Error("Radar warning is awaiting its original charge.");
+  }
 }
 
 export async function syncTransfer(db: Client, stripe: Stripe, config: SandboxConfig, transfer: Stripe.Transfer) {
@@ -202,42 +311,55 @@ export async function syncPayout(db: Client, stripe: Stripe, config: SandboxConf
 }
 
 export async function handleInbox(db: Client, stripe: Stripe, config: SandboxConfig, event: Inbox) {
+  const merchant = event.account_id !== config.platform && await one(db,
+    "select 1 from stripe_sandbox.merchant_accounts where account_id=$1", [event.account_id]) ? event.account_id : undefined;
+  const scope = merchant ? { stripeAccount: merchant } : undefined;
   switch (event.kind) {
+    case "application_fee.created": case "application_fee.refunded":
+      if (event.account_id === config.platform) return syncApplicationFee(db, stripe, config, event.object_id);
+      return;
     case "checkout.session.completed": {
-      const session = await stripe.checkout.sessions.retrieve(event.object_id);
+      const session = await stripe.checkout.sessions.retrieve(event.object_id, {}, scope);
       assertTestObject(session);
       const intent = providerId(session.payment_intent);
-      if (intent) await syncCapture(db, stripe, config, intent, session.id);
+      if (intent) await syncCapture(db, stripe, config, intent, session.id, merchant);
       return;
     }
     case "checkout.session.expired": {
-      const session = await stripe.checkout.sessions.retrieve(event.object_id);
+      const session = await stripe.checkout.sessions.retrieve(event.object_id, {}, scope);
       assertTestObject(session);
-      const attempt = session.metadata?.c2_attempt;
-      if (session.status === "expired" && session.id.startsWith("cs_test_") && attempt &&
-          session.client_reference_id === attempt && /^[0-9a-f-]{36}$/i.test(attempt)) {
-        await db.query(`update stripe_sandbox.checkouts c set status='expired',session_id=coalesce(c.session_id,$2)
-          from stripe_sandbox.snapshots s where c.id=$1 and c.snapshot_id=s.id
-          and (c.session_id is null or c.session_id=$2) and c.amount=$3 and s.currency=$4
-          and c.status in ('creating','open')`, [attempt, session.id, session.amount_total, session.currency]);
-      }
+      if (session.status === "expired") await db.query(
+        `update stripe_sandbox.checkouts c set status='expired' from stripe_sandbox.snapshots s
+        join stripe_sandbox.payment_routes r on r.booking_id=s.booking_id where c.snapshot_id=s.id
+        and c.session_id=$1 and r.merchant_account_id is not distinct from $2 and c.status in ('creating','open')`,
+        [session.id, merchant ?? null],
+      );
       return;
     }
     case "payment_intent.succeeded":
-      return syncCapture(db, stripe, config, event.object_id);
+      return syncCapture(db, stripe, config, event.object_id, undefined, merchant);
     case "payment_intent.payment_failed":
       // Checkout can retry a card. The confirmed session expiration closes the attempt.
       return;
     case "charge.refunded":
-      return syncCharge(db, stripe, config, await stripe.charges.retrieve(event.object_id));
+      return syncCharge(db, stripe, config, await stripe.charges.retrieve(event.object_id, {}, scope), merchant);
     case "refund.created": case "refund.updated": case "refund.failed":
-      return syncRefund(db, stripe, config, await stripe.refunds.retrieve(event.object_id));
+      return syncRefund(db, stripe, config, await stripe.refunds.retrieve(event.object_id, {}, scope), merchant);
     case "charge.dispute.created": case "charge.dispute.updated": case "charge.dispute.closed":
     case "charge.dispute.funds_withdrawn": case "charge.dispute.funds_reinstated":
-      return syncDispute(db, stripe, config, await stripe.disputes.retrieve(event.object_id));
+      return syncDispute(db, config, await stripe.disputes.retrieve(event.object_id, {}, scope), merchant);
+    case "radar.early_fraud_warning.created": case "radar.early_fraud_warning.updated":
+      return syncRadarWarning(db, stripe, config, event.object_id, merchant);
     case "transfer.created": case "transfer.updated": case "transfer.reversed":
       return syncTransfer(db, stripe, config, await stripe.transfers.retrieve(event.object_id));
     case "payout.created": case "payout.updated": case "payout.paid": case "payout.failed": case "payout.canceled":
+      if (merchant) {
+        const payout = await stripe.payouts.retrieve(event.object_id, {}, scope);
+        assertTestObject(payout);
+        await syncCash(db, stripe, config, payout.balance_transaction, merchant);
+        await syncCash(db, stripe, config, payout.failure_balance_transaction, merchant);
+        return;
+      }
       if (event.account_id !== config.platform) {
         return syncPayout(db, stripe, config, await stripe.payouts.retrieve(event.object_id, {}, { stripeAccount: event.account_id }), event.account_id);
       }

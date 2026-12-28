@@ -9,6 +9,9 @@ const definition = z.object({
   STRIPE_SANDBOX_DATABASE_URL: z.url(),
   STRIPE_SANDBOX_DATABASE_CA: z.string().startsWith("-----BEGIN CERTIFICATE-----").optional(),
   STRIPE_SANDBOX_APP_ORIGIN: z.url(),
+  STRIPE_SANDBOX_CONNECT_WEBHOOK_SECRET: z.literal("").or(z.string().regex(/^whsec_[A-Za-z0-9]+$/)).optional(),
+  STRIPE_SANDBOX_DIRECT_ACCOUNT: z.literal("").or(z.string().regex(/^acct_[A-Za-z0-9]+$/)).optional(),
+  STRIPE_SANDBOX_DIRECT_BUSINESS: z.literal("").or(z.uuid()).optional(),
   STRIPE_SANDBOX_INSTANT_DAILY_CAP_CENTS: z.string().regex(/^\d{1,9}$/).default("0").transform(Number),
 });
 
@@ -45,8 +48,21 @@ export function sandboxConfig(env: Readonly<Record<string, string | undefined>> 
       (hosted ? app.protocol !== "https:" : (app.protocol !== "http:" || !["127.0.0.1", "[::1]"].includes(app.hostname)))) {
     throw new Error("STRIPE_SANDBOX_APP_ORIGIN must be an HTTPS origin in staging or an HTTP loopback origin in local mode.");
   }
+  const directEnabled = env.STRIPE_SANDBOX_DIRECT_ENABLED === "true";
+  const merchantSelfOnboarding = env.STRIPE_SANDBOX_MERCHANT_SELF_ONBOARDING === "true";
+  const { STRIPE_SANDBOX_DIRECT_ACCOUNT: merchant, STRIPE_SANDBOX_DIRECT_BUSINESS: business,
+    STRIPE_SANDBOX_CONNECT_WEBHOOK_SECRET: connectWebhookSecret } = input;
+  if (directEnabled && (hosted || !merchant || !business || !connectWebhookSecret || merchant === input.STRIPE_SANDBOX_PLATFORM_ACCOUNT)) {
+    throw new Error("Direct-charge sandbox requires local mode and a dedicated merchant, business and Connect webhook secret.");
+  }
+  if (merchantSelfOnboarding && (hosted || !connectWebhookSecret)) {
+    throw new Error("Merchant sandbox onboarding requires local mode and a Connect webhook secret.");
+  }
   return {
+    direct: directEnabled && merchant && business ? { account: merchant, businesses: [business] } : null,
     legacySelfOnboarding: !hosted && env.STRIPE_SANDBOX_LEGACY_SELF_ONBOARDING === "true",
+    merchantSelfOnboarding,
+    connectWebhookSecret,
     key: input.STRIPE_SANDBOX_SECRET_KEY, webhookSecret: input.STRIPE_SANDBOX_WEBHOOK_SECRET,
     platform: input.STRIPE_SANDBOX_PLATFORM_ACCOUNT, database: database.href, databaseCa: ca ?? null, origin: app.origin,
     instantCap: input.STRIPE_SANDBOX_INSTANT_DAILY_CAP_CENTS,

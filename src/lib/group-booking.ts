@@ -27,7 +27,7 @@ export type GroupDetail = Common & { role: "organizer" | "stylist"; canChange: b
   history: { id: string; accepted: boolean; agreement: GroupQuote }[];
   activity: { command: string; at: string }[];
 };
-export type GroupGuestDetail = Common & { role: "guest"; canChange: boolean; accepted: GuestQuote | null;
+export type GroupGuestDetail = Common & { role: "guest"; canChange: boolean; accepted: GuestQuote | null; services?: GroupService[];
   guest: { id: string; name: string; intake: string; requested: boolean; cancelRequested: boolean; cancelConfirmed: boolean; service: ServiceSnapshot };
 };
 export type GroupSummary = Common & { start: string };
@@ -41,7 +41,15 @@ export async function readGroup<S extends keyof Views>(scope: S, target?: string
   const { data, error } = await client.rpc("group_read", { scope, target, private_link: privateLink });
   if (error?.code === "42501" || !data) notFound();
   if (error) throw new Error("Couldn't load the group booking.");
-  return data as unknown as Views[S];
+  const view = data as unknown as Views[S];
+  if (scope === "event" && target) {
+    const event = view as GroupDetail | GroupGuestDetail;
+    if (event.role === "guest" && !event.accepted) {
+      const menu = await client.rpc("group_guest_service_menu", {wanted:target});
+      if (Array.isArray(menu.data)) return {...event,services:menu.data} as unknown as Views[S];
+    }
+  }
+  return view;
 }
 
 export function groupStatus(group: Pick<Common,"status"> & { offered?: GroupQuote | null; holdsExpired?: boolean }) {

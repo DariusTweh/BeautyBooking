@@ -5,10 +5,33 @@ export type ConnectedReadiness = {
   ready: boolean;
   reason: string;
   accountId: string;
+  verificationIncomplete: boolean;
   details: { chargesEnabled: boolean; payoutsEnabled: boolean; transfersActive: boolean; detailsSubmitted: boolean };
 };
 
 type V2Account = Stripe.V2.Core.Account;
+
+export function outstandingVerification(account: V2Account) {
+  const entries = account.requirements?.entries ?? [];
+  return {
+    actionRequired: entries.filter(entry => entry.awaiting_action_from === "user").length,
+    underReview: entries.filter(entry => entry.awaiting_action_from === "stripe").length,
+  };
+}
+
+export function onboardingCallbacks(origin: string, kind: "seller" | "merchant") {
+  const settings = new URL("/pro/settings/payments", origin);
+  return {
+    refresh_url: new URL(`${settings.pathname}/onboarding/${kind}/refresh`, origin).href,
+    return_url: new URL(`${settings.pathname}?connect=return`, origin).href,
+  };
+}
+
+export function hostedOnboardingUrl(value: string) {
+  const url = new URL(value);
+  if (url.origin !== "https://connect.stripe.com") throw new Error("Unexpected Stripe onboarding origin.");
+  return url.href;
+}
 
 function v2Readiness(account: V2Account, accountId: string): ConnectedReadiness {
   const recipient = account.configuration?.recipient;
@@ -24,6 +47,7 @@ function v2Readiness(account: V2Account, accountId: string): ConnectedReadiness 
     reason: ready ? "Ready for Stripe sandbox payments and standard payouts." :
       "Stripe sandbox onboarding is incomplete or transfers/payouts remain restricted.",
     accountId,
+    verificationIncomplete: outstandingVerification(account).actionRequired > 0,
     details: {
       chargesEnabled: false,
       payoutsEnabled: payouts,
@@ -64,6 +88,8 @@ export async function inspectConnectedAccount(stripe: Stripe, config: SandboxCon
     reason: ready ? "Ready for Stripe sandbox payments and standard payouts." :
       "Stripe sandbox onboarding is incomplete or transfers/payouts remain restricted.",
     accountId,
+    verificationIncomplete: !details.detailsSubmitted || !!account.requirements?.currently_due?.length ||
+      !!account.requirements?.past_due?.length,
     details,
   };
 }
@@ -108,24 +134,24 @@ export async function findSandboxConnectedAccount(stripe: Stripe, config: Sandbo
 }
 
 export async function createSandboxOnboardingLink(stripe: Stripe, accountId: string, origin: string) {
-  const refresh = new URL("/pro/earnings?connect=refresh", origin).href;
-  const returned = new URL("/pro/earnings?connect=return", origin).href;
+  const callbacks = onboardingCallbacks(origin, "seller");
+  let url: string | undefined;
   try {
     const link = await stripe.v2.core.accountLinks.create({
       account: accountId,
-      use_case: { type: "account_onboarding", account_onboarding: { refresh_url: refresh, return_url: returned } },
+      use_case: { type: "account_onboarding", account_onboarding: callbacks },
     });
-    if (link.url) return link.url;
+    url = link.url;
   } catch {
     // Existing v1 accounts use the legacy account-link resource below.
   }
-  const link = await stripe.accountLinks.create({ account: accountId, refresh_url: refresh, return_url: returned, type: "account_onboarding" });
-  if (!link.url) throw new Error("Stripe did not return an onboarding link.");
-  return link.url;
+  if (url) return hostedOnboardingUrl(url);
+  const link = await stripe.accountLinks.create({ account: accountId, ...callbacks, type: "account_onboarding" });
+  return hostedOnboardingUrl(link.url);
 }
 
 export async function createSandboxDashboardLink(stripe: Stripe, accountId: string, origin: string) {
-  const refresh = new URL("/pro/earnings?connect=dashboard-refresh", origin).href;
+  const refresh = new URL("/pro/settings/payments?connect=dashboard-refresh", origin).href;
   try {
     const link = await stripe.v2.core.accountLinks.create({
       account: accountId,

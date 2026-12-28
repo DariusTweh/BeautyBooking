@@ -1,4 +1,4 @@
-import { loadEarnings } from "@/lib/stripe-sandbox/earnings";
+import { loadDirectEarnings, loadEarnings } from "@/lib/stripe-sandbox/earnings";
 import Link from "next/link";
 import { AveeyaAction } from "@/components/favored/ui";
 import { Metric, WorkspaceHeading, WorkspacePanel } from "@/components/workspace/ui";
@@ -33,8 +33,9 @@ export default async function Earnings({ searchParams }: { searchParams: Promise
   }
   if (!config) return <><h1>Sandbox earnings</h1><section className="fv-card fv-stack"><p>Stripe sandbox payments are disabled for this staging environment.</p></section></>;
   let data: Awaited<ReturnType<typeof loadEarnings>>;
+  let direct: Awaited<ReturnType<typeof loadDirectEarnings>>;
   try {
-    data = await loadEarnings(config, business.id, query);
+    [data, direct] = await Promise.all([loadEarnings(config, business.id, query), loadDirectEarnings(config, business.id)]);
   } catch (error) {
     console.error("[sandbox-earnings-load]", error instanceof Error ? error.message.slice(0, 180) : "unknown error");
     return <><h1>Sandbox earnings</h1><section className="fv-card fv-stack"><h2>Payment data unavailable</h2>
@@ -50,6 +51,17 @@ export default async function Earnings({ searchParams }: { searchParams: Promise
   const trust = data.seller ? await readTrust("professional", business.id) : { restrictedCases: [], providerRestrictions: [] };
   return <>
     <WorkspaceHeading title="Earnings" description="Stripe sandbox · USD"><AveeyaAction href="/pro/settings/payments" variant="secondary">Payment settings</AveeyaAction></WorkspaceHeading>
+    {direct?.accounts.length ? <WorkspacePanel title="Stripe-managed merchant earnings">
+      {direct.totals && <p>Captured service {money(direct.totals.service)} · {direct.totals.settled === direct.totals.counted
+        ? `Processing ${money(direct.totals.processing)} · Merchant net ${money(direct.totals.net)}`
+        : "Stripe reconciliation pending"}</p>}
+      {direct.accounts.map(account => <div key={account.accountId}>
+        <p>Available {account.available === null ? "Unavailable" : money(account.available)} · Pending {account.pending === null ? "Unavailable" : money(account.pending)}</p>
+        {account.payouts?.length ? <ul className="fv-records">{account.payouts.map(payout => <li key={payout.id}>
+          {money(payout.amount)} · {payout.status.replaceAll("_", " ")}
+        </li>)}</ul> : <p>{account.payouts === null ? "Stripe payout history is unavailable." : "Stripe has reported no payouts."}</p>}
+      </div>)}
+    </WorkspacePanel> : null}
     <div className="fv-finance-grid">
       <Metric icon="earnings" label="Gross service collected" value={money(data.grossService)} note="Individual deposits and balances before refunds and fees" />
       <Metric icon="requests" label="Customer payments" value={money(data.captured)} note="After refunds, including booking fees" />

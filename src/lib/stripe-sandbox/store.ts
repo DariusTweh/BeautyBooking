@@ -41,12 +41,13 @@ export type CheckoutRow = {
   id: string; snapshot_id: string; phase: "deposit" | "balance"; amount: number; session_id: string | null;
   expires_at: Date; consent_at: Date; status: string; booking_id: string; deposit: number; protection: number;
   labor: number; materials: number; business_id: string; customer_id: string; quote_id: string;
-  currency: "usd"; cancellation_terms: string;
+  currency: "usd"; cancellation_terms: string; merchant_account_id?: string | null;
 };
 
 export const checkoutSelect = `select c.*, s.booking_id, s.deposit, s.protection, s.labor, s.materials,
-  s.business_id, s.customer_id, s.quote_id, s.currency, s.cancellation_terms
-  from stripe_sandbox.checkouts c join stripe_sandbox.snapshots s on s.id=c.snapshot_id`;
+  s.business_id, s.customer_id, s.quote_id, s.currency, s.cancellation_terms, route.merchant_account_id
+  from stripe_sandbox.checkouts c join stripe_sandbox.snapshots s on s.id=c.snapshot_id
+  join stripe_sandbox.payment_routes route on route.booking_id=s.booking_id`;
 
 export type Seller = {
   business_id: string; account_id: string; active: boolean; standard_after: Date; instant_after: Date | null;

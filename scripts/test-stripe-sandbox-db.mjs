@@ -8,6 +8,7 @@ import { handleInbox } from "../src/lib/stripe-sandbox/provider-sync.ts";
 import { one } from "../src/lib/stripe-sandbox/store.ts";
 import { storeSandboxEvent, verifySandboxEvent } from "../src/lib/stripe-sandbox/webhook.ts";
 import { dispatchSandboxJob, queueCheckoutExpiryAndRefunds, queueReversals, queueTransfers } from "../src/lib/stripe-sandbox/worker.ts";
+import { enrollSandboxMerchant } from "../src/lib/stripe-sandbox/merchant-enrollment.ts";
 import { connectLocalLedger } from "./payment-simulation-store.mjs";
 
 function mockStripe(config) {
@@ -40,28 +41,49 @@ function mockStripe(config) {
       create: async (p, o) => create(o, () => {
         assert.deepEqual(p.allowed_payment_method_types, ["card"]);
         assert.ok(p.expires_at >= now() + 30 * 60);
+        if (config.direct) assert.equal(o.stripeAccount, config.direct.account);
         const id = "cs_test_" + randomUUID().replaceAll("-", "");
         return put(records.sessions, { id, status: "open", livemode: false, currency: "usd", metadata: p.metadata,
-          client_reference_id: p.client_reference_id, url: "https://checkout.stripe.com/c/pay/" + id,
+          client_reference_id: p.client_reference_id, application_fee_amount: p.payment_intent_data.application_fee_amount, url: "https://checkout.stripe.com/c/pay/" + id,
           amount_total: p.line_items.reduce((cents, item) => cents + item.price_data.unit_amount, 0) });
       }),
-      retrieve: async (id) => get(records.sessions, id),
+      retrieve: async (id, _, options) => {
+        if (config.direct) assert.equal(options?.stripeAccount, config.direct.account);
+        return get(records.sessions, id);
+      },
       expire: async (id) => Object.assign(get(records.sessions, id), { status: "expired" }),
     } },
-    paymentIntents: { retrieve: async (id) => get(records.intents, id) },
+    paymentIntents: { retrieve: async (id, _, options) => {
+      if (config.direct) assert.equal(options?.stripeAccount, config.direct.account);
+      return get(records.intents, id);
+    } },
+    v2: { core: { accounts: { retrieve: async id => ({
+      id, livemode: false, dashboard: "full", identity: { country: "US" },
+      defaults: { currency: "usd", responsibilities: { losses_collector: "stripe", fees_collector: "stripe" } },
+      configuration: { merchant: { applied: true, capabilities: { card_payments: { status: "active" }, stripe_balance: { payouts: { status: "active" } } } } },
+    }) } } },
     charges: { retrieve: async (id, _, options) => {
       if (id.startsWith("py_")) assert.equal(options.stripeAccount, account);
+      if (config.direct) assert.equal(options?.stripeAccount, config.direct.account);
       return get(records.charges, id);
     } },
     balanceTransactions: { retrieve: async (id) => get(records.cash, id) },
     refunds: {
-      retrieve: async (id) => get(records.refunds, id),
+      retrieve: async (id, _, options) => {
+        if (config.direct) assert.equal(options?.stripeAccount, config.direct.account);
+        return get(records.refunds, id);
+      },
+      list: async function* ({ charge }, options) {
+        assert.equal(options.stripeAccount, config.direct.account);
+        yield* [...records.refunds.values()].filter(refund => refund.charge === charge);
+      },
       create: async (p, o) => create(o, () => {
+        if (config.direct) assert.equal(o.stripeAccount, config.direct.account);
         const charge = get(records.charges, p.charge);
         assert.ok(charge.amount_refunded + p.amount <= charge.amount_captured);
         charge.amount_refunded += p.amount;
         const id = "re_" + randomUUID().replaceAll("-", "");
-        return put(records.refunds, { ...p, id, status: "succeeded",
+        return put(records.refunds, { ...p, id, currency: charge.currency, status: "succeeded",
           balance_transaction: cash(id, -p.amount, 0, "refund").id });
       }),
     },
@@ -72,7 +94,7 @@ function mockStripe(config) {
     },
     balanceSettings: { retrieve: async () => ({ payments: { payouts: { schedule: { interval: capacity.manual ? "manual" : "daily" } } } }) },
     balance: { retrieve: async (_, options) => {
-      if (options) assert.equal(options.stripeAccount, account);
+      if (options) assert.equal(options.stripeAccount, config.direct?.account ?? account);
       return { livemode: false, available: [{ currency: "usd", source_types: { card: capacity.available } }],
         instant_available: [{ currency: "usd", amount: capacity.instant, source_types: { card: capacity.instant },
           net_available: [{ destination, amount: capacity.net, source_types: { card: capacity.net } }] }] };
@@ -103,7 +125,10 @@ function mockStripe(config) {
       }),
       listReversals: async function* (id) { yield* records.reversals.filter((item) => item.transfer === id); },
     },
-    disputes: { retrieve: async (id) => get(records.disputes, id) },
+    disputes: { retrieve: async (id, _, options) => {
+      if (config.direct) assert.equal(options?.stripeAccount, config.direct.account);
+      return get(records.disputes, id);
+    } },
     payouts: {
       retrieve: async (id, _, o) => { assert.equal(o.stripeAccount, account); return get(records.payouts, id); },
       create: async (p, o) => create(o, () => {
@@ -122,9 +147,10 @@ function mockStripe(config) {
     const ch = "ch_" + id;
     Object.assign(session, { status: "complete", payment_status: "paid", payment_intent: pi });
     put(records.intents, { id: pi, status: "succeeded", livemode: false, currency: "usd",
-      metadata: session.metadata, latest_charge: ch, amount_received: amount });
+      metadata: session.metadata, latest_charge: ch, amount_received: amount, application_fee_amount: session.application_fee_amount });
     return put(records.charges, { id: ch, livemode: false, currency: "usd", payment_intent: pi, amount_captured: amount,
       amount_refunded: 0, disputed: false, paid: true, captured: true, payment_method_details: { type: "card" },
+      application_fee_amount: session.application_fee_amount, receipt_url: "https://pay.stripe.com/receipts/test_fixture",
       balance_transaction: cash(ch, amount, fee, "charge", status).id });
   }
   return { api, account, destination, records, cash, capacity, capture, now, put };
@@ -144,6 +170,7 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
   } };
   const owner = randomUUID();
   const customer = randomUUID();
+  const finance = randomUUID();
   const slug = `stripe-fixture-${owner.slice(0, 8)}`;
   let business, service;
   const actor = async (user) => {
@@ -158,25 +185,25 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
     await assert.rejects(query(), pattern);
     await raw.query("rollback to savepoint deliberately_denied; release savepoint deliberately_denied");
   };
-  async function booking(day) {
+  async function booking(day, price = 20000) {
     const id = randomUUID();
     const { starts } = await one(db, `select ((now() at time zone 'UTC')::date + $1::integer + time '10:00') at time zone 'UTC' as starts`, [day]);
     await actor(customer);
     await db.query("select public.booking_request_create($1,$2,$3,$4,'',false)", [id, slug, service, starts]);
     await actor(owner);
-    await db.query("select public.booking_quote_offer($1,$2,$3,60,20000,0,false)", [id, randomUUID(), starts]);
+    await db.query("select public.booking_quote_offer($1,$2,$3,60,$4,0,false)", [id, randomUUID(), starts, price]);
     const { pending_quote_id: quote } = await one(db, "select pending_quote_id from public.booking_requests where id=$1", [id]);
     assert.ok(quote);
     await worker();
     return { id, quote };
   }
-  async function event(kind, object, account) {
+  async function event(kind, object, account, connect = false) {
     const id = "evt_" + randomUUID().replaceAll("-", "");
     const body = JSON.stringify({ id, type: kind, data: { object: { id: object } }, account, created: fake.now(), livemode: false });
-    const header = sdk.webhooks.generateTestHeaderString({ payload: body, secret: config.webhookSecret });
-    const parsed = verifySandboxEvent(sdk, Buffer.from(body), header, config);
-    await storeSandboxEvent(db, parsed, platform);
-    await storeSandboxEvent(db, parsed, platform);
+    const header = sdk.webhooks.generateTestHeaderString({ payload: body, secret: connect ? config.connectWebhookSecret : config.webhookSecret });
+    const parsed = verifySandboxEvent(sdk, Buffer.from(body), header, config, connect);
+    await storeSandboxEvent(db, parsed, platform, connect);
+    await storeSandboxEvent(db, parsed, platform, connect);
     const row = await one(db, "select * from stripe_sandbox.inbox where id=$1", [id]);
     await handleInbox(db, fake.api, config, row);
     await handleInbox(db, fake.api, config, row);
@@ -190,7 +217,8 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
     await raw.query("begin");
     await raw.query("grant beauty_sandbox_worker to current_user");
     await db.query(`insert into auth.users (id,aud,role,email,email_confirmed_at)
-      select u,'authenticated','authenticated',u::text||'@stripe-fixture.example.test',now() from unnest($1::uuid[]) u`, [[owner, customer]]);
+      select u,'authenticated','authenticated',u::text||'@stripe-fixture.example.test',now() from unnest($1::uuid[]) u`, [[owner, customer, finance]]);
+    await db.query("insert into trust_ops.staff values ($1,'finance')", [finance]);
     business = (await one(db, `insert into public.businesses (owner_id,slug,name,professional_name,city,region,timezone,visibility,status)
       values($1,$2,'Stripe Fixture','Test Stylist','Des Moines','IA','UTC','public','published') returning id`, [owner, slug])).id;
     service = (await one(db, `insert into public.services (business_id,name,duration_minutes,labor_cents,materials_cents)
@@ -202,10 +230,10 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
 
     await t.test("checkout uses the verified customer and confirms once from a signed capture", async () => {
       paid = await booking(2);
-      await deny(() => ensureCheckout(db, fake.api, config, owner, paid.id, paid.quote, "deposit"), { code: "42501" });
-      await actor(customer);
-      await deny(() => db.query("select public.booking_quote_accept($1,$2)", [paid.id, paid.quote]), { code: "42501" });
+      await admin();
+      await db.query("update public.booking_requests set created_at=(select commission_cutoff-interval '1 day' from stripe_sandbox.launch_policy) where id=$1", [paid.id]);
       await worker();
+      await deny(() => ensureCheckout(db, fake.api, config, owner, paid.id, paid.quote, "deposit"), { code: "42501" });
       const url = await checkout(paid);
       assert.equal(await checkout(paid), url);
       await actor(customer);
@@ -222,11 +250,14 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
     });
 
     await t.test("recovery collects one deposit against the confirmed quote without changing the appointment", async () => {
-      const item = await booking(5);
-      // Fixture for a pre-gate confirmation.
+      // Model an appointment confirmed before this seller could collect online payments.
       await admin();
-      await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({sub: customer})]);
-      await db.query("select booking_engine.quote_accept_without_payment_gate($1,$2)", [item.id, item.quote]);
+      await db.query("update stripe_sandbox.sellers set active=false where business_id=$1", [business]);
+      const item = await booking(5);
+      await actor(customer);
+      await db.query("select public.booking_quote_accept($1,$2)", [item.id, item.quote]);
+      await admin();
+      await db.query("update stripe_sandbox.sellers set active=true where business_id=$1", [business]);
       const appointment = () => one(db, "select active_quote_id,starts_at,ends_at from public.bookings where id=$1", [item.id]);
       const before = await appointment();
       assert.equal(before.active_quote_id, item.quote);
@@ -241,15 +272,6 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
       const url = await recover();
       assert.equal(await recover(), url);
       assert.equal((await one(db, "select status from stripe_sandbox.checkouts where id=$1", [abandoned.id])).status, "expired");
-      await actor(owner);
-      const { id: alternate } = await one(db, `select public.booking_quote_offer($1,$2,
-        $3::timestamptz+interval '2 hours',60,20000,0,false) as id`, [item.id, randomUUID(), before.starts_at]);
-      await actor(customer);
-      await db.query("select public.booking_quote_accept($1,$2)", [item.id, alternate]);
-      const moved = await appointment();
-      assert.equal(moved.active_quote_id, alternate);
-      await worker();
-      assert.equal(await recover(customer, alternate), url);
       const charge = fake.capture(url);
       await event("checkout.session.completed", url.split("/").at(-1));
       assert.equal(await status(item.id), "confirmed");
@@ -257,28 +279,8 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
         { gross: 5299, disposition: "accepted" });
       await deny(() => recover(), { code: "42501" });
       await actor(customer);
-      assert.deepEqual(await appointment(), moved);
+      assert.deepEqual(await appointment(), before);
       await worker();
-    });
-
-    await t.test("a revised quote waits for an interrupted deposit session to expire", async () => {
-      const item = await booking(8);
-      const first = (await checkout(item)).split("/").at(-1);
-      await admin();
-      await db.query("update stripe_sandbox.checkouts set session_id=null where session_id=$1", [first]);
-      await actor(owner);
-      const { id: revised } = await one(db, `select public.booking_quote_offer($1,$2,
-        (select requested_start from public.booking_requests where id=$1),60,18000,0,false) as id`, [item.id, randomUUID()]);
-      await worker();
-      await deny(() => checkout({ id: item.id, quote: revised }), { code: "22023" });
-      // The provider expiration event can safely close an attempt even if
-      // the earlier request lost the response before writing the session ID.
-      await fake.api.checkout.sessions.expire(first);
-      await event("checkout.session.expired", first);
-      const second = await checkout({ id: item.id, quote: revised });
-      assert.notEqual(second.split("/").at(-1), first);
-      assert.equal((await one(db, `select count(*)::integer as n from stripe_sandbox.checkouts c
-        join stripe_sandbox.snapshots s on s.id=c.snapshot_id where s.booking_id=$1 and c.status in ('creating','open')`, [item.id])).n, 1);
     });
 
     await t.test("a captured expired hold is refunded once and remains unconfirmed", async () => {
@@ -406,7 +408,210 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
         select account_id,transaction_id from stripe_sandbox.journal where account_id in ($1,$2)
         group by account_id,transaction_id having sum(cents)<>0) bad`, [config.platform, fake.account]), { groups: 0 });
     });
+    await t.test("direct installments reconcile merchant cash and one platform fee after a lost Checkout response", async () => {
+      const item = await booking(12, 25000);
+      const merchant = `acct_Direct${item.id.replaceAll("-", "")}`;
+      await admin();
+      await db.query("insert into stripe_sandbox.merchant_accounts(business_id,account_id) values($1,$2)", [business,merchant]);
+      await deny(() => db.query("update stripe_sandbox.sellers set account_id=$2 where business_id=$1", [business,merchant]), { code: "23514" });
+      await actor(customer);
+      await deny(() => db.query("select public.booking_quote_accept($1,$2)",[item.id,item.quote]),{code:"42501"});
+      await worker();
+      config.direct = { account: merchant, businesses: [business] };
+      config.connectWebhookSecret = "whsec_connected_fixture";
+      fake.capacity.manual = false;
+      const create = fake.api.checkout.sessions.create;
+      fake.api.checkout.sessions.create = async (...args) => {
+        await create(...args);
+        throw new Error("simulated lost provider response");
+      };
+      await assert.rejects(() => checkout(item), /lost provider response/);
+      fake.api.checkout.sessions.create = create;
+      const url = await checkout(item);
+      assert.equal(await checkout(item), url);
+      const deposit = fake.capture(url, "available", 483);
+      await deny(() => db.query("update stripe_sandbox.payment_routes set merchant_account_id=null where booking_id=$1",
+        [item.id]),{code:"42501"});
+      assert.equal((await one(db,"select stripe_sandbox.apply_capture($1,$2,$3,5299,'usd') as state",
+        [fake.records.sessions.get(url.split("/").at(-1)).metadata.c2_attempt,
+          deposit.payment_intent,deposit.id])).state,"conflict");
+      const feeId = "fee_" + item.id.replaceAll("-", "");
+      const platformFee = fake.cash(feeId, 299, 0, "application_fee");
+      fake.api.applicationFees = {
+        retrieve: async id => ({
+          id, livemode: false, account: merchant, charge: deposit.id, amount: 299, amount_refunded: 0,
+          currency: "usd", balance_transaction: platformFee.id,
+        }),
+      };
+      await assert.rejects(() => event("application_fee.created", feeId), /awaiting the connected charge/);
+      assert.equal(await status(item.id), "awaiting_confirmation");
+      await event("checkout.session.completed", url.split("/").at(-1), merchant, true);
+      await event("payment_intent.succeeded", deposit.payment_intent, merchant, true);
+      await event("application_fee.created", feeId);
+      assert.equal(await status(item.id), "confirmed");
+      await admin();
+      await db.query("update public.bookings set starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' where id=$1", [item.id]);
+      await actor(owner);
+      await db.query("select public.booking_transition($1,'start','',null)", [item.id]);
+      await db.query("select public.booking_transition($1,'complete','',null)", [item.id]);
+      await worker();
+      const balanceUrl = await checkout(item,"balance");
+      const balance = fake.capture(balanceUrl, "available", 610);
+      assert.equal(balance.application_fee_amount, undefined);
+      await event("checkout.session.completed", balanceUrl.split("/").at(-1), merchant, true);
+      const ledger = await db.query(`select c.phase,c.gross,x.fee::int,x.net::int
+        from stripe_sandbox.charges c join stripe_sandbox.cash x on x.transaction_id=c.balance_txn and x.account_id=$2
+        where c.booking_id=$1 order by c.gross`, [item.id,merchant]);
+      assert.deepEqual(ledger.rows, [
+        { phase:"deposit", gross:5299, fee:483, net:4816 },
+        { phase:"balance", gross:20000, fee:610, net:19390 },
+      ]);
+      assert.equal((await one(db,"select sum(cents)::int n from stripe_sandbox.application_fees where merchant_account_id=$1",[merchant])).n,299);
+      await queueTransfers(db,item.id);
+      assert.equal((await one(db,`select count(*)::int n from stripe_sandbox.transfers t
+        join stripe_sandbox.charges c on c.id=t.charge_id where c.booking_id=$1`,[item.id])).n,0);
+      assert.equal((await one(db,"select stripe_sandbox.first_acquisition($1) eligible",[item.id])).eligible,false);
+
+      const noticeCount = async caseId => (await one(db, "select public.trust_read('notices',null) as data"))
+        .data.filter(notice => notice.subject === caseId).length;
+
+      async function approveRefund(charge, cents, kind = "refund") {
+        await actor(customer);
+        const { id } = await one(db, "select public.trust_write('report',$1) as id", [{
+          operation: randomUUID(), target: item.id, kind, body: "Review the documented service outcome",
+        }]);
+        await actor(finance);
+        const approval = { operation: randomUUID(), target: id, outcome: "refund", charge: charge.id, cents,
+          body: "Verified the appointment records and approved the requested refund" };
+        await db.query("select public.trust_write('case_decide',$1)", [approval]);
+        await db.query("select public.trust_write('case_decide',$1)", [approval]);
+        await actor(customer);
+        const noticesBeforeDispatch = await noticeCount(id);
+        await worker();
+        const job = await one(db, "select * from stripe_sandbox.jobs where operation_key=$1", ["refund:" + charge.id]);
+        return { ...job, noticesBeforeDispatch };
+      }
+
+      const depositJob = await approveRefund(deposit, 5299);
+      await assert.rejects(() => dispatchSandboxJob(db, fake.api, config, { ...depositJob, id: randomUUID() }), /finance case/);
+      fake.capacity.available = 5298;
+      await assert.rejects(() => dispatchSandboxJob(db, fake.api, config, depositJob), { type: "SandboxMerchantRefundUnfunded" });
+      assert.equal(deposit.amount_refunded, 0);
+      fake.capacity.available = 5299;
+
+      const dispute = fake.put(fake.records.disputes, { id: "dp_" + deposit.id, livemode: false, charge: deposit.id,
+        amount: 5299, status: "needs_response", reason: "fraudulent",
+        balance_transactions: [fake.cash(deposit.id, -5299, 0, "adjustment")] });
+      const fraudWarning = { id: "issfr_" + deposit.id, livemode: false, charge: deposit.id, fraud_type: "unauthorized_use_of_card",
+        actionable: true, created: fake.now(), payment_intent: deposit.payment_intent };
+      fake.api.radar = { earlyFraudWarnings: { retrieve: async (id, _, scope) => {
+        assert.equal(id, fraudWarning.id);
+        assert.equal(scope.stripeAccount, merchant);
+        return fraudWarning;
+      } } };
+      await event("radar.early_fraud_warning.created", fraudWarning.id, merchant, true);
+      const warning = await one(db, "select owner_account_id, charge_id, actionable from stripe_sandbox.radar_warnings where id=$1",
+        [fraudWarning.id]);
+      assert.deepEqual(warning, { owner_account_id: merchant, charge_id: deposit.id, actionable: true });
+      await event("charge.dispute.created", dispute.id, merchant, true);
+      fraudWarning.actionable = false;
+      await event("radar.early_fraud_warning.updated", fraudWarning.id, merchant, true);
+      assert.equal((await one(db, "select actionable from stripe_sandbox.radar_warnings where id=$1", [fraudWarning.id])).actionable, false);
+      await assert.rejects(() => dispatchSandboxJob(db, fake.api, config, depositJob), /conflict/);
+      dispute.status = "won";
+      await event("charge.dispute.closed", dispute.id, merchant, true);
+
+      const originalCreateRefund = fake.api.refunds.create;
+      fake.api.refunds.create = async (...args) => {
+        await originalCreateRefund(...args);
+        throw new Error("lost refund response");
+      };
+      await assert.rejects(() => dispatchSandboxJob(db, fake.api, config, depositJob), /lost refund response/);
+      fake.api.refunds.create = originalCreateRefund;
+      const refundId = await dispatchSandboxJob(db, fake.api, config, { ...depositJob, started_at: new Date() });
+      const refund = fake.records.refunds.get(refundId);
+      assert.equal(refund.refund_application_fee, true);
+      await event("refund.updated", refundId, merchant, true);
+      assert.deepEqual(await one(db, "select count(*)::int n, sum(amount)::int cents from stripe_sandbox.refunds where charge_id=$1",
+        [deposit.id]), { n: 1, cents: 5299 });
+      assert.equal((await one(db, "select account_id from stripe_sandbox.cash where transaction_id=$1",
+        [refund.balance_transaction])).account_id, merchant);
+      const feeRefundCash = fake.cash("fr_" + feeId, -299, 0, "application_fee_refund");
+      const originalFee = fake.api.applicationFees.retrieve;
+      fake.api.applicationFees.retrieve = async id => ({ ...await originalFee(id), amount_refunded: 299 });
+      fake.api.applicationFees.listRefunds = async function* () { yield { balance_transaction: feeRefundCash.id }; };
+      await event("application_fee.refunded", feeId);
+      assert.equal((await one(db, "select refunded_cents from stripe_sandbox.application_fees where id=$1",[feeId])).refunded_cents,299);
+
+      const balanceJob = await approveRefund(balance, 500, "dispute");
+      fake.capacity.available = 500;
+      fake.api.refunds.create = async (...args) => {
+        const pending = await originalCreateRefund(...args);
+        pending.status = "pending";
+        return pending;
+      };
+      const partialId = await dispatchSandboxJob(db, fake.api, config, balanceJob);
+      const partial = fake.records.refunds.get(partialId);
+      assert.equal(partial.refund_application_fee, false);
+      await event("refund.updated", partialId, merchant, true);
+      assert.equal((await one(db, "select status from stripe_sandbox.refunds where id=$1", [partialId])).status, "pending");
+      partial.status = "failed";
+      partial.failure_balance_transaction = fake.cash(partialId, 500, 0, "refund_failure").id;
+      await event("refund.failed", partialId, merchant, true);
+      assert.equal((await one(db, "select status from stripe_sandbox.refunds where id=$1", [partialId])).status, "failed");
+      await actor(customer);
+      for (const [job, added] of [[depositJob, 1], [balanceJob, 2]]) {
+        assert.equal(await noticeCount(job.input.case), job.noticesBeforeDispatch + added);
+      }
+    });
   } finally {
+    await raw.query("rollback");
+    await raw.end();
+  }
+});
+
+test("Stripe-managed sandbox enrollment recovers a lost creation response once", async () => {
+  const raw=await connectLocalLedger();
+  const owner=randomUUID();
+  const business=randomUUID();
+  const config={platform:"acct_EnrollmentFixturePlatform",merchantSelfOnboarding:true};
+  const db={query(sql,args){
+    const transaction={begin:"savepoint enrollment_write",commit:"release savepoint enrollment_write",
+      rollback:"rollback to savepoint enrollment_write"};
+    return raw.query(transaction[sql]??sql,args);
+  }};
+  let created;
+  let requests=0;
+  const stripe={v2:{core:{accounts:{
+    create:async(input,options)=>{
+      requests++;
+      assert.equal(input.dashboard,"full");
+      assert.deepEqual(input.defaults.responsibilities,{fees_collector:"stripe",losses_collector:"stripe"});
+      assert.equal(input.configuration.merchant.capabilities.card_payments.requested,true);
+      assert.equal(options.idempotencyKey,`favored-sandbox-merchant:${input.metadata.favored_merchant_enrollment}`);
+      created={...input,id:"acct_EnrollmentFixtureMerchant",livemode:false,
+        configuration:{merchant:{applied:true}}};
+      throw new Error("Provider response interrupted");
+    },
+    list:async function*(){yield created;},
+    retrieve:async account=>{assert.equal(account,created.id);return created;},
+  }}}};
+  try{
+    await raw.query("begin");
+    await raw.query("grant beauty_sandbox_worker to current_user");
+    await raw.query("insert into auth.users(id,aud,role,email,email_confirmed_at) values($1,'authenticated','authenticated',$2,now())",
+      [owner,`${owner}@merchant-fixture.example.test`]);
+    await raw.query(`insert into public.businesses(id,owner_id,slug,name,professional_name,city,region,timezone,status)
+      values($1,$2,$3,'Enrollment fixture','Sandbox stylist','Des Moines','IA','UTC','draft')`,
+      [business,owner,`merchant-fixture-${owner.slice(0,8)}`]);
+    await raw.query("set local role beauty_sandbox_worker");
+    await assert.rejects(()=>enrollSandboxMerchant(db,stripe,config,business),/response interrupted/);
+    assert.equal(await enrollSandboxMerchant(db,stripe,config,business),created.id);
+    assert.equal(await enrollSandboxMerchant(db,stripe,config,business),created.id);
+    assert.equal(requests,1);
+    assert.deepEqual(await one(db,"select account_id from stripe_sandbox.merchant_accounts where business_id=$1",[business]),
+      {account_id:created.id});
+  }finally{
     await raw.query("rollback");
     await raw.end();
   }

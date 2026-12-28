@@ -31,24 +31,17 @@ async function queue(db: Client, operation: Job["operation"], key: string, input
 }
 
 export async function queueCheckoutExpiryAndRefunds(db: Client, onlyBooking?: string) {
-  await db.query(`update stripe_sandbox.checkouts c set status='expired'
-    from stripe_sandbox.snapshots s join stripe_sandbox.booking_status b on b.id=s.booking_id
-    where c.snapshot_id=s.id and ($1::uuid is null or s.booking_id=$1)
-      and c.status='creating' and c.dispatched_at is null and c.session_id is null
-      and (c.expires_at<=now() or (c.phase='deposit' and b.status='awaiting_confirmation'
-        and b.pending_quote_id is distinct from s.quote_id)
-        or b.status in ('declined','expired','cancelled_customer','cancelled_professional','no_show'))`, [onlyBooking ?? null]);
   await db.query(`insert into stripe_sandbox.jobs (operation,operation_key,input)
     select 'expire','expire:'||c.session_id,jsonb_build_object('session',c.session_id)
     from stripe_sandbox.checkouts c join stripe_sandbox.snapshots s on s.id=c.snapshot_id
     join stripe_sandbox.booking_status b on b.id=s.booking_id
     where ($1::uuid is null or s.booking_id=$1) and c.session_id is not null and c.status in ('creating','open')
-      and (c.expires_at<=now() or (c.phase='deposit' and b.status='awaiting_confirmation'
-        and b.pending_quote_id is distinct from s.quote_id) or b.status in ('declined','expired','cancelled_customer','cancelled_professional','no_show'))
+      and (c.expires_at<=now() or b.status in ('declined','expired','cancelled_customer','cancelled_professional','no_show'))
     on conflict (operation_key) do nothing`, [onlyBooking ?? null]);
   await db.query(`insert into stripe_sandbox.jobs(operation,operation_key,input)
     select 'refund','refund:'||c.id,jsonb_build_object('charge',c.id,'amount',c.gross-c.external_refunded,'reason','sandbox_booking_cancelled')
     from stripe_sandbox.charges c join stripe_sandbox.booking_status b on b.id=c.booking_id
+    join stripe_sandbox.payment_routes route on route.booking_id=c.booking_id and route.merchant_account_id is null
     where ($1::uuid is null or c.booking_id=$1) and c.disposition='accepted' and c.external_refunded<c.gross
       and b.status in ('cancelled_customer','cancelled_professional','no_show')
       and not trust_ops.financial_hold(c.booking_id)
@@ -76,7 +69,8 @@ export async function queueTransfers(db: Client, onlyBooking?: string) {
           and final.external_refunded=0 and settled.availability='available' and settled.source_id=final.id) as settled_final
     from stripe_sandbox.charges c join stripe_sandbox.checkouts ck on ck.id=c.checkout_id
     join stripe_sandbox.snapshots s on s.id=ck.snapshot_id
-    join stripe_sandbox.sellers seller on seller.business_id=s.business_id
+    join stripe_sandbox.payment_routes route on route.booking_id=c.booking_id and route.architecture='legacy_v1'
+    join stripe_sandbox.sellers seller on seller.business_id=s.business_id and seller.account_id=route.legacy_recipient_id
     join stripe_sandbox.booking_status b on b.id=c.booking_id
     join stripe_sandbox.cash x on x.transaction_id=c.balance_txn and x.source_id=c.id and x.currency=c.currency
     where ($1::uuid is null or c.booking_id=$1::uuid) and b.status='completed' and c.disposition='accepted' and c.external_refunded=0 and x.availability='available'
@@ -135,13 +129,15 @@ export async function queueReversals(db: Client, onlyBooking?: string) {
 }
 
 async function refreshPendingCash(db: Client, stripe: Stripe, config: SandboxConfig) {
-  const { rows } = await db.query<{ id: string }>(`select c.id from stripe_sandbox.charges c
-    where c.balance_txn is null or not exists(select from stripe_sandbox.cash x
-      where x.transaction_id=c.balance_txn and x.account_id=$1 and x.availability='available')
+  const { rows } = await db.query<{ id: string; merchant_account_id: string | null }>(`
+    select c.id,r.merchant_account_id from stripe_sandbox.charges c
+    join stripe_sandbox.payment_routes r on r.booking_id=c.booking_id where c.balance_txn is null or not exists(select from stripe_sandbox.cash x
+      where x.transaction_id=c.balance_txn and x.account_id=coalesce(r.merchant_account_id,$1) and x.availability='available')
     order by c.recorded_at limit 100`, [config.platform]);
-  for (const { id } of rows) {
+  for (const { id, merchant_account_id: merchant } of rows) {
     try {
-      await syncCharge(db, stripe, config, await stripe.charges.retrieve(id));
+      const charge = await stripe.charges.retrieve(id, {}, merchant ? { stripeAccount: merchant } : undefined);
+      await syncCharge(db, stripe, config, charge, merchant ?? undefined);
     } catch (error) {
       console.warn("Stripe sandbox charge reconciliation deferred", safeProviderFailure(error));
     }
@@ -200,16 +196,26 @@ async function sendSandboxJob(db: Client, stripe: Stripe, config: SandboxConfig,
   switch (job.operation) {
     case "expire": {
       const id = required(job.input.session);
-      const session = await stripe.checkout.sessions.retrieve(id);
+      const route = await one<{ merchant_account_id: string | null }>(db, `select r.merchant_account_id
+        from stripe_sandbox.checkouts c join stripe_sandbox.snapshots s on s.id=c.snapshot_id
+        join stripe_sandbox.payment_routes r on r.booking_id=s.booking_id where c.session_id=$1`, [id]);
+      if (!route) throw new Error("No owner for checkout expiration.");
+      const scope = route.merchant_account_id ? { stripeAccount: route.merchant_account_id } : undefined;
+      const session = await stripe.checkout.sessions.retrieve(id, {}, scope);
       assertTestObject(session);
-      if (session.status === "open") assertTestObject(await stripe.checkout.sessions.expire(id, {}, stripeOptions));
+      if (session.status === "open") assertTestObject(await stripe.checkout.sessions.expire(id, {}, { ...stripeOptions, ...scope }));
       if (session.status === "open" || session.status === "expired") await db.query(
         "update stripe_sandbox.checkouts set status='expired' where session_id=$1 and status in ('creating','open')", [id],
       );
       return id;
     }
     case "refund": {
-      const charge = await stripe.charges.retrieve(required(job.input.charge));
+      const id = required(job.input.charge);
+      const direct = await one<{ merchant_account_id: string; phase: string; gross: number }>(db, `
+        select r.merchant_account_id,c.phase,c.gross from stripe_sandbox.charges c join stripe_sandbox.payment_routes r
+        on r.booking_id=c.booking_id where c.id=$1 and r.architecture='direct_v1'`, [id]);
+      if (direct) return dispatchMerchantRefund(db, stripe, config, job, id, direct, stripeOptions);
+      const charge = await stripe.charges.retrieve(id);
       assertTestObject(charge);
       if (!job.input.amount || charge.disputed) throw new Error("Refund requires funds and no active dispute.");
       // Reuse the provider key even when a previous request changed the charge's
@@ -227,7 +233,10 @@ async function sendSandboxJob(db: Client, stripe: Stripe, config: SandboxConfig,
       assertTestObject(charge);
       const cash = await syncCash(db, stripe, config, charge.balance_transaction);
       const account = required(job.input.account);
-      const seller = await one(db, "select 1 from stripe_sandbox.sellers where account_id=$1 and active and paused_reason is null", [account]);
+      const seller = await one(db, `select 1 from stripe_sandbox.sellers s
+        join stripe_sandbox.payment_routes r on r.legacy_recipient_id=s.account_id and r.business_id=s.business_id
+        join stripe_sandbox.charges c on c.booking_id=r.booking_id
+        where s.account_id=$1 and c.id=$2 and r.architecture='legacy_v1' and s.active and s.paused_reason is null`, [account, charge.id]);
       if (!seller || !job.input.amount || !cash || cash.status !== "available" || providerId(cash.source) !== charge.id ||
           charge.disputed || charge.amount_refunded > 0 || cash.net < job.input.amount) {
         throw new Error("The source charge lacks settled, undisputed funds for the release.");
@@ -286,19 +295,72 @@ async function sendSandboxJob(db: Client, stripe: Stripe, config: SandboxConfig,
   }
 }
 
-export async function runSandboxTick(db: Client, stripe: Stripe, config: SandboxConfig) {
+async function dispatchMerchantRefund(
+  db: Client, stripe: Stripe, config: SandboxConfig, job: Job, chargeId: string,
+  route: { merchant_account_id: string; phase: string; gross: number },
+  stripeOptions: Stripe.RequestOptions,
+) {
+  if (!await one(db, "select 1 where stripe_sandbox.direct_refund_authorized($1,$2)", [job.id, chargeId])) {
+    throw new Error("Connected refund requires an independently approved finance case.");
+  }
+  const merchant = route.merchant_account_id;
+  if (!merchant || merchant === config.platform) throw new Error("Connected refund requires the original merchant.");
+  const scope = { stripeAccount: merchant };
+  const amount = job.input.amount;
+  if (!amount || !Number.isSafeInteger(amount) || amount < 1 || amount > route.gross) throw new Error("Invalid refund amount.");
+
+  // Recover an ambiguous response before checking whether funds moved.
+  if (job.started_at) {
+    for await (const refund of stripe.refunds.list({ charge: chargeId, limit: 100 }, scope)) {
+      if (refund.metadata?.c2_job !== job.id) continue;
+      await syncRefund(db, stripe, config, refund, merchant);
+      return refund.id;
+    }
+  }
+
+  const charge = await stripe.charges.retrieve(chargeId, {}, scope);
+  assertTestObject(charge);
+  if (charge.id !== chargeId || charge.currency !== "usd" || !charge.paid || !charge.captured ||
+      charge.amount_captured !== route.gross || charge.disputed || charge.amount_refunded + amount > charge.amount_captured ||
+      await one(db, `select 1 where exists (
+        select from stripe_sandbox.disputes where charge_id=$1 and status not in ('won','warning_closed')
+      ) or exists (
+        select from stripe_sandbox.refunds where charge_id=$1 and status not in ('succeeded','failed','canceled')
+      )`, [chargeId])) {
+    throw new Error("Refund would exceed the capture or conflict with an open refund or dispute.");
+  }
+  const balance = await stripe.balance.retrieve({}, scope);
+  assertTestObject(balance);
+  const available = balance.available.find(entry => entry.currency === "usd");
+  if ((available?.source_types?.card ?? 0) < amount) {
+    throw Object.assign(new Error("Merchant card balance cannot fund the approved refund."), { type: "SandboxMerchantRefundUnfunded" });
+  }
+
+  const refundFee = route.phase === "deposit" && charge.amount_refunded + amount === route.gross;
+  const refund = await stripe.refunds.create({ charge: chargeId, amount, refund_application_fee: refundFee,
+    reason: "requested_by_customer", metadata: { c2_job: job.id } }, { ...stripeOptions, ...scope });
+  await syncRefund(db, stripe, config, refund, merchant);
+  return refund.id;
+}
+
+export async function runSandboxTick(db: Client, stripe: Stripe, config: SandboxConfig, directEventsOnly = false) {
   const lock = await one<{ claimed: boolean }>(db, "select pg_try_advisory_lock(30584121) as claimed");
   if (!lock?.claimed) return { busy: true, inbox: 0, submitted: 0 };
   let inbox = 0;
   let submitted = 0;
   try {
     await assertSandboxPlatform(stripe, config);
-    const events = await db.query<Inbox>(`select * from stripe_sandbox.inbox where processed_at is null and next_attempt_at<=now()
-      order by received_at,id limit 100`);
+    const events = await db.query<Inbox>(`select * from stripe_sandbox.inbox i where processed_at is null and next_attempt_at<=now()
+      and (not $1::boolean or i.kind like 'application_fee.%' or exists (
+        select 1 from stripe_sandbox.merchant_accounts m where m.account_id=i.account_id
+      )) order by received_at,id limit 100`, [directEventsOnly]);
     for (const event of events.rows) {
       try {
         await handleInbox(db, stripe, config, event);
-        await syncGroupEvent(db, stripe, config, event);
+        if (!event.kind.startsWith("application_fee.") && (event.account_id === config.platform ||
+            await one(db,"select 1 from stripe_sandbox.merchant_accounts where account_id=$1",[event.account_id]))) {
+          await syncGroupEvent(db, stripe, config, event);
+        }
         await db.query("update stripe_sandbox.inbox set processed_at=now(),last_error=null where id=$1", [event.id]);
         inbox++;
       } catch (error) {
@@ -307,6 +369,7 @@ export async function runSandboxTick(db: Client, stripe: Stripe, config: Sandbox
         [event.id, safeProviderFailure(error)]);
       }
     }
+    if (directEventsOnly) return { busy: false, inbox, submitted };
     await queueCheckoutExpiryAndRefunds(db);
     await db.query("select group_pay.expire_deadlines()");
     await expireGroupSessions(db,stripe);

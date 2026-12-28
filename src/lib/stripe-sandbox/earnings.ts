@@ -1,5 +1,5 @@
 import "server-only";
-import type { SandboxConfig } from "./config";
+import { assertTestObject, stripeClient, type SandboxConfig } from "./config";
 import { eligibleLots } from "./payouts";
 import { one, sandboxDb, type Seller } from "./store";
 import { rowId } from "../validation";
@@ -55,5 +55,48 @@ export async function loadEarnings(config: SandboxConfig, businessId: string, qu
       pending: totals?.pending ?? 0, held: totals?.held ?? 0, captured: totals?.captured ?? 0,
       grossService: totals?.gross_service ?? 0, paidOut: totals?.paid_out ?? 0, inTransit: totals?.in_transit ?? 0,
     };
+  });
+}
+
+export async function loadDirectEarnings(config: SandboxConfig, businessId: string) {
+  if (!config.direct?.businesses.includes(businessId) && !config.merchantSelfOnboarding) return null;
+  const stripe = stripeClient(config);
+  return sandboxDb(config, async (db) => {
+    const directAccounts = (await db.query<{ account_id: string }>(`
+      select account_id from stripe_sandbox.merchant_accounts where business_id=$1 order by account_id`, [businessId])).rows;
+    const directTotals = await one<{ service: number; processing: number; net: number; counted: number; settled: number }>(db, `
+      with captures as (
+        select c.gross,case when c.phase='deposit' then s.protection else 0 end as application_fee,
+          x.fee as total_fee,x.net,x.transaction_id
+        from stripe_sandbox.charges c join stripe_sandbox.payment_routes r on r.booking_id=c.booking_id
+        join stripe_sandbox.checkouts ck on ck.id=c.checkout_id join stripe_sandbox.snapshots s on s.id=ck.snapshot_id
+        left join stripe_sandbox.cash x on x.account_id=r.merchant_account_id and x.transaction_id=c.balance_txn and x.source_id=c.id
+        where r.business_id=$1 and r.architecture='direct_v1' and c.disposition='accepted'
+        union all
+        select c.cents,(select coalesce(sum(l.booking_fee_cents),0)::int from group_pay.checkout_lines l where l.checkout_id=k.id),
+          c.fee_cents,c.net_cents,c.balance_transaction
+        from group_pay.charges c join group_pay.checkouts k on k.id=c.checkout_id
+        join group_ops.quotes q on q.id=k.quote_id join group_ops.events e on e.id=k.event_id
+        where e.business_id=$1 and q.merchant_account_id is not null and c.disposition='accepted'
+      )
+      select coalesce(sum(gross-application_fee),0)::int service,coalesce(sum(total_fee-application_fee),0)::int processing,
+        coalesce(sum(net),0)::int net,count(*)::int counted,count(transaction_id)::int settled
+      from captures`, [businessId]);
+    const direct = await Promise.all(directAccounts.map(async ({ account_id }) => {
+      const scope = { stripeAccount: account_id };
+      try {
+        const [balance,payouts] = await Promise.all([stripe.balance.retrieve({}, scope), stripe.payouts.list({ limit: 30 }, scope)]);
+        assertTestObject(balance);
+        payouts.data.forEach(assertTestObject);
+        return {
+          accountId: account_id, available: balance.available.find(row => row.currency === "usd")?.amount ?? 0,
+          pending: balance.pending.find(row => row.currency === "usd")?.amount ?? 0,
+          payouts: payouts.data.filter(row => row.currency === "usd"),
+        };
+      } catch {
+        return { accountId: account_id, available: null, pending: null, payouts: null };
+      }
+    }));
+    return { totals: directTotals, accounts: direct };
   });
 }

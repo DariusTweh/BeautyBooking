@@ -1,10 +1,21 @@
 "use client";
+import { useState } from "react";
 import { money } from "@/lib/format";
 import type { GroupPayment } from "@/lib/group-payments";
-import { authorizeGroupCoverage, changeGroupPaymentMode, completeGroupGuest, openGroupCheckout, recordGroupExternal } from "@/app/group-payment-actions";
+import { acceptGroupPlace, attestGroupAuthority, authorizeGroupCoverage, changeGroupPaymentMode, completeGroupGuest, openGroupCheckout, recordGroupExternal } from "@/app/group-payment-actions";
 import { ActionForm, Submit } from "./forms";
 
+const refundLabels = {
+  requested: "Refund requested",
+  awaiting_funding: "Refund awaiting merchant funds",
+  submitted: "Refund submitted to Stripe",
+  pending: "Refund pending at Stripe",
+  succeeded: "Refund confirmed by Stripe",
+  review: "Refund needs review",
+};
+
 export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organizer"|"stylist"|"guest"};payment:GroupPayment}) {
+  const [filter,setFilter] = useState("all");
   if (!payment.state) return null;
   const manager=group.role!=="guest";
   const organizer=group.role==="organizer";
@@ -15,20 +26,38 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
     +(payment.fee===null ? 0 : Math.max(payment.fee-(payment.feePaid??0),0));
   const balancesDue=payment.guests.reduce((sum,g)=>sum+Math.max(g.balance-g.balancePaid,0),0);
   const balancesDueNow=payment.guests.filter(g=>g.completed).reduce((sum,g)=>sum+Math.max(g.balance-g.balancePaid,0),0);
-  return <section className="panel stack">
+  const visible=payment.guests.filter(g=>{
+    const needsPayment=g.depositPaid<g.deposit || (g.bookingFeePaid??0)<(g.bookingFee??0) || (g.completed && g.balancePaid<g.balance);
+    switch(filter){
+      case "approval": return !g.accepted;
+      case "payment": return !!g.accepted && needsPayment;
+      case "ready": return !!g.accepted && !needsPayment && !g.completed;
+      case "completed": return !!g.completed;
+      default: return true;
+    }
+  });
+  return <section className="fv-card fv-stack">
     <h2>Group payments · Stripe sandbox</h2>
     <p><strong>{payment.state === "provisional" ? "Provisional, awaiting deposits" : payment.state === "confirmed" ? "Deposits confirmed" : "Payment review required"}</strong></p>
     {payment.deadline && <p>Deposit deadline: {new Date(payment.deadline).toLocaleString()}</p>}
     {payment.policy && <p>{payment.policy.version === "pilot_24h" && payment.policy.fullRefundBefore
-      ? `Accepted cancellation rule: full deposit and protection fee refund for stylist cancellation or customer cancellation by ${new Date(payment.policy.fullRefundBefore).toLocaleString()}. Later money changes require human review.`
+      ? `Accepted cancellation rule: full deposit and ${payment.direct ? "booking fee" : "protection fee"} refund for stylist cancellation or customer cancellation by ${new Date(payment.policy.fullRefundBefore).toLocaleString()}. Later money changes require human review.`
       : "This earlier agreement has no structured cancellation cutoff. Financial cancellation needs human review."}</p>}
-    {manager && <p>Recorded paid {money(collected)} · Deposits due {money(depositsDue)} · Final due now {money(balancesDueNow)} · Future final balances {money(balancesDue-balancesDueNow)} · Total outstanding {money(due)} · One group protection fee {money(payment.fee??0)} ({money(payment.feePaid??0)} collected).</p>}
-    {payment.cases?.length>0 && <ul className="unlisted stack">{payment.cases.map((item,index)=><li key={index} className="booking-summary">
+    {manager && <p>Recorded paid {money(collected)} · Deposits due {money(depositsDue)} · Final due now {money(balancesDueNow)} · Future final balances {money(balancesDue-balancesDueNow)} · Total outstanding {money(due)} · {payment.direct ? "Shared booking fee" : "One group protection fee"} {money(payment.fee??0)} ({money(payment.feePaid??0)} collected).</p>}
+    {payment.cases?.length>0 && <ul className="fv-unlisted fv-stack">{payment.cases.map((item,index)=><li key={index} className="fv-record">
       Financial review: {item.outcome.replaceAll("_"," ")} · {item.status.replaceAll("_"," ")} · Deposit {money(item.deposit)}{item.fee!==null ? ` · Fee ${money(item.fee)}` : ""}
     </li>)}</ul>}
+    {!!payment.receipts?.length && <ul className="fv-unlisted fv-stack" aria-label="Your Stripe payment records">
+      {payment.receipts.map((receipt,index)=><li key={index} className="fv-record">
+        {receipt.phase==="deposit" ? "Deposit payment" : "Service balance payment"} · {money(receipt.amount)}
+        {receipt.refunded>0 && <> · {money(receipt.refunded)} refunded</>}
+        {receipt.refundStatus && (receipt.refundStatus!=="succeeded" || receipt.refunded===0) && <> · {refundLabels[receipt.refundStatus]}</>}
+        {receipt.url?.startsWith("https://pay.stripe.com/") && <> · <a href={receipt.url} rel="noreferrer" target="_blank">Stripe receipt</a></>}
+      </li>)}
+    </ul>}
     {organizer && payment.state==="provisional" && <ActionForm action={changeGroupPaymentMode.bind(null,group.id)}>
       {(_,pending)=><>
-        <label className="field">Who pays deposits?
+        <label className="fv-field">Who pays deposits?
           <select name="mode" defaultValue={payment.mode??"organizer"}>
             <option value="organizer">I pay the group</option><option value="guests">Guests pay their places</option>
           </select>
@@ -36,9 +65,41 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
         <Submit pending={pending}>Set payment mode</Submit>
       </>}
     </ActionForm>}
-    <ul className="unlisted stack">{payment.guests.map(g=><li className="booking-summary stack" key={g.id}>
+    {payment.direct && manager && <label className="fv-field">Filter participants
+      <select value={filter} onChange={event=>setFilter(event.target.value)}>
+        <option value="all">All participants</option>
+        <option value="approval">Needs quote approval</option>
+        <option value="payment">Needs payment</option>
+        <option value="ready">Ready</option>
+        <option value="completed">Completed</option>
+      </select>
+    </label>}
+    {!visible.length && <p role="status">No participants match this filter.</p>}
+    <ul className="fv-unlisted fv-stack">{visible.map(g=><li className="fv-record fv-stack" key={g.id}>
       <strong>{g.name}</strong>
       <p>Deposit {money(g.depositPaid)} of {money(g.deposit)} · Balance {money(g.balancePaid)} of {money(g.balance)}</p>
+      {payment.direct && <p>Allocated booking fee {money(g.bookingFeePaid??0)} of {money(g.bookingFee??0)} · {g.accepted ? "Quote accepted" : "Quote approval needed"}</p>}
+      {payment.direct && organizer && g.mayAttest && !g.authority && !g.accepted && <details><summary>Record who can accept for {g.name}</summary>
+        <ActionForm action={attestGroupAuthority.bind(null,group.id,g.id)}>
+          {(_,pending)=><>
+            <label className="fv-field">I am this participant’s
+              <select name="authority" defaultValue="self">
+                <option value="self">Service recipient</option>
+                <option value="organizer_managed">Authorized representative</option>
+                <option value="guardian">Authorized guardian</option>
+              </select>
+            </label>
+            <label className="fv-check"><input type="checkbox" name="authority-consent" required/>I confirm I have authority to accept service terms for this participant.</label>
+            <Submit pending={pending}>Record authority</Submit>
+          </>}
+        </ActionForm>
+      </details>}
+      {payment.direct && payment.quoteId && g.mayAccept && !g.accepted && <ActionForm action={acceptGroupPlace.bind(null,group.id,payment.quoteId,g.id)}>
+        {(_,pending)=><>
+          <label className="fv-check"><input type="checkbox" name="place-consent" required/>I accept this participant’s quoted service, appointment time, preparation instructions and cancellation terms.</label>
+          <Submit pending={pending}>Accept quote for {g.name}</Submit>
+        </>}
+      </ActionForm>}
       <p>{g.completed ? `Service completed · Final balance due now${g.dueAt ? ` (since ${new Date(g.dueAt).toLocaleString()})` : ""}` : "Service pending"}{g.covered ? " · Organizer voluntarily covers this place" : ""}</p>
       {g.completed && g.balancePaid<g.balance && payment.recoveryUntil && <p>Overdue recovery and support window ends {new Date(payment.recoveryUntil).toLocaleString()}. This is not the payment due date.</p>}
       {g.externalPaid>0 && <p>Confirmed external balance {money(g.externalPaid)} · No Stripe transfer from that amount.</p>}
@@ -58,7 +119,16 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
       </>}
       {organizer && payment.mode==="guests" && payment.state==="provisional" && !g.covered && g.depositPaid<g.deposit &&
         <ActionForm action={authorizeGroupCoverage.bind(null,group.id,g.id)}>
-          {(_,pending)=><><label className="check-label"><input type="checkbox" name="coverage-consent" required/>
+          {(_,pending)=><>
+          {payment.direct && <>
+            <input type="hidden" name="direct-sponsorship" value="on"/>
+            <label className="fv-field">Deposit contribution in dollars (optional)
+              <input type="number" name="sponsor-limit" min="0.01" max="50" step="0.01" placeholder="Full unpaid deposit"/>
+            </label>
+            <label className="fv-check"><input type="checkbox" name="sponsor-fee" defaultChecked/>Include this participant’s share of the group fee</label>
+            <label className="fv-check"><input type="checkbox" name="sponsor-balance"/>Offer to pay the final balance after service</label>
+          </>}
+          <label className="fv-check"><input type="checkbox" name="coverage-consent" required/>
             I voluntarily agree to pay {g.name}’s outstanding deposit. I will confirm the exact amount in sandbox checkout.
           </label><Submit pending={pending}>Authorize shortfall coverage</Submit></>}
         </ActionForm>}
@@ -71,13 +141,13 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
       ["provisional","confirmed"].includes(payment.state) && <>
       <p>Checkout uses test cards only. Your guest details remain private from other guests.</p>
       {payment.state==="provisional" && <ActionForm action={openGroupCheckout.bind(null,group.id,"deposit")}>
-        {(_,pending)=><><label className="check-label"><input type="checkbox" name="sandbox-consent" required/>
-          I consent to the currently outstanding deposit and any one organizer-assigned group protection fee in Stripe sandbox.
+        {(_,pending)=><><label className="fv-check"><input type="checkbox" name="sandbox-consent" required/>
+          I consent to my eligible deposit obligations and any allocated group booking fee in Stripe sandbox.
         </label><Submit pending={pending}>Open sandbox deposit checkout</Submit></>}
       </ActionForm>}
       {payment.state==="confirmed" && payment.guests.some(g=>g.completed && g.balancePaid<g.balance) &&
         <ActionForm action={openGroupCheckout.bind(null,group.id,"balance")}>
-          {(_,pending)=><><label className="check-label"><input type="checkbox" name="sandbox-consent" required/>
+          {(_,pending)=><><label className="fv-check"><input type="checkbox" name="sandbox-consent" required/>
             I consent to my eligible final service balance in Stripe sandbox.
           </label><Submit pending={pending}>Open sandbox balance checkout</Submit></>}
         </ActionForm>}

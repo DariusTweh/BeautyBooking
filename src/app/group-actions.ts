@@ -11,14 +11,14 @@ import type { ActionState } from "@/lib/action-state";
 import { enforcePilotBooking } from "@/lib/pilot";
 
 type GroupAction = ActionState & { invitePath?: string };
-const commands = z.enum(["create","revise","offer","accept","reject_offer","decline","decline_changes","cancel","complete","invite","revoke_invite","join","guest_cancel","guest_intake"]);
+const commands = z.enum(["create","revise","offer","accept","reject_offer","decline","decline_changes","cancel","complete","invite","revoke_invite","join","guest_cancel","guest_intake","guest_service"]);
 const localTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
 const occurrence = z.enum(["first","second"]);
 const text = (form: FormData,name: string) => String(form.get(name) ?? "").trim();
 const list = (form: FormData,name: string) => form.getAll(name).map(value=>String(value).trim());
 const invalid = { message: "Check the dates, guest details, and quote fields." };
 const optionalId = z.union([rowId,z.literal("")]);
-const guestInputs = z.array(z.object({id:optionalId,name:z.string().min(1).max(80),service:rowId,intake:z.string().max(1000)})).min(1).max(12);
+const guestInputs = z.array(z.object({id:optionalId,name:z.string().min(1).max(80),service:optionalId,intake:z.string().max(1000)})).min(1).max(12);
 const integer = (min: number,max: number) => z.string().regex(/^\d{1,4}$/).transform(Number).pipe(z.number().int().min(min).max(max));
 const quoteInputs = z.array(z.object({guest:rowId,labor:price,materials:price,duration:integer(5,720),buffer:integer(0,180),prep:z.string().max(1000)})).min(1).max(12);
 
@@ -38,6 +38,16 @@ export async function writeGroup(command: string,target: string,operation: strin
   } else {
     if (!rowId.safeParse(target).success) return invalid;
     payload.id = target;
+  }
+  if (command === "guest_service") {
+    const place = rowId.safeParse(text(form,"guest"));
+    const selected = rowId.safeParse(text(form,"service"));
+    if (!place.success || !selected.success) return invalid;
+    const {error}=await client.rpc("group_select_service",{wanted:target,place:place.data,selected:selected.data,operation});
+    if (error) return {message:"The participant’s service could not be updated."};
+    revalidatePath(`/groups/${target}`);
+    revalidatePath(`/pro/groups/${target}`);
+    return {ok:true,message:"Service selection saved."};
   }
 
   if (command === "create" || command === "revise" || command === "offer") {
@@ -65,7 +75,7 @@ export async function writeGroup(command: string,target: string,operation: strin
       if (command === "create") {
         const title = z.string().min(1).max(100).safeParse(text(form,"title"));
         const occasion = z.enum(["wedding","birthday","family","prom","other"]).safeParse(text(form,"occasion"));
-        if (!title.success || !occasion.success || guests.data.length < 2) return invalid;
+        if (!title.success || !occasion.success || guests.data.length < 2 || guests.data.length > 10) return invalid;
         payload.title = title.data;
         payload.occasion = occasion.data;
       }
@@ -93,7 +103,7 @@ export async function writeGroup(command: string,target: string,operation: strin
   if (error?.code === "23P01") return { message: "That time overlaps another booking or falls outside business hours. Choose another start time." };
   if (error || !data || typeof data !== "object" || Array.isArray(data) || typeof data.id !== "string")
     return {message:"This change couldn’t be saved. Check the latest group status, dates, and guest details."};
-  for (const path of ["/groups",`/groups/${data.id}`,"/pro/groups","/pro/calendar","/account"]) revalidatePath(path);
+  for (const path of ["/groups",`/groups/${data.id}`,"/pro/groups",`/pro/groups/${data.id}`,"/pro/calendar","/account"]) revalidatePath(path);
   if (command === "create" || command === "join") redirect(`/groups/${data.id}`);
   if (command === "invite") return typeof data.token === "string"
     ? { message: "Copy this private link for the guest.", ok: true, invitePath: `/groups/join/${data.token}` }

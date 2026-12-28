@@ -36,14 +36,12 @@ test("hosted sandbox requires explicit staging, restricted TLS database and HTTP
     ...env,
     F1_DEPLOYMENT_ENV: "staging",
     STRIPE_SANDBOX_HOSTED_ENABLED: "true",
-    STRIPE_SANDBOX_LEGACY_SELF_ONBOARDING: "true",
     STRIPE_SANDBOX_DATABASE_URL: "postgresql://beauty_sandbox_worker.yexvdwjftmwnykexmgda:fixture@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=verify-full",
     STRIPE_SANDBOX_DATABASE_CA: "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----",
     STRIPE_SANDBOX_APP_ORIGIN: "https://beauty-booking-staging-preview.vercel.app",
     NEXT_PUBLIC_APP_ORIGIN: "https://beauty-booking-staging-preview.vercel.app",
   });
   assert.equal(hosted?.origin, "https://beauty-booking-staging-preview.vercel.app");
-  assert.equal(hosted?.legacySelfOnboarding, false);
   assert.equal(hosted?.databaseCa?.startsWith("-----BEGIN CERTIFICATE-----"), true);
   assert.throws(() => sandboxConfig({
     ...env,
@@ -128,4 +126,25 @@ test("release, payout lots, provider fees and idempotency guard exact cents and 
   assert.equal(verifiedInstantPricing(25000, 24749, 25000, 100), null);
   assert.deepEqual(verifiedInstantPricing(25000, 24750, 25000, 100), { gross: 25000, fee: 250, net: 24750 });
   assert.equal(safeIdempotencyWindow(new Date(0), 20 * 3600000), false);
+});
+
+test("the local direct pilot requires a separate merchant and scopes connected signatures", () => {
+  const directEnv = {
+    ...env,
+    STRIPE_SANDBOX_DIRECT_ENABLED: "true",
+    STRIPE_SANDBOX_DIRECT_ACCOUNT: "acct_directMerchant",
+    STRIPE_SANDBOX_DIRECT_BUSINESS: "eef33ba8-595e-4204-84ce-34c8993202d5",
+    STRIPE_SANDBOX_CONNECT_WEBHOOK_SECRET: "whsec_connectedFixture",
+  };
+  assert.throws(() => sandboxConfig({ ...directEnv, STRIPE_SANDBOX_DIRECT_ACCOUNT: config.platform }));
+  assert.throws(() => sandboxConfig({ ...directEnv, STRIPE_SANDBOX_CONNECT_WEBHOOK_SECRET: "" }));
+  const settings = sandboxConfig(directEnv)!;
+  const stripe = new Stripe(settings.key);
+  const payload = JSON.stringify({ id: "evt_direct", account: settings.direct?.account, livemode: false });
+  const header = stripe.webhooks.generateTestHeaderString({ payload, secret: settings.connectWebhookSecret! });
+  assert.equal(verifySandboxEvent(stripe, payload, header, settings, true).account, settings.direct?.account);
+  assert.throws(() => verifySandboxEvent(stripe, payload, header, settings));
+  const platform = JSON.stringify({ id: "evt_platform", livemode: false });
+  const platformHeader = stripe.webhooks.generateTestHeaderString({ payload: platform, secret: settings.connectWebhookSecret! });
+  assert.throws(() => verifySandboxEvent(stripe, platform, platformHeader, settings, true));
 });
