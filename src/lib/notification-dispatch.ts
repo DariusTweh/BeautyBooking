@@ -1,4 +1,5 @@
 import { runtimeEnv } from "@/lib/runtime-env";
+import { messageFor } from "@/lib/notification-message";
 import { createNotificationPool } from "@/lib/notification-db";
 
 type OutboxRow = {
@@ -13,53 +14,9 @@ type OutboxRow = {
   provider_id: string | null;
 };
 
-function htmlEscape(value: string) {
-  return value.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]!));
-}
-
-function messageFor(row: OutboxRow) {
-  const names: Record<string, string> = {
-    confirmation: "Booking confirmed",
-    cancellation: "Booking cancellation update",
-    reschedule: "Booking schedule update",
-    modification: "Booking modification update",
-    payment_status: "Payment status update",
-    finance_review: "Finance review update",
-    appointment_reminder: "Appointment reminder",
-  };
-  const lifecycle = row.payload.kind === "requested" ? "Booking requested"
-    : row.payload.kind === "group_confirmed" ? "Group booking confirmed"
-    : row.payload.kind === "group_place_cancelled" ? "Group appointment cancellation"
-    : row.payload.kind === "group_appointment_changed" ? "Group appointment changed"
-    : row.payload.kind === "group_payment_received" ? "Group payment received"
-    : row.payload.kind === "group_refund_status" ? "Group refund update"
-    : row.payload.kind === "quoted" ? "Booking quote ready"
-    : row.payload.kind === "completed" ? "Appointment completed"
-    : row.payload.phase === "deposit" ? "Booking deposit received"
-    : row.payload.phase === "balance" ? "Booking balance paid"
-    : undefined;
-  const reminder = row.purpose === "appointment_reminder" && typeof row.payload.reminder_text === "string"
-    ? row.payload.reminder_text : null;
-  const followup = row.payload.reminder_kind === "review" ? "Review your appointment"
-    : row.payload.reminder_kind === "rebooking" ? "Book another appointment"
-    : row.payload.reminder_kind === "rewards" ? "Favored Rewards progress"
-    : row.payload.reminder_kind === "deposit" ? "Appointment deposit reminder" : undefined;
-  const subject = lifecycle ?? followup ?? names[row.purpose] ?? "Favored booking update";
-  const reference = String(row.payload.booking_id ?? row.payload.group_event_id ?? row.payload.review_id ?? "your booking");
-  if (reminder) {
-    return {
-      subject,
-      text: `${reminder}\n\nReference: ${reference}. Sign in to Favored to review the details.`,
-      html: `<p>${htmlEscape(reminder).replaceAll("\n", "<br />")}</p><p>Reference: ${htmlEscape(reference)}.</p><p>Sign in to Favored to review the details.</p>`,
-    };
-  }
-  const text = `${subject}. Reference: ${reference}. Sign in to Favored to review the details.`;
-  return { subject, text, html: `<p>${htmlEscape(subject)}.</p><p>Reference: ${htmlEscape(reference)}.</p><p>Sign in to review the details.</p>` };
-}
-
 async function sendEmail(row: OutboxRow, env: ReturnType<typeof runtimeEnv>) {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM || !row.email) throw new Error("email provider is not configured");
-  const message = messageFor(row);
+  const message = messageFor(row, env.NEXT_PUBLIC_APP_ORIGIN);
   if (env.F1_DEPLOYMENT_ENV === "staging") {
     message.subject = `[Favored Staging] ${message.subject}`;
     message.text = `Favored staging test only.\n\n${message.text}`;
@@ -84,7 +41,7 @@ async function sendSms(row: OutboxRow, env: ReturnType<typeof runtimeEnv>) {
   if (env.SMS_NOTIFICATIONS_ENABLED !== "true" || !env.TWILIO_ACCOUNT_SID || !env.TWILIO_AUTH_TOKEN || !env.TWILIO_MESSAGING_SERVICE_SID || !row.phone) {
     throw new Error("SMS provider is not enabled or recipient consent is incomplete");
   }
-  const message = messageFor(row);
+  const message = messageFor(row, env.NEXT_PUBLIC_APP_ORIGIN);
   const body = new URLSearchParams({ To: row.phone, MessagingServiceSid: env.TWILIO_MESSAGING_SERVICE_SID, Body: message.text });
   const authorization = Buffer.from(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`).toString("base64");
   const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_ACCOUNT_SID}/Messages.json`, {

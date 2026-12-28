@@ -99,7 +99,7 @@ async function requestAppointment(page: Page, time: string) {
   return new URL(page.url()).pathname;
 }
 
-test("a mobile guest signs in from exact lookup, accepts a quote, reschedules and cancels", async ({ browser, page: owner, request }) => {
+test("a mobile guest signs in from exact lookup, accepts a quote, reschedules and cancels", async ({ browser, page: owner, request }, info) => {
   test.setTimeout(90000);
   const pro = await makeProfessional(owner, request, "public");
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -193,6 +193,13 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
 
     await customer.goto("/account");
     await expect(customer.getByText(/11:30 AM UTC · Confirmed/)).toBeVisible();
+    const emailHistory = customer.getByRole("region", { name: "Appointment email history" });
+    await expect(emailHistory.getByRole("link", { name: "confirmation" }).first()).toHaveAttribute("href", path);
+    for (const width of [1440, 768, 390]) {
+      await customer.setViewportSize({ width, height: 844 });
+      expect(await customer.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await emailHistory.screenshot({ path: info.outputPath(`appointment-email-history-${width}.png`) });
+    }
     await customer.getByRole("link", { name: `Protective twists · ${pro.businessName}` }).click();
     await expect(customer).toHaveURL(path);
     await customer.getByText("Cancel appointment", { exact: true }).click();

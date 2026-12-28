@@ -23,8 +23,8 @@ export default async function Account({ searchParams }: { searchParams: Promise<
     .eq("customer_id", userId).order("created_at", { ascending: false });
   if (result.error) throw new Error("Couldn't load your appointments.");
 
-  const [rewardResult,favoritesResult,rebookResult,followups]=await Promise.all([
-    client.rpc("welcome_reward_summary"),client.rpc("customer_favorite_stylists"),client.rpc("customer_rebook_options"),client.rpc("get_visit_followups"),
+  const [rewardResult,favoritesResult,rebookResult,followups,notifications]=await Promise.all([
+    client.rpc("welcome_reward_summary"),client.rpc("customer_favorite_stylists"),client.rpc("customer_rebook_options"),client.rpc("get_visit_followups"),client.rpc("appointment_notification_history"),
   ]);
   const favorites=favoritesResult.data??[];
   const rebook=new Map((rebookResult.data??[]).map(item=>[item.booking,item]));
@@ -75,7 +75,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       <PageHero crumbs={[{ label: "Home", href: "/" }, { label: "Account" }]} title="Your account" description={email ?? ""} />
       <Container className="flex flex-col gap-6 pb-[72px] md:pb-24 lg:pb-[120px]">
       <WelcomeReward data={rewardResult.data} unavailable={!!rewardResult.error} />
-      <section className="rounded-md border border-line p-5 md:p-7">
+      <section id="email-preferences" className="rounded-md border border-line p-5 md:p-7">
         <h2 className="text-xl">After-visit email preferences</h2>
         <form action={updateVisitFollowups} className="flex flex-col items-start gap-3">
           <label className="flex items-start gap-3"><input type="checkbox" name="visit-followups" defaultChecked={followups.data??false} className="mt-1 size-4! shrink-0" />
@@ -96,6 +96,18 @@ export default async function Account({ searchParams }: { searchParams: Promise<
           {!!past.length && <div className="stack"><h3 className="text-lg">Past appointments</h3>{appointmentList(past)}</div>}
         </> : <p>You have no appointments yet. Find your professional to request a time.</p>}
         <div><Button href="/find">Find a professional</Button></div>
+      </section>
+      <section className="rounded-md border border-line p-5 md:p-7" aria-labelledby="appointment-email-title">
+        <h2 className="text-xl" id="appointment-email-title">Appointment email history</h2>
+        {notifications.error ? <p>Email history is temporarily unavailable.</p> : notifications.data?.length ? <>
+          <p className="text-sm text-ink-2">Delivered means the receiving mail server accepted the email.</p>
+          <ul className="unlisted">{notifications.data.map(item => <li key={item.id} className="flex flex-col gap-1 border-t border-line py-3">
+            <Link className="underline capitalize" href={item.booking_id ? `/bookings/${item.booking_id}` : `/groups/${item.group_id}`}>
+              {item.purpose.replaceAll("_", " ")}
+            </Link>
+            <p className="text-sm text-ink-2"><span className="capitalize">{item.status.replaceAll("_", " ")}</span> · {bookingTime(item.activity_at, "UTC")}</p>
+          </li>)}</ul>
+        </> : <p>No appointment emails yet.</p>}
       </section>
       <TrustNotifications />
       <div className="flex flex-wrap gap-3">

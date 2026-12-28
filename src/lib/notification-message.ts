@@ -15,21 +15,34 @@ export function messageFor(row: { purpose: string; payload: Record<string, unkno
     appointment_reminder: "Appointment reminder",
   };
   const lifecycle = row.payload.kind === "requested" ? "Booking requested"
+    : row.payload.kind === "group_confirmed" ? "Group booking confirmed"
+    : row.payload.kind === "group_place_cancelled" ? "Group appointment cancellation"
+    : row.payload.kind === "group_appointment_changed" ? "Group appointment changed"
+    : row.payload.kind === "group_payment_received" ? "Group payment received"
+    : row.payload.kind === "group_refund_status" ? "Group refund update"
     : row.payload.kind === "quoted" ? "Booking quote ready"
     : row.payload.kind === "completed" ? "Appointment completed"
     : row.payload.phase === "deposit" ? "Booking deposit received"
     : row.payload.phase === "balance" ? "Booking balance paid"
     : undefined;
-  const subject = lifecycle ?? names[row.purpose] ?? "Beauty booking update";
+  const followup = row.payload.reminder_kind === "review" ? "Review your appointment"
+    : row.payload.reminder_kind === "rebooking" ? "Book another appointment"
+    : row.payload.reminder_kind === "rewards" ? "Favored Rewards progress"
+    : row.payload.reminder_kind === "deposit" ? "Appointment deposit reminder" : undefined;
+  const subject = lifecycle ?? followup ?? names[row.purpose] ?? "Favored booking update";
   const reference = String(row.payload.booking_id ?? row.payload.group_event_id ?? row.payload.review_id ?? "your booking");
   const booking = rowId.safeParse(row.payload.booking_id);
+  const group = rowId.safeParse(row.payload.group_event_id);
+  const destination = booking.success ? `/bookings/${booking.data}` : group.success ? `/groups/${group.data}` : null;
+  const url = new URL(destination ?? "/", appOrigin).href;
   if (row.purpose === "appointment_reminder" && typeof row.payload.reminder_text === "string") {
     const body = row.payload.reminder_text;
-    const url = booking.success ? new URL(`/bookings/${booking.data}`, appOrigin).href : appOrigin;
+    const optional = ["review", "rebooking", "rewards"].includes(String(row.payload.reminder_kind));
+    const preferenceUrl = new URL("/account#email-preferences", appOrigin).href;
     return {
       subject,
-      text: `${body}\n\nReview your appointment: ${url}`,
-      html: `<p>${htmlEscape(body).replaceAll("\n", "<br />")}</p><p><a href="${htmlEscape(url)}">Review your appointment</a></p>`,
+      text: `${body}\n\nReview your appointment: ${url}${optional ? `\nManage after-visit emails: ${preferenceUrl}` : ""}`,
+      html: `<p>${htmlEscape(body).replaceAll("\n", "<br />")}</p><p><a href="${htmlEscape(url)}">Review your appointment</a></p>${optional ? `<p><a href="${htmlEscape(preferenceUrl)}">Manage after-visit emails</a></p>` : ""}`,
     };
   }
   if (row.payload.kind === "quoted" && booking.success) {
@@ -41,6 +54,11 @@ export function messageFor(row: { purpose: string; payload: Record<string, unkno
       html: `<p>${htmlEscape(subject)}.</p><p>${instructions}</p><p><a href="${htmlEscape(link)}">Review your quote</a></p>`,
     };
   }
+  if (destination) return {
+    subject,
+    text: `${subject}. Sign in to review the details: ${url}`,
+    html: `<p>${htmlEscape(subject)}.</p><p><a href="${htmlEscape(url)}">Sign in to review the details</a></p>`,
+  };
   const text = `${subject}. Reference: ${reference}. Sign in to Favored to review the details.`;
   return { subject, text, html: `<p>${htmlEscape(subject)}.</p><p>Reference: ${htmlEscape(reference)}.</p><p>Sign in to review the details.</p>` };
 }
