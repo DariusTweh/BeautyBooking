@@ -34,3 +34,6 @@ export function suggestedScheduleZone(city: string, region: string) {
   if (location === "des moines" && ["ia", "iowa"].includes(state)) return "America/Chicago";
   return null;
 }
+
+export type ImportedService = { name: string; cents: number; minutes: number; duplicate?: boolean };
+export type ServiceImportState = { message: string; ok?: boolean; preview?: ImportedService[] };

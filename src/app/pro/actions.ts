@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { menuDetailsInput, serviceMenuDescription } from "@/lib/service-templates";
 import { invalid, type ActionState } from "@/lib/action-state";
 import { getOwnBusiness, requireIdentity } from "@/lib/session";
-import { stylistClassification, stylistDraftInput } from "@/lib/stylist-setup";
+import { stylistClassification, stylistDraftInput, type ServiceImportState } from "@/lib/stylist-setup";
 import { businessInput, price, privateDetailsInput, rowId, serviceInput } from "@/lib/validation";
 
 export async function createStylistDraft(_: ActionState, form: FormData): Promise<ActionState> {
@@ -272,10 +272,29 @@ export async function saveAddOn(id: string | null, _: ActionState, form: FormDat
   return { ok: true, message: id ? "Add-on updated across your menu." : "Add-on created. Attach it to services from their edit forms." };
 }
 
-export async function importServices(_: ActionState, form: FormData): Promise<ActionState> {
+const importRow = z.object({
+  name: z.string().trim().min(1).max(100).regex(/^[^\u0000-\u001f\u007f]+$/),
+  cents: z.number().int().min(0).max(9999999),
+  minutes: z.number().int().min(5).max(1440),
+});
+
+export async function importServices(previous: ServiceImportState, form: FormData): Promise<ServiceImportState> {
   const { client } = await requireIdentity();
   const business = await getOwnBusiness();
   if (!business || business.status === "suspended") return { message: "This workspace is unavailable." };
+  const confirmation = form.get("confirmed-services");
+  if (typeof confirmation === "string") {
+    let raw: unknown;
+    try { raw = JSON.parse(confirmation); }
+    catch { return { ...previous, message: "Preview the service file again before importing.", ok: false }; }
+    const parsed = z.array(importRow).min(1).max(100).safeParse(raw);
+    if (!parsed.success) return { ...previous, message: "Check the selected services before importing.", ok: false };
+    const { data, error } = await client.rpc("import_service_menu", { menu: parsed.data });
+    if (error) return { ...previous, message: "Couldn't import services. You can retry this preview.", ok: false };
+    revalidatePath("/pro", "layout");
+    const skipped = parsed.data.length - data;
+    return { ok: true, message: `${data} ${data === 1 ? "service" : "services"} imported.${skipped ? ` ${skipped} already in the menu.` : ""}` };
+  }
   const file = form.get("menu");
   if (!(file instanceof File) || !file.size || file.size > 75_000) return { message: "Choose a CSV file under 75 KB." };
   const source = (await file.text()).replace(/^\uFEFF/, "");
@@ -283,20 +302,26 @@ export async function importServices(_: ActionState, form: FormData): Promise<Ac
   let fields: string[] = [];
   let value = "";
   let quoted = false;
+  let closedQuote = false;
   for (let i = 0; i < source.length; i++) {
     const character = source[i];
     if (character === '"') {
       if (quoted && source[i + 1] === '"') { value += '"'; i++; }
-      else quoted = !quoted;
+      else if (quoted) { quoted = false; closedQuote = true; }
+      else if (value === "" && !closedQuote) quoted = true;
+      else return { message: "Check the quotation marks in your CSV. No services were added." };
     } else if (!quoted && (character === "," || character === "\n" || character === "\r")) {
       fields.push(value);
       value = "";
+      closedQuote = false;
       if (character !== ",") {
         if (fields.some(field => field.trim())) rows.push(fields);
         fields = [];
         if (character === "\r" && source[i + 1] === "\n") i++;
       }
-    } else value += character;
+    } else if (closedQuote && /[^ \t]/.test(character)) {
+      return { message: "Check the quotation marks in your CSV. No services were added." };
+    } else if (!closedQuote) value += character;
   }
   fields.push(value);
   if (fields.some(field => field.trim())) rows.push(fields);
@@ -304,19 +329,20 @@ export async function importServices(_: ActionState, form: FormData): Promise<Ac
   if (quoted || header?.join(",") !== "name,price,duration_minutes" || rows.length < 1 || rows.length > 100) {
     return { message: "Use the header name,price,duration_minutes and include 1 to 100 services." };
   }
-  const services = [];
+  const { data: existing, error } = await client.from("services").select("name").eq("business_id", business.id);
+  if (error) return { message: "Couldn't check the current menu. Try again." };
+  const normalize = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+  const names = new Set(existing.map(service => normalize(service.name)));
+  const preview: NonNullable<ServiceImportState["preview"]> = [];
   for (const [index, [name, amount, minutes, ...extra]] of rows.entries()) {
-    const input = serviceInput.safeParse({
-      name, labor_cents: amount, materials_cents: "0", duration_minutes: minutes?.trim(),
-      description: "", active: "true", booking_mode: "request",
-    });
-    if (!input.success || extra.length) return { message: `Check the name, price and duration on service row ${index + 1}. No services were added.` };
-    services.push({ ...input.data, business_id: business.id });
+    const dollars = price.safeParse(amount);
+    const line = importRow.safeParse({ name, cents: dollars.data, minutes: /^\d{1,4}$/.test(minutes?.trim() ?? "") ? Number(minutes) : NaN });
+    if (!line.success || extra.length) return { message: `Check the name, price and duration on service row ${index + 1}. No services were added.` };
+    const key = normalize(line.data.name);
+    preview.push({ ...line.data, duplicate: names.has(key) });
+    names.add(key);
   }
-  const { error } = await client.from("services").insert(services);
-  if (error) return { message: "Couldn't import services." };
-  revalidatePath("/pro", "layout");
-  return { ok: true, message: `${services.length} ${services.length === 1 ? "service" : "services"} imported.` };
+  return { message: "", preview };
 }
 
 async function setupIssue(businessId: string, step: number) {

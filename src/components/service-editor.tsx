@@ -1,7 +1,7 @@
 "use client";
 
 import { SectionHeading } from "./favored/ui";
-import { useId, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { bulkServices, duplicateService, importServices, saveAddOn, saveService } from "@/app/pro/actions";
 import type { Tables } from "@/lib/database.types";
 import { duration, money } from "@/lib/format";
@@ -114,13 +114,27 @@ function AddOnEditor({ item }: { item?: AddOn }) {
 }
 
 export function ServiceImport() {
-  return <ActionForm action={importServices} resetOnSuccess>
-    {(state, pending) => <>
+  const [state, action, pending] = useActionState(importServices, { message: "" });
+  const services = state.preview?.filter(service => !service.duplicate) ?? [];
+  return <div className="fv-stack">
+    <form className="fv-stack" action={action}>
       <p className="fv-muted">Upload a CSV with the columns <code>name,price,duration_minutes</code>. Prices are in USD.</p>
-      <Field label="Service CSV" name="menu" type="file" accept=".csv,text/csv" required state={state} />
-      <Submit pending={pending}>Import services</Submit>
-    </>}
-  </ActionForm>;
+      <Field label="Service CSV" name="menu" type="file" accept=".csv,text/csv" required />
+      <Submit pending={pending}>Preview services</Submit>
+    </form>
+    {state.preview && <section className="fv-stack" aria-label="Service import preview">
+      <h3>Review services</h3>
+      <ul className="fv-records">{state.preview.map((service, index) => <li key={index}>
+        <span>{service.name}</span>
+        <span>{money(service.cents)} · {duration(service.minutes)}{service.duplicate ? " · Duplicate, will be skipped" : ""}</span>
+      </li>)}</ul>
+      <form className="fv-stack" action={action}>
+        <input type="hidden" name="confirmed-services" value={JSON.stringify(services)} />
+        <Submit pending={pending || services.length === 0}>Import {services.length} {services.length === 1 ? "service" : "services"}</Submit>
+      </form>
+    </section>}
+    {state.message && <p role="status" className={state.ok ? "fv-feedback fv-success" : "fv-feedback fv-error"}>{state.message}</p>}
+  </div>;
 }
 
 export function MenuEditor({ specialty, services, addons, start = "fresh" }: {
