@@ -52,6 +52,39 @@ try {
   } finally {
     await db.query("rollback");
   }
+  await db.query("begin");
+  try {
+    const { rows: [job] } = await db.query(`insert into platform_ops.notification_outbox
+      (recipient,channel,purpose,dedupe_key,payload,status,attempts,next_attempt_at)
+      select id,'email','confirmation','phase5-delivery-fixture','{}'::jsonb,'sending',1,now()-interval '1 day'
+      from auth.users limit 1 returning id`);
+    assert.ok(job);
+    const reference = "phase5-resend-fixture";
+    const receipt = (id,type,occurred) => db.query("select platform_ops.notification_apply_delivery('resend',$1,$2,$3,$4) as received",
+      [id,type,{provider_id:reference},occurred]);
+    const state = async () => (await db.query("select status from platform_ops.notification_outbox where id=$1", [job.id])).rows[0].status;
+    await db.query("select platform_ops.notification_mark_failed($1,'temporary transport failure')", [job.id]);
+    assert.equal(await state(),"failed");
+    await db.query("update platform_ops.notification_outbox set next_attempt_at=now()-interval '1 day' where id=$1", [job.id]);
+    const {rows: claims}=await db.query("select * from platform_ops.notification_claim(100)");
+    const claim=claims.find(row=>row.id===job.id);
+    assert.ok(claim);
+    assert.equal(claim.attempts,2);
+    await receipt("phase5-delivered","email.delivered","2026-12-01T15:00:00Z");
+    assert.equal(await state(),"sending");
+    await db.query("select platform_ops.notification_mark_sent($1,$2)", [job.id,reference]);
+    assert.equal(await state(),"delivered");
+    assert.equal((await receipt("phase5-delivered","email.delivered","2026-12-01T15:00:00Z")).rows[0].received,null);
+    await receipt("phase5-stale-failure","email.failed","2026-12-01T14:00:00Z");
+    await receipt("phase5-opened","email.opened","2026-12-01T16:00:00Z");
+    assert.equal(await state(),"delivered");
+    await receipt("phase5-complaint","email.complained","2026-12-01T17:00:00Z");
+    assert.equal(await state(),"failed");
+    assert.ok(!(await db.query("select * from platform_ops.notification_claim(100)")).rows.some(row=>row.id===job.id));
+    assert.equal((await db.query("select count(*)::int as n from platform_ops.notification_delivery_events where outbox_id=$1", [job.id])).rows[0].n,4);
+  } finally {
+    await db.query("rollback");
+  }
   console.log(JSON.stringify({ operational_tables: tableNames.length, private_bucket: storageEnabled, retention_trigger: true, finance_worker_grants: true, restricted_notification_role: true }));
 } finally {
   await db.end();

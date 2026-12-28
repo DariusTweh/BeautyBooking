@@ -53,8 +53,11 @@ async function handler(request: Request) {
   const signature = request.headers.get("svix-signature") ?? "";
   if (!(await validSignature(raw, id, timestamp, signature, secret))) return new Response(null, { status: 401 });
 
-  let payload: { type?: string; data?: Record<string, unknown> };
+  let payload: { type?: string; created_at?: unknown; data?: Record<string, unknown> };
   try { payload = JSON.parse(raw) as typeof payload; } catch { return new Response(null, { status: 400 }); }
+  if (!payload || typeof payload !== "object") return new Response(null, { status: 400 });
+  const eventTime = typeof payload.created_at === "string" ? Date.parse(payload.created_at) : NaN;
+  const occurred = new Date(Number.isFinite(eventTime) ? eventTime : Number(timestamp) * 1000);
   const type = typeof payload.type === "string" ? payload.type : "unknown";
   const providerId = typeof payload.data?.email_id === "string" ? payload.data.email_id :
     typeof payload.data?.id === "string" ? payload.data.id : null;
@@ -62,8 +65,8 @@ async function handler(request: Request) {
   const { error } = await supabase.rpc("resend_webhook_ingest", {
     provider_event: id,
     event_kind: type,
-    details: { provider_id: providerId, payload },
-    occurred: new Date(Number(timestamp) * 1000).toISOString(),
+    details: { provider_id: providerId },
+    occurred: occurred.toISOString(),
   });
   if (error) return new Response(null, { status: 503, headers: { "Cache-Control": "no-store" } });
   return Response.json({ received: true }, { headers: { "Cache-Control": "no-store" } });

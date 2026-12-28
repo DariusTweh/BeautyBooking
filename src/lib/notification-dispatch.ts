@@ -76,7 +76,8 @@ async function sendEmail(row: OutboxRow, env: ReturnType<typeof runtimeEnv>) {
   });
   const payload = await response.json().catch(() => ({})) as { id?: unknown };
   if (!response.ok) throw new Error(`email provider returned ${response.status}`);
-  return typeof payload.id === "string" ? payload.id : null;
+  if (typeof payload.id !== "string" || !payload.id) throw new Error("Email provider acceptance was missing its message ID.");
+  return payload.id;
 }
 
 async function sendSms(row: OutboxRow, env: ReturnType<typeof runtimeEnv>) {
