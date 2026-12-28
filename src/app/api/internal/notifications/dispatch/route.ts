@@ -15,6 +15,9 @@ export async function POST(request: Request) {
     const response = new Response(null, { status: 401 });
     return response;
   }
+  if (env.FAVORED_NOTIFICATION_DISPATCH_PAUSED === "true") {
+    return Response.json({ status: "paused", dispatched: 0 }, { headers: { "Cache-Control": "no-store" } });
+  }
   try {
     const result = await dispatchNotifications();
     return Response.json(result, { status: result.status === "unconfigured" ? 503 : 200, headers: { "Cache-Control": "no-store" } });

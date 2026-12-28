@@ -113,6 +113,39 @@ try {
   } finally {
     await db.query("rollback");
   }
+  await db.query("begin");
+  try {
+    const data=(await db.query(`select b.id as studio,b.owner_id
+      from public.businesses b order by b.created_at limit 1`)).rows[0];
+    const fixture = async (status, expired, hasReview) => {
+      const {rows:[event]} = await db.query(`insert into group_ops.events(id,business_id,organizer_id,title,occasion,timezone,proposed_start,status)
+        values(gen_random_uuid(),$1,$2,'Retention regression','family','UTC',now()-interval '60 days',$3) returning id`,
+        [data.studio,data.owner_id,status]);
+      const {rows:[guest]} = await db.query(`insert into group_ops.guests(id,event_id,name,requested_service,position)
+        values(gen_random_uuid(),$1,'Fixture guest','{}',1) returning id`, [event.id]);
+      const {rows:[image]} = await db.query(`insert into group_ops.reference_images(event_id,guest_id,added_by,mime,content,expires_at)
+        values($1,$2,$3,'image/png',decode('89504e470d0a1a0a','hex'),now()+make_interval(days=>$4)) returning id`,
+        [event.id,guest.id,data.owner_id,expired?-1:1]);
+      if(hasReview) await db.query(`insert into platform_ops.finance_reviews(id,event_id,subject_kind,subject_id,requested_by,requested_cents,reason)
+        values(gen_random_uuid(),$1,'group_refund','retention-review',$2,100,'Keep evidence')`,[event.id,data.owner_id]);
+      return image.id;
+    };
+    const expired=await fixture("cancelled",true,false);
+    const active=await fixture("requested",true,false);
+    const review=await fixture("cancelled",true,true);
+    const fresh=await fixture("cancelled",false,false);
+    const count = async (dryRun) => (await db.query("select platform_ops.purge_expired_group_references(100,$1) as count",[dryRun])).rows[0].count;
+    const photos = async () => (await db.query("select id from group_ops.reference_images where id=any($1)", [[expired,active,review,fresh]])).rows.map(row=>row.id);
+    assert.ok(await count(true)>=1);
+    assert.equal((await photos()).length,4);
+    assert.ok(await count(false)>=1);
+    assert.deepEqual(new Set(await photos()),new Set([active,review,fresh]));
+    const privilege=(await db.query(`select has_function_privilege('authenticated','platform_ops.purge_expired_group_references(integer,boolean)','execute') as app,
+      has_function_privilege('beauty_sandbox_worker','platform_ops.purge_expired_group_references(integer,boolean)','execute') as worker`)).rows[0];
+    assert.deepEqual(privilege,{ app:false, worker:true });
+  } finally {
+    await db.query("rollback");
+  }
   console.log(JSON.stringify({ operational_tables: tableNames.length, private_bucket: storageEnabled, retention_trigger: true, finance_worker_grants: true, restricted_notification_role: true }));
 } finally {
   await db.end();

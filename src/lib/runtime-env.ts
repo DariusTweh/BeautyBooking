@@ -14,6 +14,7 @@ const definition = z.object({
   MARKETPLACE_DISCOVERY_ENABLED: z.enum(["true", "false"]).default("false"),
   LIVE_PAYMENTS_ENABLED: z.enum(["true", "false"]).default("false"),
   SMS_NOTIFICATIONS_ENABLED: z.enum(["true", "false"]).default("false"),
+  FAVORED_NOTIFICATION_DISPATCH_PAUSED: z.enum(["true", "false"]).default("false"),
   F1_CRON_SECRET: z.string().min(24).optional(),
   F1_NOTIFICATION_DATABASE_URL: z.string().min(1).optional(),
   F1_NOTIFICATION_DATABASE_CA: z.string().startsWith("-----BEGIN CERTIFICATE-----").optional(),
