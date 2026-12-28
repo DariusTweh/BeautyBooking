@@ -105,3 +105,10 @@ language sql stable security definer set search_path='' as $$
 $$;
 revoke execute on function public.booking_service_modes(text,boolean) from public,service_role;
 grant execute on function public.booking_service_modes(text,boolean) to anon,authenticated;
+
+-- Keep the existing RPC contract for callers with no configured add-ons.
+create or replace function public.booking_request_create(request_key uuid, wanted_slug text, wanted_service uuid,
+  starts timestamptz, intake_notes text, private_link boolean) returns uuid
+language sql set search_path='' as $$
+  select public.booking_request_create_priced(request_key,wanted_slug,wanted_service,starts,intake_notes,private_link,'{}'::uuid[]);
+$$;
