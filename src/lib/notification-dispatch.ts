@@ -38,7 +38,11 @@ function messageFor(row: OutboxRow) {
     : undefined;
   const reminder = row.purpose === "appointment_reminder" && typeof row.payload.reminder_text === "string"
     ? row.payload.reminder_text : null;
-  const subject = lifecycle ?? names[row.purpose] ?? "Beauty booking update";
+  const followup = row.payload.reminder_kind === "review" ? "Review your appointment"
+    : row.payload.reminder_kind === "rebooking" ? "Book another appointment"
+    : row.payload.reminder_kind === "rewards" ? "Favored Rewards progress"
+    : row.payload.reminder_kind === "deposit" ? "Appointment deposit reminder" : undefined;
+  const subject = lifecycle ?? followup ?? names[row.purpose] ?? "Favored booking update";
   const reference = String(row.payload.booking_id ?? row.payload.group_event_id ?? row.payload.review_id ?? "your booking");
   if (reminder) {
     return {
@@ -47,7 +51,7 @@ function messageFor(row: OutboxRow) {
       html: `<p>${htmlEscape(reminder).replaceAll("\n", "<br />")}</p><p>Reference: ${htmlEscape(reference)}.</p><p>Sign in to Favored to review the details.</p>`,
     };
   }
-  const text = `${subject}. Reference: ${reference}. Sign in to Beauty Booking to review the details.`;
+  const text = `${subject}. Reference: ${reference}. Sign in to Favored to review the details.`;
   return { subject, text, html: `<p>${htmlEscape(subject)}.</p><p>Reference: ${htmlEscape(reference)}.</p><p>Sign in to review the details.</p>` };
 }
 

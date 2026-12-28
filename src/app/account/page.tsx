@@ -1,8 +1,10 @@
+import { updateVisitFollowups } from "@/app/favorite-actions";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { signOut } from "@/app/auth/actions";
 import { bookingTime } from "@/lib/booking-format";
 import { bookingStatus, statusLabels } from "@/lib/bookings";
+import { WelcomeReward } from "@/components/welcome-reward";
 import { money } from "@/lib/format";
 import { bookingPaymentsForList } from "@/lib/stripe-sandbox/booking-payment";
 import { requireIdentity } from "@/lib/session";
@@ -21,6 +23,18 @@ export default async function Account({ searchParams }: { searchParams: Promise<
     .eq("customer_id", userId).order("created_at", { ascending: false });
   if (result.error) throw new Error("Couldn't load your appointments.");
 
+  const [rewardResult,favoritesResult,rebookResult,followups]=await Promise.all([
+    client.rpc("welcome_reward_summary"),client.rpc("customer_favorite_stylists"),client.rpc("customer_rebook_options"),client.rpc("get_visit_followups"),
+  ]);
+  const favorites=favoritesResult.data??[];
+  const rebook=new Map((rebookResult.data??[]).map(item=>[item.booking,item]));
+  function rebookHref(id:string) {
+    const option=rebook.get(id);
+    if (!option) return null;
+    const query=new URLSearchParams({service:option.service,step:"options"});
+    for (const addon of option.addons) query.append("extra",addon);
+    return `/book/${option.slug}?${query}`;
+  }
   const payments = await bookingPaymentsForList(result.data.map(request => ({
     ...request, quote: request.bookings?.quote ?? request.pending,
   })));
@@ -39,10 +53,12 @@ export default async function Account({ searchParams }: { searchParams: Promise<
     return <ul className="unlisted stack">
       {items.map(({ request, status, payment }) => {
         const { pending } = request;
+        const rebooking=rebookHref(request.id);
         const alternate = request.bookings && pending && Date.parse(pending.expires_at) > Date.now();
         return <li key={request.id} className="flex flex-col gap-2 border-t border-line py-4 text-sm text-ink-2">
           <Link className="text-lg font-medium text-ink hover:underline" href={`/bookings/${request.id}`}>{request.service_name} · {request.business_name}</Link>
           <p>{bookingTime(request.bookings?.starts_at ?? pending?.starts_at ?? request.requested_start, request.bookings?.quote?.timezone ?? pending?.timezone ?? request.timezone)} · {statusLabels[status]}</p>
+          {rebooking && <Link className="underline" href={rebooking}>Book this service again</Link>}
           {alternate && <p>Alternate time offered</p>}
           {((status === "awaiting_confirmation" && payment?.payDeposit) || payment?.recovery) && <div>
             <Button href={`/bookings/${request.id}#payment`} type="primary-icon">Pay deposit</Button>
@@ -58,6 +74,21 @@ export default async function Account({ searchParams }: { searchParams: Promise<
     <CustomerPage>
       <PageHero crumbs={[{ label: "Home", href: "/" }, { label: "Account" }]} title="Your account" description={email ?? ""} />
       <Container className="flex flex-col gap-6 pb-[72px] md:pb-24 lg:pb-[120px]">
+      <WelcomeReward data={rewardResult.data} unavailable={!!rewardResult.error} />
+      <section className="rounded-md border border-line p-5 md:p-7">
+        <h2 className="text-xl">After-visit email preferences</h2>
+        <form action={updateVisitFollowups} className="flex flex-col items-start gap-3">
+          <label className="flex items-start gap-3"><input type="checkbox" name="visit-followups" defaultChecked={followups.data??false} className="mt-1 size-4! shrink-0" />
+            Review invitations, rebooking reminders and reward updates
+          </label>
+          <Button type="secondary" submit>Save email preference</Button>
+        </form>
+      </section>
+      <section className="rounded-md border border-line p-5 md:p-7">
+        <h2 className="text-xl">Favorite stylists</h2>
+        {favorites.length ? <ul>{favorites.map(item=><li key={item.slug}><Link className="underline" href={`/p/${item.slug}`}>{item.name}</Link></li>)}</ul>
+          : <p>Save a stylist from their profile to find them again here.</p>}
+      </section>
       <section className="panel stack">
         <h2 className="text-2xl">Your appointments</h2>
         {visits.length ? <>

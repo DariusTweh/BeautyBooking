@@ -1,3 +1,4 @@
+import { WelcomeReward } from "./welcome-reward";
 import { guidanceLines } from "@/lib/booking-guidance";
 import { randomUUID } from "node:crypto";
 import { CalendarCheck, CalendarClock, CalendarDays } from "lucide-react";
@@ -136,6 +137,9 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
   const funds = professional && sandbox?.history.some(item => item.disposition === "accepted")
     ? await loadAppointmentFunds(id, request.business_id, status).catch(() => ["Temporarily unavailable"])
     : [];
+  const reward = !professional && status === "completed"
+    ? await (await sessionClient()).rpc("welcome_reward_summary")
+    : null;
   const depositDue = !!sandbox && ((sandbox.payDeposit && !!currentOffer) || (sandbox.recovery && !!accepted));
   const quoteLink = professional && currentOffer
     ? new URL(`/bookings/${id}`, runtimeEnv().NEXT_PUBLIC_APP_ORIGIN).href : undefined;
@@ -188,6 +192,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
       {sandbox && <SandboxBookingPanel request={request} offer={currentOffer} accepted={accepted} state={sandbox} funds={funds} professional={professional} verifyingPayment={verifyingPayment} />}
       {!sandbox && !sandboxError && <section className="panel stack"><h2>Payment</h2><p>Payment status · Scheduling only</p></section>}
     </div>
+    {reward && <WelcomeReward data={reward.data} unavailable={!!reward.error} />}
     {professional && detail.owner && detail.owner.status !== "suspended" && ((status === "confirmed" && started) || status === "in_progress") &&
       <section className="panel stack"><h2>Next action</h2>
         {status === "confirmed" && <BookingCommand id={id} command="start" label="Mark in progress" />}

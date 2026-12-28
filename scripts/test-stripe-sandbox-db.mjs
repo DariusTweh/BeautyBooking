@@ -228,6 +228,75 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
     await db.query("insert into stripe_sandbox.sellers(business_id,account_id,standard_after) values($1,$2,now()+interval '1 day')",
       [business, fake.account]);
 
+    await t.test("published policies inherit service overrides and freeze on accepted quotes", async () => {
+      await raw.query("savepoint policy_scenario");
+      try {
+        await actor(owner);
+        const save=(scope,terms,revision,publish)=>one(db,
+          "select public.save_stylist_policy($1,$2,$3,$4) as version",[scope,terms,revision,publish]);
+        await save(null,{preparation:"Use unscented products.",cancellation_hours:48,rebook_days:30,enabled:true},0,false);
+        assert.equal((await one(db,"select public.published_stylist_policy($1,$2) as data",[slug,service])).data,null);
+        const published=(await save(null,{},1,true)).version;
+        await save(service,{cancellation_hours:24,blow_dried:true},0,false);
+        const override=(await save(service,{},1,true)).version;
+        await actor(finance);
+        await deny(()=>save(service,{},0,false),{code:"42501"});
+        const appointment=await booking(24,5000);
+        const url=await checkout(appointment);
+        const deposit=fake.capture(url,"available",400);
+        await event("payment_intent.succeeded",deposit.payment_intent);
+        await actor(owner);
+        const [before]=(await one(db,"select public.booking_policy_evidence($1) as data",[appointment.id])).data;
+        assert.equal(before.policy.business_policy_version,published);
+        assert.equal(before.policy.service_policy_version,override);
+        assert.equal(before.policy.cancellation_hours,24);
+        assert.equal(before.policy.preparation,"Use unscented products.");
+        await actor(customer);
+        assert.equal((await one(db,"select public.read_booking_evidence($1) as data",[appointment.id])).data,null);
+        await actor(finance);
+        assert.equal((await one(db,"select public.read_booking_evidence($1) as data",[appointment.id])).data,null);
+        await admin();
+        await db.query("insert into trust_ops.cases(id,booking_id,business_id,opened_by,kind) values($1,$2,$3,$4,'dispute')",
+          [randomUUID(),appointment.id,business,customer]);
+        await actor(finance);
+        const evidence=(await one(db,"select public.read_booking_evidence($1) as data",[appointment.id])).data;
+        assert.equal(evidence.payments[0].gross,5299);
+        assert.ok(evidence.schedule.some(row=>row.kind==="accepted"));
+        assert.ok(evidence.notifications.some(row=>row.kind==="cancellation"));
+        await actor(owner);
+        await save(null,{preparation:"New instruction"},0,false);
+        await save(null,{},1,true);
+        const [after]=(await one(db,"select public.booking_policy_evidence($1) as data",[appointment.id])).data;
+        assert.deepEqual(after,before);
+        await admin();
+        assert.equal((await one(db,`select count(*)::int n from platform_ops.notification_outbox where payload->>'booking_id'=$1 and payload->>'reminder_kind'='cancellation'`,[appointment.id])).n,1);
+        await actor(customer);
+        await db.query("select public.set_visit_followups(true)");
+        await admin();
+        await db.query("update public.booking_requests set status='completed' where id=$1",[appointment.id]);
+        await db.query("select booking_engine.event($1,$2,$3,'completed','confirmed','completed')",[appointment.id,owner,appointment.quote]);
+        const notices=async()=> (await db.query(`select payload->>'reminder_kind' kind,status from platform_ops.notification_outbox
+          where payload->>'booking_id'=$1 and payload->>'reminder_kind' in ('review','rebooking') order by kind`,[appointment.id])).rows;
+        assert.deepEqual(await notices(),[{kind:"rebooking",status:"queued"},{kind:"review",status:"queued"}]);
+        await actor(customer);
+        await db.query("select public.set_favorite_stylist($1,true)",[slug]);
+        await db.query("select public.set_favorite_stylist($1,true)",[slug]);
+        assert.equal((await db.query("select * from public.customer_favorite_stylists()")).rowCount,1);
+        assert.ok((await db.query("select * from public.customer_rebook_options()")).rows.some(row=>row.booking===appointment.id && row.service===service));
+        await actor(owner);
+        assert.equal((await db.query("select * from public.customer_favorite_stylists()")).rowCount,0);
+        assert.equal((await db.query("select * from public.customer_rebook_options()")).rowCount,0);
+        await admin();
+        await db.query("update public.services set active=false where id=$1",[service]);
+        await actor(customer);
+        assert.ok(!(await db.query("select * from public.customer_rebook_options()")).rows.some(row=>row.booking===appointment.id));
+        await db.query("select public.set_visit_followups(false)");
+        await admin();
+        assert.deepEqual(await notices(),[{kind:"rebooking",status:"cancelled"},{kind:"review",status:"cancelled"}]);
+      } finally {
+        await raw.query("rollback to savepoint policy_scenario; release savepoint policy_scenario");
+      }
+    });
     await t.test("checkout uses the verified customer and confirms once from a signed capture", async () => {
       paid = await booking(2);
       await admin();
@@ -564,6 +633,34 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
         assert.equal(await noticeCount(job.input.case), job.noticesBeforeDispatch + added);
       }
     });
+    await t.test("one welcome reward earns after five paid completions and reverses on refund", async () => {
+      await actor(customer);
+      await db.query("select public.set_visit_followups(true)");
+      const paid=[];
+      for (const day of [33,34,35,36,37]) {
+        const item=await booking(day,5000);
+        const url=await checkout(item);
+        const charge=fake.capture(url,"available",400);
+        await event("payment_intent.succeeded",charge.payment_intent,config.direct.account,true);
+        await admin();
+        await db.query("update public.booking_requests set status='completed' where id=$1",[item.id]);
+        await db.query("select booking_engine.event($1,$2,$3,'completed','confirmed','completed')",[item.id,owner,item.quote]);
+        paid.push({ charge: charge.id, booking:item.id });
+      }
+      await actor(customer);
+      const read=()=>one(db,"select public.welcome_reward_summary() as reward",[]);
+      assert.deepEqual((await read()).reward,{count:5,amount:500,state:"earned"});
+      await admin();
+      const job=(await one(db,`select id,status from platform_ops.notification_outbox where payload->>'booking_id'=$1
+        and payload->>'reminder_kind'='rewards'`,[paid[0].booking]));
+      assert.equal(job.status,"queued");
+      await db.query("update stripe_sandbox.charges set external_refunded=1 where id=$1",[paid[0].charge]);
+      await db.query("update platform_ops.notification_outbox set status='sending' where id=$1",[job.id]);
+      assert.equal((await one(db,"select platform_ops.reminder_send_allowed($1) as allowed",[job.id])).allowed,false);
+      await actor(customer);
+      assert.deepEqual((await read()).reward,{count:4,amount:500,state:"reversed"});
+      await db.query("select public.set_visit_followups(false)");
+    });
     await t.test("instant booking holds one slot and confirms only from connected-account payment", async () => {
       await admin();
       const merchant = config.direct.account;
@@ -609,6 +706,21 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
       await event("payment_intent.succeeded",late.payment_intent,merchant,true);
       const payment=await one(db,"select disposition from stripe_sandbox.charges where booking_id=$1",[abandoned]);
       assert.equal(payment.disposition,"refund_due");
+      await actor(owner);
+      await db.query("select public.save_stylist_policy($1,$2,0,false)",[instantService,{deposit_percent:30}]);
+      await db.query("select public.save_stylist_policy($1,'{}',1,true)",[instantService]);
+      await worker();
+      const percentageId=randomUUID();
+      const percentageQuote=await reserve(percentageId,20000,new Date(starts.getTime()+2*86400000));
+      const percentageUrl=await checkout({id:percentageId,quote:percentageQuote});
+      assert.equal(fake.records.sessions.get(percentageUrl.split("/").at(-1)).amount_total,6299);
+      assert.equal(fake.records.sessions.get(url.split("/").at(-1)).amount_total,5299);
+      await actor(owner);
+      await db.query("select public.save_stylist_policy($1,$2,0,false)",[instantService,{consultation:true}]);
+      await db.query("select public.save_stylist_policy($1,'{}',1,true)",[instantService]);
+      await worker();
+      assert.equal((await one(db,"select stripe_sandbox.instant_terms($1,$2,$3) as terms",[slug,instantService,merchant])).terms,null);
+      await deny(()=>reserve(randomUUID(),20000,new Date(starts.getTime()+3*86400000)),{code:"22023"});
     });
   } finally {
     await raw.query("rollback");

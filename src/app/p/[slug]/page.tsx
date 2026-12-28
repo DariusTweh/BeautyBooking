@@ -1,3 +1,5 @@
+import { toggleFavoriteStylist } from "@/app/favorite-actions";
+import { guidanceLines } from "@/lib/booking-guidance";
 import { sandboxInstantTerms } from "@/lib/stripe-sandbox/instant-terms";
 import { bookingTime, addDays, localDate } from "@/lib/booking-format";
 import { publicClient } from "@/lib/supabase";
@@ -28,9 +30,11 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
   const { slug } = await params;
   const profile = await publicProfile(slug);
   const [services, trust, identity, salonAddress] = await Promise.all([publicServices(slug), publicTrust(slug), getIdentity(), publicSalonLocation(slug)]);
+  const favorite = identity.userId ? (await identity.client.rpc("customer_favorite_stylists")).data?.some(item=>item.slug===slug) : false;
   const client = publicClient();
   const instantServices = new Set((await Promise.all(services.filter(service=>service.booking_mode==="instant")
     .map(async service=>await sandboxInstantTerms(slug,service.id) ? service.id : null))).filter(Boolean));
+  const defaultPolicy=guidanceLines((await client.rpc("published_stylist_policy",{profile_slug:slug,service:null})).data);
   const first = services[0];
   const { data: menu } = await client.rpc("booking_menu",{wanted_slug:slug,private_link:false});
   const timezone = menu?.[0]?.timezone;
@@ -72,6 +76,9 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
               <Button type="link" href="#service-menu">View services</Button>
               <Button type="secondary" href={`/groups/new/${slug}`}>Request group booking</Button>
               <ShareLink path={`/p/${slug}`} label="Copy profile link" />
+              {identity.userId && <form action={toggleFavoriteStylist.bind(null,slug,!favorite)}>
+                <button type="submit" className="fv-action fv-action--secondary">{favorite ? "Remove favorite" : "Save favorite"}</button>
+              </form>}
             </div>}
           </div>
         </div>
@@ -94,6 +101,7 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
     <Section>
       <div className="flex flex-col gap-6">
         <SectionLabel>Profile information</SectionLabel>
+        {!!defaultPolicy.length && <section><h2>Booking policies</h2><ul>{defaultPolicy.map(line=><li key={line}>{line}</li>)}</ul></section>}
         <PublicTrustPanel profile={trust} />
         <details className="rounded-md border border-line p-5"><summary>Report impersonation</summary>
           {identity.userId ? <TrustForm command="impersonation" target={slug} operation={randomUUID()} submit="Send impersonation report">
