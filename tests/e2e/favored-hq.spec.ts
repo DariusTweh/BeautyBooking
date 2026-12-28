@@ -71,8 +71,9 @@ test("HQ enforces staff and finance access and renders its queues across viewpor
     }
     await page.getByRole("searchbox", { name: "Business or professional name" }).fill("Desert Braid");
     await page.getByRole("button", { name: "Find stylist" }).click();
-    await page.getByText("Desert Braid Studio · Mara Vale · Las Vegas, NV", { exact: true }).click();
-    await expect(page.getByText("Weekly availability")).toBeVisible();
+    const stylistResult = page.getByText("Desert Braid Studio · Mara Vale · Las Vegas, NV", { exact: true });
+    await stylistResult.click();
+    await expect(stylistResult.locator("..").getByText("Weekly availability")).toBeVisible();
     await page.getByLabel("Customer email").fill(email);
     await page.getByRole("button", { name: "Find customer" }).click();
     await expect(page.getByRole("heading", { name: "Welcome reward" })).toBeVisible();
