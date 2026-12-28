@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { bookingTime } from "@/lib/booking-format";
+import { bookingTime, policyDeadlines } from "@/lib/booking-format";
+import { guidanceLines } from "@/lib/booking-guidance";
 import { money } from "@/lib/format";
 import { sessionClient } from "@/lib/supabase";
 
@@ -16,7 +17,9 @@ const evidence = z.object({
 });
 const acceptedPolicies = z.array(z.object({
   quote: z.string(), acceptedAt: z.string(),
-  policy: z.object({ business_policy_version: z.string().nullish(), service_policy_version: z.string().nullish() }),
+  authority: z.literal("customer").optional(), startsAt: z.string().optional(),
+  timezone: z.string().optional(), serviceCents: z.number().optional(),
+  policy: z.object({ business_policy_version: z.string().nullish(), service_policy_version: z.string().nullish() }).passthrough(),
 }));
 
 export async function StaffAppointmentEvidence({ id }: { id: string }) {
@@ -36,13 +39,29 @@ export async function StaffAppointmentEvidence({ id }: { id: string }) {
   return <section className="fv-card fv-stack">
     <h2>Appointment evidence</h2>
     <h3>Accepted policies</h3>
-    {accepted.data.length ? <ul className="fv-records">{accepted.data.map(row => <li key={row.quote}>
-      <div><strong>Accepted {time(row.acceptedAt)}</strong>
-        <p>Quote {row.quote}</p>
-        {row.policy.business_policy_version && <p>Business policy {row.policy.business_policy_version}</p>}
-        {row.policy.service_policy_version && <p>Service policy {row.policy.service_policy_version}</p>}
-      </div>
-    </li>)}</ul> : <p>No structured policy acceptance recorded.</p>}
+    {accepted.data.length ? <ul className="fv-records">{accepted.data.map(row => {
+      const terms = guidanceLines(row.policy);
+      const deadlines = row.startsAt ? policyDeadlines(row.policy, row.startsAt, row.timezone ?? timezone) : [];
+      return <li key={row.quote}>
+        <div className="fv-stack">
+          <div>
+            <strong>{row.authority === "customer" ? "Customer accepted" : "Accepted"} {time(row.acceptedAt)}</strong>
+            <p>Quote {row.quote}{row.serviceCents !== undefined && ` · ${money(row.serviceCents)} service price`}</p>
+            {row.startsAt && <p>Agreed time {bookingTime(row.startsAt, row.timezone ?? timezone)}</p>}
+            {row.policy.business_policy_version && <p>Business policy {row.policy.business_policy_version}</p>}
+            {row.policy.service_policy_version && <p>Service policy {row.policy.service_policy_version}</p>}
+          </div>
+          {(terms.length > 0 || deadlines.length > 0) && <details>
+            <summary>Accepted policy terms</summary>
+            <ul className="fv-records">
+              {terms.map((line, index) => <li key={index}>{line}</li>)}
+              {deadlines.map(deadline =>
+                <li key={deadline.label}><span>{deadline.label}</span><span>{deadline.time}</span></li>)}
+            </ul>
+          </details>}
+        </div>
+      </li>;
+    })}</ul> : <p>No structured policy acceptance recorded.</p>}
     <h3>Appointment changes</h3>
     <ul className="fv-records">{schedule.map((row, index) => <li key={index}>
       <span>{label(row.kind)} · {row.actor}</span><span>{time(row.at)}</span>

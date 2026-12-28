@@ -247,6 +247,9 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
         await event("payment_intent.succeeded",deposit.payment_intent);
         await actor(owner);
         const [before]=(await one(db,"select public.booking_policy_evidence($1) as data",[appointment.id])).data;
+        assert.equal(before.authority,"customer");
+        assert.ok(before.startsAt);
+        assert.ok(before.serviceCents>=5000);
         assert.equal(before.policy.business_policy_version,published);
         assert.equal(before.policy.service_policy_version,override);
         assert.equal(before.policy.cancellation_hours,24);
@@ -255,11 +258,13 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
         assert.equal((await one(db,"select public.read_booking_evidence($1) as data",[appointment.id])).data,null);
         await actor(finance);
         assert.equal((await one(db,"select public.read_booking_evidence($1) as data",[appointment.id])).data,null);
+        assert.deepEqual((await one(db,"select public.booking_policy_evidence($1) as data",[appointment.id])).data,[]);
         await admin();
         await db.query("insert into trust_ops.cases(id,booking_id,business_id,opened_by,kind) values($1,$2,$3,$4,'dispute')",
           [randomUUID(),appointment.id,business,customer]);
         await actor(finance);
         const evidence=(await one(db,"select public.read_booking_evidence($1) as data",[appointment.id])).data;
+        assert.deepEqual((await one(db,"select public.booking_policy_evidence($1) as data",[appointment.id])).data,[before]);
         assert.equal(evidence.payments[0].gross,5299);
         assert.ok(evidence.schedule.some(row=>row.kind==="accepted"));
         assert.ok(evidence.notifications.some(row=>row.kind==="cancellation"));
