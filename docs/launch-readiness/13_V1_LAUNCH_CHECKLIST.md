@@ -10,6 +10,11 @@ This is the private status record for the current sprint. The approved professio
 - **Hosted prerequisite.** The owner named `yexvdwjftmwnykexmgda` as the only hosted target. This is the database recorded in the production workspace release and its migration history is reachable. The current public home and sign-in returned HTTP 200. The existing Vercel project protects Preview deployments and also serves the live production alias. A Phase 5 Preview requires a distinct Supabase project or branch authorized by the owner. No hosted Phase 5 migrations or deployment were made.
 - **Acceptance still open.** Verify hosted Auth callbacks, private storage and participant access, sandbox payment gates, scheduled worker authorization, and signed Stripe and Resend delivery on a protected Preview. App notification delivery also requires the owner-controlled inbox. Follow the [Phase 5 staging runbook](14_PHASE_5_STAGING.md).
 
+## Phase 5B–H · Local implementation and pilot gate
+
+- Group policy reminders, Resend delivery-state reconciliation, owned customer email history, sandbox reward earmarks, Favored HQ overview, scoped appointment evidence, same-stylist rescheduling cutoffs, validated service import and retention controls are checkpointed on the sandbox branch.
+- The hosted pilot remains blocked on the distinct staging target and owner-approved inbox, fresh merchant verification, hosted acceptance and restore, and commercial, legal and release approvals. See the [Phase 5 readiness report](16_PHASE_5_READINESS.md) for local evidence, open scope and go/no-go conditions.
+
 ## Phase 4 · Policies, customer protection and retention
 
 - **Sandbox checkpoints** `7ebef4f` versions stylist policies, freezes quotes and records policy acceptance. `11689a1` adds the reward ledger, favorites, rebooking and opt-in email follow-ups. Seven additive migrations were applied to the loopback sandbox. The production release remains gated.
