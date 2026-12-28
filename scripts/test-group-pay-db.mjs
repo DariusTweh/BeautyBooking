@@ -366,7 +366,8 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
     await reject(db,()=>db.query("select public.group_payment_attest($1,$2,'guardian')",[event,roster[0].id]),"42501");
     await db.query("select public.group_payment_attest($1,$2,'guardian')",[event,roster[1].id]);
     await role(db,owner);
-    await db.query("select public.save_stylist_policy($1,$2,0,false)",[service,{detangled:true,materials:"Bring unscented braiding hair."}]);
+    await db.query("select public.save_stylist_policy($1,$2,0,false)",[service,{detangled:true,materials:"Bring unscented braiding hair.",cancellation_hours:24,
+      reschedule_hours:36,dropoff_hours:12,dropoff_instructions:"Bring the wig to the studio desk.",late_minutes:10}]);
     const policyVersion=(await one(db,"select public.save_stylist_policy($1,'{}',1,true) as version",[service])).version;
     const view=(await one(db,"select public.group_read('event',$1,false) as value",[event])).value;
     const quote=(await command(db,"offer",{id:event,revision:view.revision,start:await date(12),terms:"Fixture quote",
@@ -437,6 +438,25 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       assert.equal((await one(db,`select count(*)::int as n from platform_ops.notification_outbox
         where payload->>'group_event_id'=$1 and payload->>'reminder_kind'='group_preparation'`,[event])).n,2);
     });
+    await t.test("group reminders use frozen terms, each place's time and the consenting recipient",async()=>{
+      const notices=(await db.query(`select o.recipient,o.payload->>'reminder_kind' as kind,
+        o.payload->>'reminder_text' as body,(o.payload->>'deadline')::timestamptz as deadline,i.starts_at
+        from platform_ops.notification_outbox o
+        join group_ops.quote_items i on i.quote_id=$2 and i.guest_id::text=o.payload->>'guest_id'
+        where o.payload->>'group_event_id'=$1 and o.purpose='appointment_reminder'`,[event,quote])).rows;
+      const leads={group_preparation:0,group_cancellation:24,group_rescheduling:36,group_dropoff:12,group_arrival:0};
+      assert.equal(notices.length,10);
+      for(const [user,group] of [[adult,notices.filter(n=>n.recipient===adult)],[organizer,notices.filter(n=>n.recipient===organizer)]]) {
+        assert.equal(group.length,5,user);
+        for(const n of group) assert.equal((n.starts_at-n.deadline)/3600000,leads[n.kind]);
+        assert.match(group.find(n=>n.kind==="group_preparation").body,/Bring unscented braiding hair/);
+        assert.match(group.find(n=>n.kind==="group_dropoff").body,/studio desk/);
+      }
+      const labels=await one(db,`select platform_ops.group_notice_time('2027-11-07 06:30+00','America/Chicago') as first,
+        platform_ops.group_notice_time('2027-11-07 07:30+00','America/Chicago') as second`);
+      assert.match(labels.first,/01:30 AM.*UTC-05:00/);
+      assert.match(labels.second,/01:30 AM.*UTC-06:00/);
+    });
     await t.test("paid amendment consent is scoped and leaves the accepted quote and charge intact",async()=>{
       const op=id();
       const terms=[event,roster[0].id,op,10500,45,await date(21),"first","Extend service time."];
@@ -460,9 +480,17 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       assert.equal((await one(db,"select count(*)::int n from group_pay.checkouts where event_id=$1",[event])).n,2);
     });
     await t.test("an approved partial cancellation refunds the original payers and waits for merchant funds",async()=>{
+      await db.query("reset role");
+      const claimed=(await one(db,`update platform_ops.notification_outbox set status='sending'
+        where recipient=$1 and payload->>'quote_id'=$2 and payload->>'reminder_kind'='group_dropoff' returning id`,[adult,quote])).id;
       await role(db,adult);
       await command(db,"guest_cancel",{id:event});
       await db.query("reset role");
+      assert.equal((await one(db,"select platform_ops.reminder_send_allowed($1) as allowed",[claimed])).allowed,false);
+      assert.equal((await one(db,`select count(*)::int as n from platform_ops.notification_outbox
+        where recipient=$1 and payload->>'quote_id'=$2 and status='cancelled'`,[adult,quote])).n,5);
+      assert.equal((await one(db,`select count(*)::int as n from platform_ops.notification_outbox
+        where recipient=$1 and payload->>'quote_id'=$2 and status='queued'`,[organizer,quote])).n,5);
       const jobs=(await db.query(`select j.*,k.payer_id,c.cents as gross from group_pay.refund_jobs j
         join group_pay.charges c on c.id=j.charge_id join group_pay.checkouts k on k.id=c.checkout_id
         where j.source_quote=$1 order by j.cents`,[quote])).rows;

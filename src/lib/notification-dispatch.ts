@@ -29,6 +29,8 @@ function messageFor(row: OutboxRow) {
   };
   const lifecycle = row.payload.kind === "requested" ? "Booking requested"
     : row.payload.kind === "group_confirmed" ? "Group booking confirmed"
+    : row.payload.kind === "group_place_cancelled" ? "Group appointment cancellation"
+    : row.payload.kind === "group_appointment_changed" ? "Group appointment changed"
     : row.payload.kind === "group_payment_received" ? "Group payment received"
     : row.payload.kind === "group_refund_status" ? "Group refund update"
     : row.payload.kind === "quoted" ? "Booking quote ready"
