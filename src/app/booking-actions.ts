@@ -50,7 +50,7 @@ export async function makeBookingRequest(
     intake = [requestedAddOnNote(selected.map(option => option.name)), intake].filter(Boolean).join("\n\n");
     if (intake.length > 1200) return { message: "Shorten your notes so the add-ons and notes fit in the request." };
   }
-  const addons = [...new Set(form.getAll("addon"))];
+  const addons = [...new Set(form.getAll("addon").map(String))];
   if (addons.length) {
     if (addons.length > 12 || addons.some(id => !rowId.safeParse(id).success)) return { message: "Choose available add-ons." };
     const result = await client.rpc("booking_menu_add_ons", {
@@ -62,10 +62,11 @@ export async function makeBookingRequest(
     intake = [`Requested add-ons: ${summary}`, intake].filter(Boolean).join("\n\n");
     if (intake.length > 1200) return { message: "Shorten your notes or select fewer add-ons." };
   }
-  const { data, error } = await client.rpc("booking_request_create", {
+  const { data, error } = await client.rpc("booking_request_create_priced", {
     request_key: requestKey, wanted_slug: pageSlug, wanted_service: serviceId, private_link: privateLink,
-    starts: parsed.data.starts, intake_notes: intake,
+    starts: parsed.data.starts, intake_notes: intake, add_ons: addons,
   });
+  if (error?.code === "0A000") return { message: "Instant checkout is unavailable for this service." };
   if (error?.code === "23P01" || error?.code === "22023") return { message: unavailable };
   if (!data || error) return { message: error?.code === "42501"
     ? "You can’t request this appointment with this account or invitation." : "Couldn't send the request." };

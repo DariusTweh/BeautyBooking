@@ -1,3 +1,5 @@
+import { bookingTime, addDays, localDate } from "@/lib/booking-format";
+import { publicClient } from "@/lib/supabase";
 import Image from "next/image";
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
@@ -13,6 +15,7 @@ import { Button } from "@/components/aveeya/Button";
 import { CustomerPage } from "@/components/aveeya/CustomerPage";
 import { Breadcrumb } from "@/components/aveeya/PageHero";
 import { Container, Section, SectionHeader, SectionLabel } from "@/components/aveeya/Section";
+import { ShareLink } from "@/components/workspace/share-link";
 import { TreatmentCard } from "@/components/aveeya/TreatmentCard";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
@@ -24,6 +27,15 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
   const { slug } = await params;
   const profile = await publicProfile(slug);
   const [services, trust, identity, salonAddress] = await Promise.all([publicServices(slug), publicTrust(slug), getIdentity(), publicSalonLocation(slug)]);
+  const client = publicClient();
+  const first = services[0];
+  const { data: menu } = await client.rpc("booking_menu",{wanted_slug:slug,private_link:false});
+  const timezone = menu?.[0]?.timezone;
+  const today = timezone ? localDate(new Date(),timezone) : "";
+  const slotDays = first && timezone ? await Promise.all([0,1,2,3,4,5,6].map(offset=>client.rpc("booking_slots",{
+    wanted_slug:slug,wanted_service:first.id,local_day:addDays(today,offset),private_link:false,
+  }))) : [];
+  const available = slotDays.flatMap(result=>result.data ?? []).slice(0,3);
   const location = `${profile.city}, ${profile.region}`;
   const bookingPath = services.length ? `/book/${slug}` : "/find";
   const facts = [["Studio", profile.name], ["Location", location], ...(salonAddress ? [["Salon address", salonAddress]] : [])];
@@ -45,9 +57,16 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
             <dl className="border-b border-line">{facts.map(([label, value]) => <div key={label} className="flex justify-between gap-4 border-t border-line py-3.5">
               <dt className="type-overline-sm text-ink-2">{label}</dt><dd className="text-right text-[15px]">{value}</dd>
             </div>)}</dl>
+            {first && timezone && available.length > 0 && <div className="flex flex-col gap-3">
+              <p className="text-sm font-medium">Upcoming times for {first.name}</p>
+              <div className="flex flex-wrap gap-2">{available.map(({starts_at})=><Button type="secondary" key={starts_at}
+                href={`/book/${slug}?step=options&service=${first.id}&date=${localDate(new Date(starts_at),timezone)}`}>{bookingTime(starts_at,timezone)}</Button>)}</div>
+            </div>}
             {services.length > 0 && <div className="flex flex-wrap items-center gap-6 pt-2">
               <Button href={bookingPath}>Book with {profile.professional_name}</Button>
               <Button type="link" href="#service-menu">View services</Button>
+              <Button type="secondary" href={`/groups/new/${slug}`}>Request group booking</Button>
+              <ShareLink path={`/p/${slug}`} label="Copy profile link" />
             </div>}
           </div>
         </div>
@@ -60,7 +79,7 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
           {services.map((service, index) => {
             const category = categoryForService(service.name, service.description);
             return <TreatmentCard key={service.id} index={index} treatment={{
-              href: `/p/${slug}/services/${service.id}`, name: service.name, category: category?.name ?? "Service",
+              href: `/p/${slug}/services/${service.id}`, name: service.name, category: [category?.name ?? "Service",service.booking_mode==="instant" ? "Instant checkout unavailable" : "Approval required"].join(" · "),
               image: illustrationForService(service.name, service.description), duration: duration(service.duration_minutes), price: money(service.labor_cents + service.materials_cents),
             }} />;
           })}

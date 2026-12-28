@@ -37,11 +37,16 @@ const eventLabels = {
 
 function QuoteSummary({ quote, sandbox, guidance }: { quote: Tables<"booking_quotes">; sandbox: boolean; guidance?: unknown }) {
   const instructions = guidanceLines(guidance);
+  const addOns = Array.isArray(quote.selected_add_ons)
+    ? quote.selected_add_ons.flatMap(item => item && typeof item === "object" && !Array.isArray(item)
+      && typeof item.name === "string" && typeof item.cents === "number" ? [{ name:item.name, cents:item.cents }] : [])
+    : [];
   return <div className="booking-summary stack">
     <div>
       <p><strong>Quote {quote.version}</strong> · {bookingTime(quote.starts_at, quote.timezone)}</p>
       <p>{duration(quote.duration_minutes)} · {money(quote.total_cents ?? quote.labor_cents + quote.materials_cents)} quoted service price</p>
       <p className="small">{money(quote.labor_cents)} labor · {money(quote.materials_cents)} materials</p>
+      {!!addOns.length && <ul aria-label="Selected add-ons">{addOns.map(item => <li key={item.name}>{item.name} · {money(item.cents)}</li>)}</ul>}
     </div>
     <div>
       <p><strong>Cancellation terms</strong></p>

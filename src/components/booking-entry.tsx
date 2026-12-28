@@ -1,3 +1,4 @@
+import { rowId } from "@/lib/validation";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -30,12 +31,15 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
   const profile = menu[0];
   if (!profile) notFound();
 
+  const { data: modes,error: modeError } = await client.rpc("booking_service_modes",{wanted_slug:slug,private_link:privateLink});
+  if (modeError) throw new Error("Could not check booking modes.");
   const services = menu.filter(item => !!item.service_id).map(item => ({
     id: item.service_id,
     name: item.service_name,
+    instant: modes.some(mode=>mode.id===item.service_id && mode.mode==="instant"),
     minutes: item.duration_minutes,
     cents: item.labor_cents + item.materials_cents,
-    extras: bookingAddOns(item.description),
+    extras: bookingAddOns(item.description).map(option=>({ ...option, cents:0, minutes:0 })),
   }));
   const service = services.find(item => item.id === search.service) ?? services[0];
   if (service && (search.service || search.step)) {
@@ -44,7 +48,7 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
     });
     if (options.error) throw new Error("Couldn't load available service add-ons.");
     service.extras.push(...options.data.map(item => ({
-      id: item.id, name: `${item.name} · ${money(item.price_cents)} · +${duration(item.duration_minutes)}`,
+      id: item.id, name: item.name, cents: item.price_cents, minutes: item.duration_minutes,
     })));
   }
   const path = privateLink ? `/book/private/${slug}` : `/book/${slug}`;
@@ -64,8 +68,9 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
 
   const dates = Array.from({ length: 7 }, (_, index) => addDays(dayOne, index)).filter(day => day <= lastDate);
   const days: Day[] = service && step >= 2 ? await Promise.all(dates.map(async key => {
-    const result = await client.rpc("booking_slots", {
+    const result = await client.rpc("booking_slots_priced", {
       wanted_slug: slug, wanted_service: service.id, local_day: key, private_link: privateLink,
+      add_ons: extras.filter(id=>service.extras.some(option=>option.id===id && rowId.safeParse(id).success)),
     });
     if (result.error) throw new Error("Couldn't load available times.");
     return {

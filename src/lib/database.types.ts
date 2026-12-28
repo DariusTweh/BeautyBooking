@@ -284,6 +284,7 @@ export type Database = {
           materials_cents: number;
           operation_id: string;
           request_id: string;
+          selected_add_ons: Json;
           share_address: boolean;
           starts_at: string;
           timezone: string;
@@ -805,6 +806,10 @@ export type Database = {
         };
         Returns: string;
       };
+      booking_request_create_priced: {
+        Args: { request_key: string; wanted_slug: string; wanted_service: string; private_link: boolean; starts: string; intake_notes: string; add_ons: string[] };
+        Returns: string;
+      };
       booking_request_create: {
         Args: {
           intake_notes: string;
@@ -828,6 +833,14 @@ export type Database = {
           weekday: number;
         };
         Returns: undefined;
+      };
+      booking_service_modes: {
+        Args: { wanted_slug: string; private_link: boolean };
+        Returns: { id: string; mode: "request" | "instant" }[];
+      };
+      booking_slots_priced: {
+        Args: { wanted_slug: string; wanted_service: string; local_day: string; private_link: boolean; add_ons: string[] };
+        Returns: { starts_at: string }[];
       };
       booking_slots: {
         Args: {

@@ -10,7 +10,9 @@ export async function GET(request: NextRequest) {
     const { data, error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: "email" });
     if (!error) {
       const stylist = data.user?.user_metadata.signup_intent === "stylist";
-      location = (await consumeBookingContinuation()) ?? (stylist ? "/pro/setup" : "/account");
+      const continuation = await consumeBookingContinuation();
+      const requested = request.nextUrl.searchParams.get("next");
+      location = requested === "/pro/settings/payments" ? requested : continuation ?? (stylist ? "/pro/setup" : "/account");
     }
   }
   return new Response(null, {

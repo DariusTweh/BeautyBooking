@@ -20,7 +20,8 @@ export type Service = {
   name: string;
   minutes: number;
   cents: number;
-  extras: { id: string; name: string }[];
+  instant: boolean;
+  extras: { id: string; name: string; cents: number; minutes: number }[];
 };
 export type Day = { key: string; day: string; date: number; label: string; slots: string[] };
 type Selection = { service: string; date: string; time: string; extras: string[] };
@@ -67,6 +68,8 @@ export function BookingWizard({
   });
   const timeLabel = (time: string) => time ? clock.format(new Date(time)) : "—";
   const selectedExtras = service?.extras.filter(option => selection.extras.includes(option.id)) ?? [];
+  const extraPrice = selectedExtras.reduce((sum, item) => sum + item.cents, 0);
+  const extraMinutes = selectedExtras.reduce((sum, item) => sum + item.minutes, 0);
   const serviceThumb = service ? serviceImage(service.name) : undefined;
   const note = requestedAddOnNote(selectedExtras.map(option => option.name));
 
@@ -161,7 +164,7 @@ export function BookingWizard({
                       <span className="grid h-16 w-14 shrink-0 place-items-center rounded-sm bg-muted" aria-hidden="true">
                         {selection.extras.includes(option.id) ? <Check size={22} /> : <Plus size={22} strokeWidth={1.4} />}
                       </span>
-                      <span className="flex flex-col"><span className="text-[15px] font-medium">{option.name}</span>
+                      <span className="flex flex-col"><span className="text-[15px] font-medium">{option.name}{option.cents > 0 ? ` · +${price(option.cents)}` : ""}{option.minutes > 0 ? ` · +${duration(option.minutes)}` : ""}</span>
                         <span className="text-[13px] text-ink-2">Priced in your quote</span></span>
                     </label>
                   ))}
@@ -236,9 +239,9 @@ export function BookingWizard({
                 <span className="grid size-8 place-items-center rounded-full bg-canvas text-ink"><ArrowRight size={14} /></span>
               </button>
             ) : (
-              <Button type="primary-icon" disabled={submitting || !allowedTime}
+              <Button type="primary-icon" disabled={submitting || !allowedTime || service?.instant}
                 onClick={() => (document.getElementById("details") as HTMLFormElement)?.requestSubmit()}>
-                {submitting ? "Sending…" : signedIn ? "Request appointment" : "Sign in to request"}
+                {service?.instant ? "Instant checkout unavailable" : submitting ? "Sending…" : signedIn ? "Request appointment" : "Sign in to request"}
               </Button>
             )}
           </div>
@@ -254,22 +257,22 @@ export function BookingWizard({
           <dl className="text-sm">
             {[["Date", step >= 2 ? day?.label ?? "—" : "—"],
               ["Time", step >= 2 ? timeLabel(allowedTime) : "—"],
-              ["Duration", service ? duration(service.minutes) : "—"],
+              ["Duration", service ? duration(service.minutes + extraMinutes) : "—"],
               ["Add-ons", selectedExtras.length ? selectedExtras.map(option => option.name).join(", ") : "—"]].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3 border-t border-line py-3"><dt className="text-ink-2">{k}</dt><dd className="text-right font-medium">{v}</dd></div>
             ))}
           </dl>
           <div className="flex items-baseline justify-between border-t border-line-strong pt-4">
-            <span className="text-[15px] font-medium">Listed price</span>
-            <span className="text-[32px] font-light tracking-[-0.03em]">{price(service?.cents)}</span>
+            <span className="text-[15px] font-medium">Estimated service total</span>
+            <span className="text-[32px] font-light tracking-[-0.03em]">{price(service ? service.cents + extraPrice : undefined)}</span>
           </div>
-          <p className="text-[13px] leading-5 text-ink-2">Your professional will send a quote. No payment is collected when you request an appointment.</p>
+          <p className="text-[13px] leading-5 text-ink-2">{service?.instant ? "This service is configured for instant booking. Checkout is currently unavailable." : "Your professional will send a quote. No payment is collected when you request an appointment."}</p>
           {/* Mobile actions */}
           <div className="flex flex-col gap-2.5 md:hidden">
             {step < 3 ? <Button onClick={next} fullWidth disabled={!canNext || navigating}>Continue</Button>
-              : <Button fullWidth disabled={submitting || !allowedTime}
+              : <Button fullWidth disabled={submitting || !allowedTime || service?.instant}
                 onClick={() => (document.getElementById("details") as HTMLFormElement)?.requestSubmit()}>
-                {submitting ? "Sending…" : signedIn ? "Request appointment" : "Sign in to request"}
+                {service?.instant ? "Instant checkout unavailable" : submitting ? "Sending…" : signedIn ? "Request appointment" : "Sign in to request"}
               </Button>}
             {step > 0 && <button type="button" onClick={back} className="flex items-center justify-center gap-2 py-2 text-sm font-medium"><ArrowLeft size={14} />Back</button>}
           </div>
