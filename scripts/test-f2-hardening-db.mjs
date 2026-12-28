@@ -96,11 +96,15 @@ try {
     await db.query("savepoint unauthorized");
     await assert.rejects(db.query("select public.favored_hq_overview(30)"), {code:"42501"});
     await db.query("rollback to savepoint unauthorized");
+    await assert.rejects(db.query("select public.favored_hq_lookup('stylist','Desert Braid')"), {code:"42501"});
+    await db.query("rollback to savepoint unauthorized");
     await db.query("reset role");
     await db.query("insert into trust_ops.staff(user_id,role) values($1,'support')", [staff.id]);
     await db.query("set local role authenticated");
     const overview=async()=> (await db.query("select public.favored_hq_overview(30) as value")).rows[0].value;
     assert.equal((await overview()).sandbox_finance,null);
+    const directory=(await db.query("select public.favored_hq_lookup('stylist','Desert Braid') as data")).rows[0].data;
+    assert.ok(directory.find(item=>item.name==="Desert Braid Studio"));
     const totals=(await overview()).activity;
     assert.ok(totals.registered_stylists>=totals.published_profiles);
     await db.query("savepoint invalid_range");

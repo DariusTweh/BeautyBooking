@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TrustForm } from "@/components/trust-form";
-import { EmptyState, PageHeading, SectionHeading } from "@/components/favored/ui";
+import { AveeyaAction, EmptyState, PageHeading, SectionHeading } from "@/components/favored/ui";
 import { money } from "@/lib/format";
 import "@/components/favored/workspace.css";
 import { caseLabels, checkLabels, readTrust, trustLabel, trustTime } from "@/lib/trust";
@@ -64,7 +64,8 @@ export default async function StaffDashboard({ searchParams }: {
     id: string; event_id: string; subject_kind: string; requested_cents: number; reason: string; status: string; created_at: string;
   }[] : [];
   return <div className="fv-group-workflow"><div className="fv-workflow fv-stack">
-    <PageHeading title="Favored HQ" />
+    <PageHeading title="Favored HQ" actions={(roles.includes("support") || roles.includes("verification")) &&
+      <AveeyaAction href="/admin/directory" variant="secondary">Directory</AveeyaAction>} />
     <section className="fv-card fv-stack" aria-labelledby="hq-overview">
       <SectionHeading title="Overview" id="hq-overview" />
       <nav className="fv-actions" aria-label="Overview date range">

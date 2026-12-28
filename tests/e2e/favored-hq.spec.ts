@@ -17,6 +17,7 @@ test("HQ enforces staff and finance access and renders its queues across viewpor
     await page.goto(await confirmEmail(request, email));
     await expect(page).toHaveURL(/\/account$/);
     expect((await page.goto("/admin"))?.status()).toBe(404);
+    expect((await page.goto("/admin/directory"))?.status()).toBe(404);
     const result = await db.query("select id from auth.users where email=$1", [email]);
     user = result.rows[0].id;
     await db.query("insert into trust_ops.staff(user_id,role) values($1,'verification')", [user]);
@@ -59,6 +60,29 @@ test("HQ enforces staff and finance access and renders its queues across viewpor
       await page.setViewportSize({ width, height: 950 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await page.screenshot({ path: info.outputPath(`hq-case-${width}.png`), animations: "disabled" });
+    }
+    await page.getByRole("link", { name: "Back to Favored HQ" }).click();
+    await page.getByRole("link", { name: "Directory" }).click();
+    await expect(page).toHaveURL("/admin/directory");
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 950 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.screenshot({ path: info.outputPath(`hq-directory-empty-${width}.png`), animations: "disabled" });
+    }
+    await page.getByRole("searchbox", { name: "Business or professional name" }).fill("Desert Braid");
+    await page.getByRole("button", { name: "Find stylist" }).click();
+    await page.getByText("Desert Braid Studio · Mara Vale · Las Vegas, NV", { exact: true }).click();
+    await expect(page.getByText("Weekly availability")).toBeVisible();
+    await page.getByLabel("Customer email").fill(email);
+    await page.getByRole("button", { name: "Find customer" }).click();
+    await expect(page.getByRole("heading", { name: "Welcome reward" })).toBeVisible();
+    await expect(page).toHaveURL("/admin/directory");
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 950 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      const height = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.setViewportSize({ width, height });
+      await page.screenshot({ path: info.outputPath(`hq-directory-populated-${width}.png`), animations: "disabled" });
     }
   } finally {
     if (user) await db.query("delete from trust_ops.staff where user_id=$1", [user]);
