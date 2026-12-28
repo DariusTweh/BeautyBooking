@@ -14,7 +14,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
   const { filter } = await searchParams;
   const selected = filters.find(([key]) => key === filter) ?? filters[0];
   const bookings = await stylistBookings(business.id);
-  const open = bookings.filter(entry => entry.status === "requested" || entry.status === "awaiting_confirmation" || entry.alternate);
+  const open = bookings.filter(entry => entry.status === "requested" || (entry.status === "awaiting_confirmation" && !entry.request.instant_checkout) || entry.alternate);
   const closed = bookings.filter(entry => ["declined", "expired", "cancelled_customer", "cancelled_professional", "no_show"].includes(entry.status));
   const payments = await stylistPayments(selected[0] === "closed" ? closed : open);
   const deposit = (id: string) => {

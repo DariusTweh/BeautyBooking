@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
 import { ArrowLeft, ArrowRight, Check, Plus } from "lucide-react";
-import { makeBookingRequest } from "@/app/booking-actions";
+import { makeBookingRequest, startInstantBooking } from "@/app/booking-actions";
 import { continueAfterSignIn } from "@/app/auth/actions";
 import { rowId } from "@/lib/validation";
 import { requestedAddOnNote } from "@/lib/booking-add-on-note";
@@ -26,6 +26,7 @@ export type Service = {
 export type Day = { key: string; day: string; date: number; label: string; slots: string[] };
 type Selection = { service: string; date: string; time: string; extras: string[] };
 type Props = {
+  instantTerms?: string;
   path: string;
   slug: string;
   professional: { name: string; business: string; timezone: string };
@@ -55,7 +56,7 @@ function serviceImage(name: string) {
 
 export function BookingWizard({
   path, slug, professional, services, initial, step, days, week, previousWeek, nextWeek, requestKey,
-  privateLink, email, signedIn,
+  privateLink, email, signedIn, instantTerms,
 }: Props) {
   const router = useRouter();
   const [selection, setSelection] = useState(initial);
@@ -70,6 +71,11 @@ export function BookingWizard({
   const selectedExtras = service?.extras.filter(option => selection.extras.includes(option.id)) ?? [];
   const extraPrice = selectedExtras.reduce((sum, item) => sum + item.cents, 0);
   const extraMinutes = selectedExtras.reduce((sum, item) => sum + item.minutes, 0);
+  const total = (service?.cents ?? 0) + extraPrice;
+  const minutes = (service?.minutes ?? 0) + extraMinutes;
+  const deposit = total > 5000 && total < 5050 ? total - 50 : Math.min(5000,total);
+  const instant = !!service?.instant && !!instantTerms;
+  const unavailableInstant = !!service?.instant && !instantTerms;
   const serviceThumb = service ? serviceImage(service.name) : undefined;
   const note = requestedAddOnNote(selectedExtras.map(option => option.name));
 
@@ -97,7 +103,7 @@ export function BookingWizard({
   const next = () => { if (canNext) go(Math.min(3, step + 1)); };
   const back = () => go(Math.max(0, step - 1));
   const [state, requestAction, submitting] = useActionState(
-    makeBookingRequest.bind(null, slug, initial.service, requestKey, privateLink), { message: "" },
+    (instant ? startInstantBooking : makeBookingRequest).bind(null, slug, initial.service, requestKey, privateLink), { message: "" },
   );
   const guestAction = continueAfterSignIn.bind(null, href(3, selection));
   const groups = ["Morning", "Afternoon", "Evening"].map((label, index) => ({
@@ -226,8 +232,16 @@ export function BookingWizard({
                 <label className="flex flex-col gap-2 text-sm font-medium">Notes for your professional (optional)
                   <textarea name="intake" rows={3} maxLength={note ? 1198 - note.length : 1200} placeholder="Desired style, length, or materials you’re bringing…" className={field} />
                 </label>
+                {instant && <>
+                  <input name="expected-total" type="hidden" value={total} />
+                  <input name="expected-minutes" type="hidden" value={minutes} />
+                  <input name="instant-terms" type="hidden" value={instantTerms} />
+                  <p className="text-sm">Deposit {price(deposit)} · Booking fee $2.99 · Due now {price(deposit + 299)} · Remaining {price(total - deposit)}</p>
+                  <p className="text-sm">{instantTerms}</p>
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="instant-consent" required />I accept the terms and agree to pay the amount shown in Stripe sandbox.</label>
+                </>}
                 {state.message && <p role="status" className="text-[13px] text-ink-2">{state.message}</p>}
-              </> : <p className="text-[15px] leading-6 text-ink-2">Sign in to send this request. We’ll keep your service, add-ons, date and time.</p>}
+              </> : <p className="text-[15px] leading-6 text-ink-2">{instant ? "Sign in to continue to payment." : "Sign in to send this request."} We’ll keep your service, add-ons, date and time.</p>}
             </form>
           )}
 
@@ -239,9 +253,10 @@ export function BookingWizard({
                 <span className="grid size-8 place-items-center rounded-full bg-canvas text-ink"><ArrowRight size={14} /></span>
               </button>
             ) : (
-              <Button type="primary-icon" disabled={submitting || !allowedTime || service?.instant}
+              <Button type="primary-icon" disabled={submitting || !allowedTime || unavailableInstant}
                 onClick={() => (document.getElementById("details") as HTMLFormElement)?.requestSubmit()}>
-                {service?.instant ? "Instant checkout unavailable" : submitting ? "Sending…" : signedIn ? "Request appointment" : "Sign in to request"}
+                {unavailableInstant ? "Instant checkout unavailable" : submitting ? "Opening…" : instant
+                  ? signedIn ? "Continue to payment" : "Sign in to book" : signedIn ? "Request appointment" : "Sign in to request"}
               </Button>
             )}
           </div>
@@ -266,13 +281,14 @@ export function BookingWizard({
             <span className="text-[15px] font-medium">Estimated service total</span>
             <span className="text-[32px] font-light tracking-[-0.03em]">{price(service ? service.cents + extraPrice : undefined)}</span>
           </div>
-          <p className="text-[13px] leading-5 text-ink-2">{service?.instant ? "This service is configured for instant booking. Checkout is currently unavailable." : "Your professional will send a quote. No payment is collected when you request an appointment."}</p>
+          <p className="text-[13px] leading-5 text-ink-2">{instant ? "Pay the deposit to confirm this appointment. Stripe sandbox only." : unavailableInstant ? "This service is configured for instant booking. Checkout is currently unavailable." : "Your professional will send a quote. No payment is collected when you request an appointment."}</p>
           {/* Mobile actions */}
           <div className="flex flex-col gap-2.5 md:hidden">
             {step < 3 ? <Button onClick={next} fullWidth disabled={!canNext || navigating}>Continue</Button>
-              : <Button fullWidth disabled={submitting || !allowedTime || service?.instant}
+              : <Button fullWidth disabled={submitting || !allowedTime || unavailableInstant}
                 onClick={() => (document.getElementById("details") as HTMLFormElement)?.requestSubmit()}>
-                {service?.instant ? "Instant checkout unavailable" : submitting ? "Sending…" : signedIn ? "Request appointment" : "Sign in to request"}
+                {unavailableInstant ? "Instant checkout unavailable" : submitting ? "Opening…" : instant
+                  ? signedIn ? "Continue to payment" : "Sign in to book" : signedIn ? "Request appointment" : "Sign in to request"}
               </Button>}
             {step > 0 && <button type="button" onClick={back} className="flex items-center justify-center gap-2 py-2 text-sm font-medium"><ArrowLeft size={14} />Back</button>}
           </div>

@@ -564,6 +564,52 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
         assert.equal(await noticeCount(job.input.case), job.noticesBeforeDispatch + added);
       }
     });
+    await t.test("instant booking holds one slot and confirms only from connected-account payment", async () => {
+      await admin();
+      const merchant = config.direct.account;
+      const terms = "Sandbox cancellation terms for instant booking.";
+      await db.query("insert into public.booking_settings(business_id,cancellation_terms) values($1,$2) on conflict(business_id) do update set cancellation_terms=excluded.cancellation_terms",[business,terms]);
+      const instantService = (await one(db,"insert into public.services(business_id,name,duration_minutes,labor_cents,booking_mode) values($1,'Instant braids',60,20000,'instant') returning id",[business])).id;
+      const id = randomUUID();
+      const { starts } = await one(db,"select ((now() at time zone 'UTC')::date + 27 + time '10:00') at time zone 'UTC' as starts");
+      const reserve = async (key, cents=20000, time=starts) => (await one(db,
+        "select stripe_sandbox.reserve_instant($1,$2,$3,$4,$5,'{}'::uuid[],$6,60,$7,$8,'') as quote",
+        [customer,key,slug,instantService,time,cents,terms,merchant])).quote;
+      await actor(customer);
+      await deny(()=>reserve(id),{code:"42501"});
+      await worker();
+      await deny(()=>reserve(id,19999),{code:"22023"});
+      const quote = await reserve(id);
+      assert.equal(await reserve(id),quote);
+      await deny(()=>reserve(randomUUID()),{code:"23P01"});
+      await actor(owner);
+      await deny(()=>db.query("select public.booking_quote_offer($1,$2,$3,60,20000,0,false)",[id,randomUUID(),starts]),{code:"22023"});
+      await admin();
+      assert.equal((await one(db,"select count(*)::int n from public.booking_events where request_id=$1 and kind in ('requested','quoted')",[id])).n,0);
+      await worker();
+      const url = await checkout({id,quote});
+      assert.equal(await status(id),"awaiting_confirmation");
+      const charge = fake.capture(url,"available",400);
+      await event("payment_intent.succeeded",charge.payment_intent,merchant,true);
+      assert.equal(await status(id),"confirmed");
+      await admin();
+      assert.equal((await one(db,"select count(*)::int n from public.bookings where id=$1",[id])).n,1);
+      assert.equal((await one(db,"select count(*)::int n from platform_ops.notification_outbox where payload->>'booking_id'=$1 and purpose='confirmation'",[id])).n,2);
+
+      const abandoned = randomUUID();
+      const alternate = new Date(starts.getTime()+86400000);
+      await worker();
+      const lateQuote=await reserve(abandoned,20000,alternate);
+      const lateUrl=await checkout({id:abandoned,quote:lateQuote});
+      await admin();
+      await db.query("update public.booking_reservations set expires_at=clock_timestamp()-interval '1 second' where quote_id=$1",[lateQuote]);
+      await worker();
+      assert.ok(await reserve(randomUUID(),20000,alternate));
+      const late=fake.capture(lateUrl,"available",400);
+      await event("payment_intent.succeeded",late.payment_intent,merchant,true);
+      const payment=await one(db,"select disposition from stripe_sandbox.charges where booking_id=$1",[abandoned]);
+      assert.equal(payment.disposition,"refund_due");
+    });
   } finally {
     await raw.query("rollback");
     await raw.end();

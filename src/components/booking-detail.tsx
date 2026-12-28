@@ -116,6 +116,8 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
   const { request, confirmed, accepted, pending, quotes, events, address } = detail;
   const now = Date.now();
   const status = bookingStatus(request, pending, now);
+  const awaitingInstantPayment = request.instant_checkout && status === "awaiting_confirmation";
+  const statusLabel = awaitingInstantPayment ? "Awaiting payment" : statusLabels[status];
   const currentOffer = pending && Date.parse(pending.expires_at) > now ? pending : undefined;
   const future = !confirmed || Date.parse(confirmed.starts_at) > now;
   const started = !!confirmed && Date.parse(confirmed.starts_at) <= now;
@@ -142,7 +144,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
     {!professional && <section className="flex flex-col items-center gap-5 py-6 text-center md:gap-7 md:py-12">
       <span className="grid size-16 place-items-center rounded-full bg-inverse text-on-inverse" aria-hidden="true"><StatusIcon size={28} /></span>
       <h1 id="appointment-service" className="type-page">{request.service_name}</h1>
-      <p className="max-w-[520px] text-base leading-[26px] text-ink-2 md:text-[17px]">{request.business_name} · {statusLabels[status]}</p>
+      <p className="max-w-[520px] text-base leading-[26px] text-ink-2 md:text-[17px]">{request.business_name} · {statusLabel}</p>
       {depositDue && !verifyingPayment && <Button href="#payment">Review and pay deposit</Button>}
     </section>}
     {!inDrawer && <Link className="back-link" href={professional ? "/pro/calendar" : "/account"}>
@@ -154,7 +156,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
         {professional && <><p className="muted small">{request.business_name}</p>
           <h1 id="appointment-service">{request.service_name}</h1></>}
         {professional && <p><Link href={`/pro/clients?client=${request.customer_id}`}>{clientReference(request.customer_id)}</Link></p>}
-        <p>Appointment status · <strong className="status">{statusLabels[status]}</strong></p>
+        <p>Appointment status · <strong className="status">{statusLabel}</strong></p>
         <h2>{confirmed ? "Appointment time" : currentOffer ? "Offered time" : "Requested time"}</h2>
         <p><time dateTime={confirmed?.starts_at ?? currentOffer?.starts_at ?? request.requested_start}>
           {bookingTime(confirmed?.starts_at ?? currentOffer?.starts_at ?? request.requested_start, accepted?.timezone ?? currentOffer?.timezone ?? request.timezone)}
@@ -191,7 +193,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
           <details><summary>Mark no-show</summary><BookingCommand id={id} command="no_show" label="Confirm no-show" reason /></details>}
         {status === "in_progress" && <BookingCommand id={id} command="complete" label="Mark completed" />}
       </section>}
-    {professional && active && future && <Offer detail={detail} search={search ?? {}} sandbox={!!sandbox} inDrawer={inDrawer} />}
+    {professional && !awaitingInstantPayment && active && future && <Offer detail={detail} search={search ?? {}} sandbox={!!sandbox} inDrawer={inDrawer} />}
     {(active || (pending && !currentOffer) || (status === "expired" && request.status !== "expired")) &&
       <section className="panel stack">
         <h2>Manage appointment</h2>
@@ -199,7 +201,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
           <summary>{confirmed ? "Cancel appointment" : "Cancel request"}</summary>
           <BookingCommand id={id} command="cancel" label="Confirm cancellation" reason />
         </details>}
-        {professional && (status === "requested" || status === "awaiting_confirmation") && <details>
+        {professional && !awaitingInstantPayment && (status === "requested" || status === "awaiting_confirmation") && <details>
           <summary>Decline request</summary><BookingCommand id={id} command="decline" label="Confirm decline" reason />
         </details>}
         {(currentOffer || (pending && !currentOffer) || (status === "expired" && request.status !== "expired")) &&

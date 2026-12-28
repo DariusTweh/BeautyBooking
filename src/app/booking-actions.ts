@@ -10,7 +10,11 @@ import { requestedAddOnNote } from "@/lib/booking-add-on-note";
 import { requireIdentity } from "@/lib/session";
 import { rowId, slug } from "@/lib/validation";
 import { duration, money } from "@/lib/format";
-import { enforcePilotBooking } from "@/lib/pilot";
+import { enforcePilotBooking, paymentCollectionSuspended } from "@/lib/pilot";
+import { assertSandboxPlatform, sandboxConfig, stripeClient } from "@/lib/stripe-sandbox/config";
+import { ensureCheckout } from "@/lib/stripe-sandbox/checkout";
+import { inspectSandboxMerchant } from "@/lib/stripe-sandbox/merchant";
+import { one, sandboxDb } from "@/lib/stripe-sandbox/store";
 
 const emptyId = "00000000-0000-0000-0000-000000000000";
 const unavailable = "This time is no longer available. Refresh the times and choose another.";
@@ -73,6 +77,46 @@ export async function makeBookingRequest(
   wakeBookingWorkers();
   refreshBooking(data);
   redirect(`/bookings/${data}`);
+}
+
+export async function startInstantBooking(
+  pageSlug: string, serviceId: string, requestKey: string, privateLink: boolean, _: ActionState, form: FormData,
+): Promise<ActionState> {
+  const { client,userId } = await requireIdentity();
+  if (privateLink || paymentCollectionSuspended() || !slug.safeParse(pageSlug).success ||
+      ![serviceId,requestKey].every(value=>rowId.safeParse(value).success)) return {message:"Instant checkout is unavailable."};
+  const parsed = bookingInput.safeParse(Object.fromEntries(form));
+  const expected = [form.get("expected-total"),form.get("expected-minutes")];
+  const additions = form.getAll("addon").map(String);
+  const terms = form.get("instant-terms");
+  if (!parsed.success || form.get("instant-consent")!=="on" || typeof terms!=="string" || !terms || terms.length>1000 ||
+      !expected.every(value=>typeof value==="string" && /^\d{1,8}$/.test(value)) || form.getAll("extra").length>0 ||
+      additions.length>12 || new Set(additions).size!==additions.length || !additions.every(value=>rowId.safeParse(value).success)) {
+    return {message:"Review the service, time and cancellation terms before paying."};
+  }
+  const pilot = await enforcePilotBooking(client,pageSlug,false);
+  if (!pilot.ok) return {message:pilot.message};
+  let destination: string;
+  try {
+    const config = sandboxConfig();
+    if (!config?.direct) return {message:"Instant sandbox checkout is unavailable."};
+    const merchant = config.direct.account;
+    const stripe = stripeClient(config);
+    await assertSandboxPlatform(stripe,config);
+    if (!(await inspectSandboxMerchant(stripe,merchant)).ready) return {message:"This stylist has not completed Stripe verification."};
+    destination = await sandboxDb(config,async db=>{
+      const quote = await one<{ id: string }>(db,
+        "select stripe_sandbox.reserve_instant($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as id",
+        [userId,requestKey,pageSlug,serviceId,parsed.data.starts,additions,Number(expected[0]),Number(expected[1]),terms,merchant,parsed.data.intake]);
+      if (!quote?.id) throw new Error("The instant quote is unavailable.");
+      return ensureCheckout(db,stripe,config,userId,requestKey,quote.id,"deposit");
+    });
+  } catch (error) {
+    if ((error as {code?:string}).code==="23P01") return {message:unavailable};
+    return {message:"Instant checkout could not open. Refresh to review the current price, time and terms."};
+  }
+  refreshBooking(requestKey);
+  redirect(destination);
 }
 
 export async function offerBookingQuote(id: string, operationId: string, _: ActionState, form: FormData): Promise<ActionState> {

@@ -1,3 +1,4 @@
+import { sandboxInstantTerms } from "@/lib/stripe-sandbox/instant-terms";
 import { bookingTime, addDays, localDate } from "@/lib/booking-format";
 import { publicClient } from "@/lib/supabase";
 import Image from "next/image";
@@ -28,6 +29,8 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
   const profile = await publicProfile(slug);
   const [services, trust, identity, salonAddress] = await Promise.all([publicServices(slug), publicTrust(slug), getIdentity(), publicSalonLocation(slug)]);
   const client = publicClient();
+  const instantServices = new Set((await Promise.all(services.filter(service=>service.booking_mode==="instant")
+    .map(async service=>await sandboxInstantTerms(slug,service.id) ? service.id : null))).filter(Boolean));
   const first = services[0];
   const { data: menu } = await client.rpc("booking_menu",{wanted_slug:slug,private_link:false});
   const timezone = menu?.[0]?.timezone;
@@ -81,7 +84,7 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
           {services.map((service, index) => {
             const category = categoryForService(service.name, service.description);
             return <TreatmentCard key={service.id} index={index} treatment={{
-              href: `/p/${slug}/services/${service.id}`, name: service.name, category: [category?.name ?? "Service",service.booking_mode==="instant" ? "Instant checkout unavailable" : "Approval required"].join(" · "),
+              href: `/p/${slug}/services/${service.id}`, name: service.name, category: [category?.name ?? "Service",instantServices.has(service.id) ? "Instant booking · sandbox" : service.booking_mode==="instant" ? "Instant checkout unavailable" : "Approval required"].join(" · "),
               image: illustrationForService(service.name, service.description), duration: duration(service.duration_minutes), price: money(service.labor_cents + service.materials_cents),
             }} />;
           })}

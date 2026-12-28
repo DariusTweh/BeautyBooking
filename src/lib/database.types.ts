@@ -354,6 +354,7 @@ export type Database = {
           materials_cents: number;
           pending_quote_id: string | null;
           request_expires_at: string;
+          instant_checkout: boolean;
           requested_start: string;
           service_id: string | null;
           service_name: string;

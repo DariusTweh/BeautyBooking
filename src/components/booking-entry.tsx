@@ -1,3 +1,4 @@
+import { sandboxInstantTerms } from "@/lib/stripe-sandbox/instant-terms";
 import { rowId } from "@/lib/validation";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
@@ -84,6 +85,9 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
     ? selectedDay?.slots.find(slot => Date.parse(slot) === Date.parse(pickedTime.data)) ?? ""
     : "";
   const activeStep = step === 3 && !time ? 2 : step;
+  const instantTerms = !privateLink && service?.instant
+    ? await sandboxInstantTerms(slug,service.id,activeStep===3)
+    : undefined;
   const location = `${profile.city}, ${profile.region}`;
 
   return <CustomerPage bookingPath={path} location={location}>
@@ -96,7 +100,7 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
               week={dayOne} days={days} privateLink={privateLink} requestKey={randomUUID()}
               previousWeek={dayOne > today ? [today, addDays(dayOne, -7)].sort().at(-1) : undefined}
               nextWeek={addDays(dayOne, 7) <= lastDate ? addDays(dayOne, 7) : undefined}
-              email={identity.email} signedIn={!!identity.userId} />
+              email={identity.email} signedIn={!!identity.userId} instantTerms={instantTerms} />
             {activeStep === 0 && services.length > 0 && <Link className="text-sm text-ink-2 underline"
               href={`/groups/new/${slug}${privateLink ? "?private=1" : ""}`}>Request a group booking</Link>}
           </Container>
