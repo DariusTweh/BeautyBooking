@@ -637,6 +637,8 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
       await actor(customer);
       await db.query("select public.set_visit_followups(true)");
       const paid=[];
+      const reserves=()=>one(db,`select jsonb_agg(jsonb_build_array(delta_cents,target_cents) order by id) as entries
+        from platform_ops.reward_earmark_entries where customer_id=$1`,[customer]);
       for (const day of [33,34,35,36,37]) {
         const item=await booking(day,5000);
         const url=await checkout(item);
@@ -650,11 +652,37 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
       await actor(customer);
       const read=()=>one(db,"select public.welcome_reward_summary() as reward",[]);
       assert.deepEqual((await read()).reward,{count:5,amount:500,state:"earned"});
+      await deny(()=>reserves(),{code:"42501"});
       await admin();
+      assert.deepEqual((await reserves()).entries.slice(-5),[[100,100],[100,200],[100,300],[100,400],[100,500]]);
+      for (const [i,item] of paid.entries()) {
+        const feeId="fee_"+randomUUID().replaceAll("-","");
+        const balance=i===1?null:fake.cash(feeId,299,0,"application_fee",i===0?"pending":"available");
+        if (balance) await db.query(`insert into stripe_sandbox.cash
+          (account_id,transaction_id,source_id,kind,currency,gross,fee,net,availability,available_at)
+          values($1,$2,$3,'application_fee','usd',299,0,299,$4,now())`,
+          [config.platform,balance.id,feeId,balance.status]);
+        await db.query(`insert into stripe_sandbox.application_fees
+          (id,charge_id,merchant_account_id,cents,balance_txn) values($1,$2,$3,299,$4)`,
+          [feeId,item.charge,config.direct.account,balance?.id??null]);
+      }
+      const treasury=async()=> (await one(db,"select platform_ops.sandbox_treasury_summary($1) as summary",[config.platform])).summary;
+      const summary=await treasury();
+      assert.equal(summary.earned_reward_obligations,500);
+      assert.equal(summary.internal_earmark_target,500);
+      assert.equal(summary.reserved_reward_obligations,0);
+      assert.equal(summary.gross_platform_fees,1794);
+      assert.equal(summary.platform_fee_reversals,299);
+      assert.equal(summary.settled_platform_fee_net,897);
+      assert.equal(summary.pending_platform_fee_gross,299);
+      assert.equal(summary.unmatched_platform_fee_gross,299);
+      assert.equal((await one(db,"select platform_ops.sandbox_treasury_summary($1) as summary",[config.direct.account])).summary.settled_platform_fee_net,0);
       const job=(await one(db,`select id,status from platform_ops.notification_outbox where payload->>'booking_id'=$1
         and payload->>'reminder_kind'='rewards'`,[paid[0].booking]));
       assert.equal(job.status,"queued");
       await db.query("update stripe_sandbox.charges set external_refunded=1 where id=$1",[paid[0].charge]);
+      assert.deepEqual((await reserves()).entries.at(-1),[-100,400]);
+      assert.equal((await treasury()).earned_reward_obligations,0);
       await db.query("update platform_ops.notification_outbox set status='sending' where id=$1",[job.id]);
       assert.equal((await one(db,"select platform_ops.reminder_send_allowed($1) as allowed",[job.id])).allowed,false);
       await actor(customer);
