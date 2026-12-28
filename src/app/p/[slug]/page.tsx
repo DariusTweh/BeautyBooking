@@ -45,10 +45,12 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
       <Container className="flex flex-col gap-6 md:gap-10">
         <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Professionals", href: "/find" }, { label: profile.name }]} />
         <div className="grid gap-8 lg:grid-cols-[520px_1fr] lg:gap-20">
-          <div className="relative grid h-[420px] place-items-center overflow-hidden rounded-sm bg-muted md:h-[560px] lg:h-[640px]">
+          <div className={profile.is_demo
+            ? "relative grid h-[420px] place-items-center overflow-hidden rounded-sm bg-muted md:h-[560px] lg:h-[640px]"
+            : "grid size-24 place-items-center rounded-full bg-muted lg:h-80 lg:w-full lg:rounded-sm"}>
             {profile.is_demo ? <Image src="/braids-editorial.jpg" alt="" fill sizes="(min-width: 1024px) 520px, 100vw"
               className="photo-grade-portrait object-cover object-top" />
-              : <UserRound size={72} strokeWidth={1} className="text-ink-2" aria-hidden="true" />}
+              : <UserRound size={48} strokeWidth={1} className="text-ink-2" aria-hidden="true" />}
           </div>
           <div className="flex flex-col gap-5 md:gap-7">
             <p className="type-overline text-accent">{profile.is_demo ? "Demo profile" : "Independent beauty professional"}</p>
