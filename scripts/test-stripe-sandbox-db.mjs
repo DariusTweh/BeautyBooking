@@ -237,11 +237,11 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
         await save(null,{preparation:"Use unscented products.",cancellation_hours:48,rebook_days:30,enabled:true},0,false);
         assert.equal((await one(db,"select public.published_stylist_policy($1,$2) as data",[slug,service])).data,null);
         const published=(await save(null,{},1,true)).version;
-        await save(service,{cancellation_hours:24,blow_dried:true},0,false);
+        await save(service,{cancellation_hours:24,reschedule_hours:168,blow_dried:true},0,false);
         const override=(await save(service,{},1,true)).version;
         await actor(finance);
         await deny(()=>save(service,{},0,false),{code:"42501"});
-        const appointment=await booking(24,5000);
+        const appointment=await booking(3,5000);
         const url=await checkout(appointment);
         const deposit=fake.capture(url,"available",400);
         await event("payment_intent.succeeded",deposit.payment_intent);
@@ -254,6 +254,10 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
         assert.equal(before.policy.service_policy_version,override);
         assert.equal(before.policy.cancellation_hours,24);
         assert.equal(before.policy.preparation,"Use unscented products.");
+        const alternate=(await one(db,"select (now() at time zone 'UTC')::date + 4 + time '10:00' as starts",[])).starts;
+        await deny(()=>db.query("select public.booking_quote_offer($1,$2,$3,60,5000,0,false)",
+          [appointment.id,randomUUID(),alternate]),{code:"22023",message:/accepted rescheduling cutoff/});
+        assert.equal((await one(db,"select active_quote_id from public.bookings where id=$1",[appointment.id])).active_quote_id,before.quote);
         await actor(customer);
         assert.equal((await one(db,"select public.read_booking_evidence($1) as data",[appointment.id])).data,null);
         await actor(finance);
