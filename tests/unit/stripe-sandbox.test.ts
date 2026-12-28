@@ -32,26 +32,36 @@ test("sandbox configuration fails closed for live keys, remote databases and pri
 });
 
 test("hosted sandbox requires explicit staging, restricted TLS database and HTTPS origin", () => {
-  const hosted = sandboxConfig({
+  const staging = {
     ...env,
     F1_DEPLOYMENT_ENV: "staging",
+    VERCEL_ENV: "preview",
+    FAVORED_STAGING_SUPABASE_REF: "abcdefghijklmnopqrst",
+    NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co",
     STRIPE_SANDBOX_HOSTED_ENABLED: "true",
-    STRIPE_SANDBOX_DATABASE_URL: "postgresql://beauty_sandbox_worker.yexvdwjftmwnykexmgda:fixture@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=verify-full",
+    STRIPE_SANDBOX_DIRECT_ENABLED: "true",
+    STRIPE_SANDBOX_DIRECT_ACCOUNT: "acct_verifiedMerchant",
+    STRIPE_SANDBOX_DIRECT_BUSINESS: "f0000000-1000-4000-8000-000000000000",
+    STRIPE_SANDBOX_CONNECT_WEBHOOK_SECRET: "whsec_connectedFixture",
+    STRIPE_SANDBOX_DATABASE_URL: "postgresql://beauty_sandbox_worker.abcdefghijklmnopqrst:fixture@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=verify-full",
     STRIPE_SANDBOX_DATABASE_CA: "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----",
     STRIPE_SANDBOX_APP_ORIGIN: "https://beauty-booking-staging-preview.vercel.app",
     NEXT_PUBLIC_APP_ORIGIN: "https://beauty-booking-staging-preview.vercel.app",
-  });
-  assert.equal(hosted?.origin, "https://beauty-booking-staging-preview.vercel.app");
-  assert.equal(hosted?.databaseCa?.startsWith("-----BEGIN CERTIFICATE-----"), true);
-  assert.throws(() => sandboxConfig({
-    ...env,
-    F1_DEPLOYMENT_ENV: "staging",
-    STRIPE_SANDBOX_HOSTED_ENABLED: "false",
-    STRIPE_SANDBOX_DATABASE_URL: "postgresql://beauty_sandbox_worker.yexvdwjftmwnykexmgda:fixture@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=verify-full",
-    STRIPE_SANDBOX_DATABASE_CA: "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----",
-    STRIPE_SANDBOX_APP_ORIGIN: "https://beauty-booking-staging-preview.vercel.app",
-    NEXT_PUBLIC_APP_ORIGIN: "https://beauty-booking-staging-preview.vercel.app",
-  }));
+  };
+  const hosted = sandboxConfig(staging);
+  assert.equal(hosted?.origin, staging.NEXT_PUBLIC_APP_ORIGIN);
+  assert.equal(hosted?.direct?.account, staging.STRIPE_SANDBOX_DIRECT_ACCOUNT);
+  for (const override of [
+    { STRIPE_SANDBOX_HOSTED_ENABLED: "false" },
+    { STRIPE_SANDBOX_MERCHANT_SELF_ONBOARDING: "true" },
+    { STRIPE_SANDBOX_SECRET_KEY: "sk_live_fixture" },
+    { STRIPE_SANDBOX_DIRECT_ACCOUNT: "" },
+    { STRIPE_SANDBOX_CONNECT_WEBHOOK_SECRET: "" },
+    { VERCEL_ENV: "production" },
+    { STRIPE_SANDBOX_APP_ORIGIN: "https://another.example" },
+    { STRIPE_SANDBOX_DATABASE_URL: staging.STRIPE_SANDBOX_DATABASE_URL.replace("abcdefghijklmnopqrst", "yexvdwjftmwnykexmgda") },
+    { STRIPE_SANDBOX_DATABASE_URL: staging.STRIPE_SANDBOX_DATABASE_URL.replace("verify-full", "disable") },
+  ]) assert.throws(() => sandboxConfig({ ...staging, ...override }));
 });
 
 test("sandbox Connect readiness allows future requirements and blocks current or past-due requirements", async () => {

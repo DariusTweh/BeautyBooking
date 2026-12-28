@@ -8,6 +8,8 @@ const sender = z.string().trim().refine(value => {
 
 const definition = z.object({
   F1_DEPLOYMENT_ENV: z.enum(["local", "staging", "production"]).default("local"),
+  FAVORED_STAGING_SUPABASE_REF: z.string().regex(/^[a-z0-9]{20}$/).optional(),
+  FAVORED_STAGING_NOTIFICATION_INBOX: z.string().trim().pipe(z.email()).optional(),
   NEXT_PUBLIC_APP_ORIGIN: z.url().default("http://127.0.0.1:3000/"),
   MARKETPLACE_DISCOVERY_ENABLED: z.enum(["true", "false"]).default("false"),
   LIVE_PAYMENTS_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -38,6 +40,29 @@ const definition = z.object({
 
 export type RuntimeEnv = z.infer<typeof definition>;
 
+// This project backs the live Favored workspace.
+const productionSupabaseRef = "yexvdwjftmwnykexmgda";
+
+export function assertStagingSupabase(url: string | undefined, ref: string | undefined) {
+  if (!ref || ref === productionSupabaseRef ||
+      ![`https://${ref}.supabase.co`, `https://${ref}.supabase.co/`].includes(url ?? "")) {
+    throw new Error("Staging requires its own pinned Supabase project.");
+  }
+}
+
+export function assertStagingDatabase(url: URL, ref: string, role: string) {
+  const pooler = /^[a-z0-9-]+\.pooler\.supabase\.com$/.test(url.hostname)
+    && url.username === `${role}.${ref}` && url.port === "5432";
+  const direct = url.hostname === `db.${ref}.supabase.co` && url.username === role
+    && (!url.port || url.port === "5432");
+  const tls = [...url.searchParams.entries()];
+  if (url.protocol !== "postgresql:" || !(pooler || direct) || !url.password ||
+      url.hash || url.pathname !== "/postgres" || tls.length !== 1 ||
+      tls[0][0] !== "sslmode" || !["require", "verify-full"].includes(tls[0][1])) {
+    throw new Error("Staging workers require dedicated logins on the pinned Supabase project over TLS.");
+  }
+}
+
 export function runtimeEnv(env: Readonly<Record<string, string | undefined>> = process.env): RuntimeEnv {
   const parsed = definition.safeParse(env);
   if (!parsed.success) {
@@ -54,6 +79,14 @@ export function runtimeEnv(env: Readonly<Record<string, string | undefined>> = p
   if (value.F1_DEPLOYMENT_ENV !== "local") {
     const origin = new URL(value.NEXT_PUBLIC_APP_ORIGIN);
     if (origin.protocol !== "https:") throw new Error("Staging and production require an HTTPS app origin.");
+  }
+  if (value.F1_DEPLOYMENT_ENV === "staging") {
+    if (env.VERCEL_ENV === "production") throw new Error("Staging configuration requires a Preview deployment.");
+    assertStagingSupabase(env.NEXT_PUBLIC_SUPABASE_URL, value.FAVORED_STAGING_SUPABASE_REF);
+    if (value.SMS_NOTIFICATIONS_ENABLED === "true") throw new Error("Staging SMS delivery is disabled.");
+    if (value.F1_NOTIFICATION_DATABASE_URL) {
+      assertStagingDatabase(new URL(value.F1_NOTIFICATION_DATABASE_URL), value.FAVORED_STAGING_SUPABASE_REF!, "beauty_notification_worker");
+    }
   }
   if (value.F1_DEPLOYMENT_ENV !== "local" && value.F1_NOTIFICATION_DATABASE_URL && !value.F1_NOTIFICATION_DATABASE_CA) {
     throw new Error("Hosted notification database connections require F1_NOTIFICATION_DATABASE_CA.");

@@ -29,13 +29,29 @@ try {
     has_function_privilege('beauty_notification_worker','platform_ops.notification_mark_sent(uuid,text)','execute') as notification_sent,
     has_function_privilege('beauty_notification_worker','platform_ops.notification_mark_failed(uuid,text)','execute') as notification_failed,
     has_function_privilege('beauty_notification_worker','platform_ops.notification_apply_delivery(text,text,text,jsonb,timestamptz)','execute') as notification_delivery,
+    has_function_privilege('beauty_notification_worker','platform_ops.notification_suppress_staging(uuid,integer)','execute') as staging_suppress,
+    has_function_privilege('authenticated','platform_ops.notification_suppress_staging(uuid,integer)','execute') as user_suppress,
     has_table_privilege('beauty_notification_worker','platform_ops.notification_outbox','select') as notification_table_select,
     has_table_privilege('beauty_notification_worker','auth.users','select') as auth_table_select`);
   assert.deepEqual(grants.rows[0], {
     claim: true, finish: true, queue: true,
     notification_claim: true, notification_sent: true, notification_failed: true,
-    notification_delivery: true, notification_table_select: false, auth_table_select: false,
+    notification_delivery: true, staging_suppress: true, user_suppress: false, notification_table_select: false, auth_table_select: false,
   });
+  await db.query("begin");
+  try {
+    const { rows: [job] } = await db.query(`insert into platform_ops.notification_outbox
+      (recipient,channel,purpose,dedupe_key,payload,status,attempts)
+      select id,'email','confirmation','phase5-suppression-fixture','{}'::jsonb,'sending',2
+      from auth.users limit 1 returning id`);
+    assert.ok(job, "the local fixture requires a seeded Auth user");
+    await db.query("select platform_ops.notification_suppress_staging($1,1)", [job.id]);
+    assert.equal((await db.query("select status from platform_ops.notification_outbox where id=$1", [job.id])).rows[0].status, "sending");
+    await db.query("select platform_ops.notification_suppress_staging($1,2)", [job.id]);
+    assert.equal((await db.query("select status from platform_ops.notification_outbox where id=$1", [job.id])).rows[0].status, "suppressed");
+  } finally {
+    await db.query("rollback");
+  }
   console.log(JSON.stringify({ operational_tables: tableNames.length, private_bucket: storageEnabled, retention_trigger: true, finance_worker_grants: true, restricted_notification_role: true }));
 } finally {
   await db.end();

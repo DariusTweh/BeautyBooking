@@ -42,6 +42,9 @@ export async function ensureCheckout(
     "select business_id from stripe_sandbox.checkout_context($1,$2)", [booking, actor]);
   if (!context) throw Object.assign(new Error("The booking is unavailable."), { code: "42501" });
   const merchant = await directAccountForBooking(db, config, booking, context.business_id);
+  if (config.hosted && (!merchant || merchant !== config.direct?.account || !config.direct.businesses.includes(context.business_id))) {
+    throw new Error("Hosted Checkout requires the approved merchant and business.");
+  }
   const prepared = await one<{ id: string }>(db,
     "select stripe_sandbox.prepare_checkout($1,$2,$3,$4,$5) as id", [actor, booking, quote, installment, merchant]);
   if (!prepared) throw new Error("The checkout could not be prepared.");
@@ -80,6 +83,7 @@ async function openPreparedCheckout(
 export async function ensureRecoveryCheckout(
   db: Client, stripe: Stripe, config: SandboxConfig, actor: string, booking: string, quote: string,
 ) {
+  if (config.hosted) throw new Error("Legacy Checkout recovery is disabled in hosted staging.");
   if (await one(db, "select 1 from stripe_sandbox.payment_routes where booking_id=$1 and architecture='direct_v1'", [booking])) {
     throw new Error("Direct-charge recovery resumes the original Checkout attempt.");
   }

@@ -58,6 +58,11 @@ function messageFor(row: OutboxRow) {
 async function sendEmail(row: OutboxRow, env: ReturnType<typeof runtimeEnv>) {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM || !row.email) throw new Error("email provider is not configured");
   const message = messageFor(row);
+  if (env.F1_DEPLOYMENT_ENV === "staging") {
+    message.subject = `[Favored Staging] ${message.subject}`;
+    message.text = `Favored staging test only.\n\n${message.text}`;
+    message.html = `<p>Favored staging test only.</p>${message.html}`;
+  }
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -94,6 +99,11 @@ export async function dispatchNotifications(limit = 25) {
   if (!env.F1_NOTIFICATION_DATABASE_URL || !env.RESEND_API_KEY || !env.EMAIL_FROM) {
     return { status: "unconfigured" as const, dispatched: 0, message: "Notification database, Resend key and sender are required." };
   }
+  const staging = env.F1_DEPLOYMENT_ENV === "staging";
+  const inbox = env.FAVORED_STAGING_NOTIFICATION_INBOX;
+  if (staging && !inbox) {
+    return { status: "unconfigured" as const, dispatched: 0, message: "The controlled staging inbox is required." };
+  }
   const pool = createNotificationPool(env, 2);
   try {
     const { rows } = await pool.query<OutboxRow>("select * from platform_ops.notification_claim($1)", [Math.max(1, Math.min(limit, 100))]);
@@ -103,6 +113,10 @@ export async function dispatchNotifications(limit = 25) {
         if (row.purpose === "appointment_reminder") {
           const eligibility = await pool.query<{ allowed: boolean }>("select platform_ops.reminder_send_allowed($1) as allowed", [row.id]);
           if (!eligibility.rows[0]?.allowed) continue;
+        }
+        if (staging && (row.channel !== "email" || row.email?.toLowerCase() !== inbox?.toLowerCase())) {
+          await pool.query("select platform_ops.notification_suppress_staging($1,$2)", [row.id, row.attempts]);
+          continue;
         }
         const providerId = row.channel === "email" ? await sendEmail(row, env) : await sendSms(row, env);
         await pool.query("select platform_ops.notification_mark_sent($1,$2)", [row.id, providerId]);

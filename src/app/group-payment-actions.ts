@@ -143,7 +143,7 @@ export async function openGroupCheckout(id: string, phase: string, _: ActionStat
   const { client, userId } = await requireIdentity();
   if (paymentCollectionSuspended()) return { message: "Payment collection is temporarily suspended by support." };
   const config = sandboxConfig();
-  if (!config) return { message: "Stripe sandbox is unavailable." };
+  if (!config || (config.hosted && !config.direct)) return { message: "Stripe sandbox is unavailable." };
   let destination: string;
   try {
     const stripe = stripeClient(config);
@@ -158,6 +158,7 @@ export async function openGroupCheckout(id: string, phase: string, _: ActionStat
           where ck.id=$1 and ck.payer_id=$2`, [data.id, userId]);
       if (!row || row.event_id !== id || row.expires_at.getTime()<=Date.now() || !["creating","open"].includes(row.state)) throw new Error();
       const merchant = row.merchant_account_id;
+      if (config.hosted && !merchant) throw new Error("Hosted group Checkout requires an approved merchant.");
       if (merchant && (config.direct?.account !== merchant || !config.direct.businesses.includes(row.business_id) ||
           !(await inspectSandboxMerchant(stripe, merchant)).ready)) throw new Error("The group merchant is unavailable.");
       const scope = merchant ? { stripeAccount: merchant } : undefined;

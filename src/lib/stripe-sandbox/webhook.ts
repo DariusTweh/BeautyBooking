@@ -26,6 +26,9 @@ export function verifySandboxEvent(stripe: Stripe, raw: string | Buffer, signatu
   const event = stripe.webhooks.constructEvent(raw, signature, secret);
   assertTestObject(event);
   if (connect && (!event.account || event.account === config.platform)) throw new Error("A connected-account event is required.");
+  if (config.hosted && connect && event.account !== config.direct?.account) {
+    throw new Error("The connected event does not belong to the approved staging merchant.");
+  }
   return event;
 }
 
