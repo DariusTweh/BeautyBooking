@@ -224,13 +224,13 @@ export async function GroupDashboard({ group,payment }: {group: GroupDetail | Gr
   return <div className={"fv-stack"}>
     <Link className="fv-back-link" href={group.role==="stylist" ? "/pro/groups" : "/groups"}>← Group bookings</Link>
     <section className="fv-record">
-      <h1>{group.title}</h1><p>{group.business} · <strong>{payment.state==="provisional" ?
+      <h1>{group.title}</h1><p>{group.business} · <strong>{group.status==="cancelled" ? groupStatus(group) : payment.state==="provisional" ?
         payment.guests.some(guest=>guest.depositPaid > 0 || (guest.bookingFeePaid??0) > 0) ? "Partially funded" : "Provisional · awaiting deposits" :
         payment.state==="review" ? "Payment review required" : payment.state==="expired" ? "Payment deadline expired" : groupStatus(group)}</strong></p>
       <p className="fv-muted">{payment.state ? "Stripe sandbox only. No real money moves; protection is not a live policy." :
         "Scheduling only. No payment is collected and protection isn’t active."}</p>
     </section>
-    <GroupPaymentPanel group={{id:group.id,role:group.role}} payment={payment}/>
+    <GroupPaymentPanel group={{id:group.id,role:group.role,cancelled:group.status==="cancelled"}} payment={payment}/>
     {!!references.length && <section className="fv-card fv-stack">
       <h2>Private reference photos</h2>
       {references.map(slot=><details key={slot.guest}>

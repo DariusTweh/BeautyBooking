@@ -14,31 +14,38 @@ const refundLabels = {
   review: "Refund needs review",
 };
 
-export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organizer"|"stylist"|"guest"};payment:GroupPayment}) {
+export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organizer"|"stylist"|"guest";cancelled:boolean};payment:GroupPayment}) {
   const [filter,setFilter] = useState("all");
   if (!payment.state) return null;
   const manager=group.role!=="guest";
   const organizer=group.role==="organizer";
-  const due=payment.guests.reduce((sum,g)=>sum+Math.max(g.deposit-g.depositPaid,0)+Math.max(g.balance-g.balancePaid,0),0)
-    +(payment.fee===null ? 0 : Math.max(payment.fee-(payment.feePaid??0),0));
+  const cancelledPlaces=new Set(payment.cases?.map(item=>item.guest)??[]);
+  const cancelled=(guest: GroupPayment["guests"][number])=>!!payment.direct && !guest.completed &&
+    (group.cancelled || cancelledPlaces.has(guest.id) || cancelledPlaces.has(null));
+  const payable=payment.guests.filter(guest=>!cancelled(guest));
+  const feeDue=payment.direct
+    ? payable.reduce((sum,guest)=>sum+Math.max((guest.bookingFee??0)-(guest.bookingFeePaid??0),0),0)
+    : Math.max((payment.fee??0)-(payment.feePaid??0),0);
   const collected=payment.guests.reduce((sum,g)=>sum+g.depositPaid+g.balancePaid,0)+(payment.feePaid??0);
-  const depositsDue=payment.guests.reduce((sum,g)=>sum+Math.max(g.deposit-g.depositPaid,0),0)
-    +(payment.fee===null ? 0 : Math.max(payment.fee-(payment.feePaid??0),0));
-  const balancesDue=payment.guests.reduce((sum,g)=>sum+Math.max(g.balance-g.balancePaid,0),0);
-  const balancesDueNow=payment.guests.filter(g=>g.completed).reduce((sum,g)=>sum+Math.max(g.balance-g.balancePaid,0),0);
+  const depositsDue=payable.reduce((sum,g)=>sum+Math.max(g.deposit-g.depositPaid,0),0)+feeDue;
+  const balancesDue=payable.reduce((sum,g)=>sum+Math.max(g.balance-g.balancePaid,0),0);
+  const due=depositsDue+balancesDue;
+  const balancesDueNow=payable.filter(g=>g.completed).reduce((sum,g)=>sum+Math.max(g.balance-g.balancePaid,0),0);
   const visible=payment.guests.filter(g=>{
+    if (cancelled(g)) return filter==="all" || filter==="cancelled";
     const needsPayment=g.depositPaid<g.deposit || (g.bookingFeePaid??0)<(g.bookingFee??0) || (g.completed && g.balancePaid<g.balance);
     switch(filter){
       case "approval": return !g.accepted;
       case "payment": return !!g.accepted && needsPayment;
       case "ready": return !!g.accepted && !needsPayment && !g.completed;
       case "completed": return !!g.completed;
+      case "cancelled": return false;
       default: return true;
     }
   });
   return <section className="fv-card fv-stack">
     <h2>Group payments · Stripe sandbox</h2>
-    <p><strong>{payment.state === "provisional" ? "Provisional, awaiting deposits" : payment.state === "confirmed" ? "Deposits confirmed" : "Payment review required"}</strong></p>
+    <p><strong>{group.cancelled ? "Group cancelled" : payment.state === "provisional" ? "Provisional, awaiting deposits" : payment.state === "confirmed" ? "Deposits confirmed" : "Payment review required"}</strong></p>
     {payment.deadline && <p>Deposit deadline: {new Date(payment.deadline).toLocaleString()}</p>}
     {payment.policy && <p>{payment.policy.version === "pilot_24h" && payment.policy.fullRefundBefore
       ? `Accepted cancellation rule: full deposit and ${payment.direct ? "booking fee" : "protection fee"} refund for stylist cancellation or customer cancellation by ${new Date(payment.policy.fullRefundBefore).toLocaleString()}. Later money changes require human review.`
@@ -55,7 +62,7 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
         {receipt.url?.startsWith("https://pay.stripe.com/") && <> · <a href={receipt.url} rel="noreferrer" target="_blank">Stripe receipt</a></>}
       </li>)}
     </ul>}
-    {organizer && payment.state==="provisional" && <ActionForm action={changeGroupPaymentMode.bind(null,group.id)}>
+    {organizer && !group.cancelled && payment.state==="provisional" && <ActionForm action={changeGroupPaymentMode.bind(null,group.id)}>
       {(_,pending)=><>
         <label className="fv-field">Who pays deposits?
           <select name="mode" defaultValue={payment.mode??"organizer"}>
@@ -72,11 +79,13 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
         <option value="payment">Needs payment</option>
         <option value="ready">Ready</option>
         <option value="completed">Completed</option>
+        <option value="cancelled">Cancelled</option>
       </select>
     </label>}
     {!visible.length && <p role="status">No participants match this filter.</p>}
     <ul className="fv-unlisted fv-stack">{visible.map(g=><li className="fv-record fv-stack" key={g.id}>
       <strong>{g.name}</strong>
+      {cancelled(g) ? <p>Cancelled · No further payment due</p> : <>
       <p>Deposit {money(g.depositPaid)} of {money(g.deposit)} · Balance {money(g.balancePaid)} of {money(g.balance)}</p>
       {payment.direct && <p>Allocated booking fee {money(g.bookingFeePaid??0)} of {money(g.bookingFee??0)} · {g.accepted ? "Quote accepted" : "Quote approval needed"}</p>}
       {payment.direct && organizer && g.mayAttest && !g.authority && !g.accepted && <details><summary>Record who can accept for {g.name}</summary>
@@ -145,8 +154,9 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
         <ActionForm action={completeGroupGuest.bind(null,group.id,g.id)}>
           {(_,pending)=><Submit pending={pending}>Mark {g.name} complete</Submit>}
         </ActionForm>}
+      </>}
     </li>)}</ul>
-    {group.role!=="stylist" && (group.role==="organizer" || payment.mode==="guests") &&
+    {!group.cancelled && payable.length>0 && group.role!=="stylist" && (group.role==="organizer" || payment.mode==="guests") &&
       ["provisional","confirmed"].includes(payment.state) && <>
       <p>Checkout uses test cards only. Your guest details remain private from other guests.</p>
       {payment.state==="provisional" && <ActionForm action={openGroupCheckout.bind(null,group.id,"deposit")}>

@@ -304,6 +304,24 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
         [business,dayNames[0]+"T15:00:00Z"]);
       assert.equal(gap.fits,true);
       assert.equal((await one(db,"select protection_cents from group_ops.quotes where id=$1",[quote])).protection_cents,999);
+      await role(db,organizer);
+      for(const [index,guest] of guests.entries()){
+        await db.query("select public.group_payment_attest($1,$2,$3)",[event,guest.id,index===0?"self":"guardian"]);
+        await db.query("select public.group_payment_consent($1,$2,$3)",[event,quote,guest.id]);
+      }
+      const attempt=(await one(db,"select public.group_payment_prepare($1,'deposit') as value",[event])).value;
+      const provider=attempt.id.replaceAll("-","");
+      await db.query("reset role");
+      await db.query("update group_pay.checkouts set state='open',session_id=$2 where id=$1",[attempt.id,`cs_test_${provider}`]);
+      await role(db,organizer);
+      await db.query("select public.group_cancel_represented_place($1,$2)",[event,guests[1].id]);
+      await db.query("reset role");
+      assert.equal((await one(db,"select expires_at<=clock_timestamp() as elapsed from group_pay.checkouts where id=$1",[attempt.id])).elapsed,true);
+      const late=await one(db,"select group_pay.apply_capture($1,$2,$3,$4,$5) as state",
+        [attempt.id,`cs_test_${provider}`,`pi_${provider}`,`ch_${provider}`,attempt.cents]);
+      assert.equal(late.state,"refund_due");
+      assert.equal((await one(db,"select count(*)::int as n from group_pay.allocations where charge_id=$1",[`ch_${provider}`])).n,0);
+
     });
     const event=(await create(2,12,true)).id;
     await db.query("reset role");
