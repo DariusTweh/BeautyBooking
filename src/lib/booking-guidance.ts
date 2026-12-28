@@ -1,3 +1,5 @@
+import type { Json } from "./database.types";
+import { policyObject,structuredPolicyLines } from "./stylist-policy";
 import { z } from "zod";
 
 const guidance = z.object({
@@ -14,6 +16,7 @@ export function guidanceLines(value: unknown) {
   const policy = parsed.data;
   return [
     policy.preparation,
+    ...structuredPolicyLines(policyObject(value as Json)),
     policy.washed_hair ? "Arrive with washed hair." : undefined,
     policy.dropoff_hours ? `Drop off hair ${policy.dropoff_hours} hours before the appointment.` : undefined,
     policy.cancellation_hours ? `Cancellation cutoff is ${policy.cancellation_hours} hours before the appointment.` : undefined,

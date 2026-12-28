@@ -1,8 +1,10 @@
+import { guidanceLines } from "@/lib/booking-guidance";
+import type { Json } from "@/lib/database.types";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { requireIdentity } from "@/lib/session";
 import { attestGroupAuthority } from "@/app/group-payment-actions";
-import { bookingTime } from "@/lib/booking-format";
+import { bookingTime, policyDeadlines } from "@/lib/booking-format";
 import { money } from "@/lib/format";
 import { groupStatus, type GroupDetail, type GroupGuestDetail, type GroupReferenceSlot, type GuestQuote, type GroupQuote, type GroupSummary } from "@/lib/group-booking";
 import { GroupActionForm, GroupQuoteFields, GroupRosterFields, GroupStartFields } from "./group-forms";
@@ -215,9 +217,10 @@ function ManagerDashboard({ group,payment,sponsorIntent,references }: {group: Gr
 
 export async function GroupDashboard({ group,payment }: {group: GroupDetail | GroupGuestDetail;payment:GroupPayment}) {
   const {client}=await requireIdentity();
-  const [referenceResult,sponsorResult]=await Promise.all([
+  const [referenceResult,sponsorResult,policyResult]=await Promise.all([
     client.rpc("group_reference_options",{wanted:group.id}),
     group.role==="organizer" ? client.rpc("group_read_sponsorship_intent",{wanted:group.id}) : null,
+    client.rpc("group_policy_evidence",{wanted:group.id}),
   ]);
   const sponsorIntent=sponsorResult?.data ?? [];
   const references=(referenceResult.data ?? []) as GroupReferenceSlot[];
@@ -230,6 +233,16 @@ export async function GroupDashboard({ group,payment }: {group: GroupDetail | Gr
       <p className="fv-muted">{payment.state ? "Stripe sandbox only. No real money moves; protection is not a live policy." :
         "Scheduling only. No payment is collected and protection isn’t active."}</p>
     </section>
+    {Array.isArray(policyResult.data) && !!policyResult.data.length && <section className="fv-card fv-stack">
+      <h2>Participant policies</h2>
+      {(policyResult.data as {guest:string;name:string;policy:Json;starts:string|null;acceptedAt:string|null}[]).map(place=><details key={place.guest}>
+        <summary>{place.name} · {place.acceptedAt ? "Accepted" : "Review before accepting"}</summary>
+        <ul>{guidanceLines(place.policy).map(line=><li key={line}>{line}</li>)}</ul>
+        {place.starts && <dl>{policyDeadlines(place.policy,place.starts,group.timezone).map(deadline=><div key={deadline.label}>
+          <dt>{deadline.label}</dt><dd>{deadline.time}</dd>
+        </div>)}</dl>}
+      </details>)}
+    </section>}
     <GroupPaymentPanel group={{id:group.id,role:group.role,cancelled:group.status==="cancelled"}} payment={payment}/>
     {!!references.length && <section className="fv-card fv-stack">
       <h2>Private reference photos</h2>

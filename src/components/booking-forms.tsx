@@ -76,7 +76,10 @@ export function QuoteOfferForm({ request, quote, reschedule, mobile, duration, s
 
 export function AcceptQuoteForm({ request, quote, reschedule }: { request: string; quote: string; reschedule: boolean }) {
   return <ActionForm action={acceptBookingQuote.bind(null, request, quote)}>
-    {(_, pending) => <Submit pending={pending}>{reschedule ? "Accept alternate time" : "Accept quote and confirm"}</Submit>}
+    {(_, pending) => <>
+      <label className="fv-check"><input type="checkbox" name="quote-consent" required />I accept the appointment terms shown above.</label>
+      <Submit pending={pending}>{reschedule ? "Accept alternate time" : "Accept quote and confirm"}</Submit>
+    </>}
   </ActionForm>;
 }
 

@@ -14,7 +14,7 @@ import { enforcePilotBooking, paymentCollectionSuspended } from "@/lib/pilot";
 import { assertSandboxPlatform, sandboxConfig, stripeClient } from "@/lib/stripe-sandbox/config";
 import { ensureCheckout } from "@/lib/stripe-sandbox/checkout";
 import { inspectSandboxMerchant } from "@/lib/stripe-sandbox/merchant";
-import { one, sandboxDb } from "@/lib/stripe-sandbox/store";
+import { atomic, one, sandboxDb } from "@/lib/stripe-sandbox/store";
 
 const emptyId = "00000000-0000-0000-0000-000000000000";
 const unavailable = "This time is no longer available. Refresh the times and choose another.";
@@ -105,10 +105,15 @@ export async function startInstantBooking(
     await assertSandboxPlatform(stripe,config);
     if (!(await inspectSandboxMerchant(stripe,merchant)).ready) return {message:"This stylist has not completed Stripe verification."};
     destination = await sandboxDb(config,async db=>{
-      const quote = await one<{ id: string }>(db,
+      const quote = await atomic(db,async () => {
+        const result = await one<{ id: string }>(db,
         "select stripe_sandbox.reserve_instant($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as id",
         [userId,requestKey,pageSlug,serviceId,parsed.data.starts,additions,Number(expected[0]),Number(expected[1]),terms,merchant,parsed.data.intake]);
-      if (!quote?.id) throw new Error("The instant quote is unavailable.");
+        if (!result?.id) throw new Error("The instant quote is unavailable.");
+        const reviewed=await one<{versions:string}>(db,"select stripe_sandbox.instant_policy_versions($1,$2) as versions",[result.id,userId]);
+        if (!reviewed || reviewed.versions!==form.get("policy-versions")) throw new Error("The reviewed policy changed.");
+        return result;
+      });
       return ensureCheckout(db,stripe,config,userId,requestKey,quote.id,"deposit");
     });
   } catch (error) {
@@ -137,7 +142,8 @@ export async function offerBookingQuote(id: string, operationId: string, _: Acti
     : { message: "The request or hold expired. The customer can send a new request." };
 }
 
-export async function acceptBookingQuote(id: string, quote: string): Promise<ActionState> {
+export async function acceptBookingQuote(id: string, quote: string, _: ActionState, form: FormData): Promise<ActionState> {
+  if (form.get("quote-consent")!=="on") return {message:"Accept the terms shown with this quote."};
   const { client } = await requireIdentity();
   if (!rowId.safeParse(id).success || !rowId.safeParse(quote).success) return { message: "This quote is unavailable." };
   const { data, error } = await client.rpc("booking_quote_accept", { wanted: id, version_id: quote });

@@ -1,10 +1,12 @@
+import { policyObject } from "@/lib/stylist-policy";
+import { guidanceLines } from "@/lib/booking-guidance";
 import { sandboxInstantTerms } from "@/lib/stripe-sandbox/instant-terms";
 import { rowId } from "@/lib/validation";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { bookingAddOns } from "@/lib/booking-add-ons";
-import { addDays, localDate } from "@/lib/booking-format";
+import { addDays, localDate, policyDeadlines } from "@/lib/booking-format";
 import { bookingDate, bookingInstant } from "@/lib/booking-validation";
 import { duration, money } from "@/lib/format";
 import { getIdentity } from "@/lib/session";
@@ -88,6 +90,9 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
   const instantTerms = !privateLink && service?.instant
     ? await sandboxInstantTerms(slug,service.id,activeStep===3)
     : undefined;
+  const publishedPolicy = !privateLink && service ? await client.rpc("published_stylist_policy",{profile_slug:slug,service:service.id}) : null;
+  const policy=policyObject(publishedPolicy?.data);
+  const policyVersions=`${policy.business_policy_version??""}/${policy.service_policy_version??""}`;
   const location = `${profile.city}, ${profile.region}`;
 
   return <CustomerPage bookingPath={path} location={location}>
@@ -100,7 +105,7 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
               week={dayOne} days={days} privateLink={privateLink} requestKey={randomUUID()}
               previousWeek={dayOne > today ? [today, addDays(dayOne, -7)].sort().at(-1) : undefined}
               nextWeek={addDays(dayOne, 7) <= lastDate ? addDays(dayOne, 7) : undefined}
-              email={identity.email} signedIn={!!identity.userId} instantTerms={instantTerms} />
+              email={identity.email} signedIn={!!identity.userId} instantTerms={instantTerms} policyVersions={policyVersions} fixedDeposit={typeof policy.deposit_cents==="number" ? policy.deposit_cents : undefined} depositPercent={typeof policy.deposit_percent==="number" ? policy.deposit_percent : undefined} policyLines={guidanceLines(policy)} policyDeadlines={policyDeadlines(policy,time,profile.timezone)} />
             {activeStep === 0 && services.length > 0 && <Link className="text-sm text-ink-2 underline"
               href={`/groups/new/${slug}${privateLink ? "?private=1" : ""}`}>Request a group booking</Link>}
           </Container>

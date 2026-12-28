@@ -20,7 +20,7 @@ export default async function Settings() {
         actions={<AveeyaAction variant="secondary" href="/pro/settings/payments">Payment settings</AveeyaAction>} />
       <nav className="fv-tabs" aria-label="Profile setting sections">
         <Link href="#business-details">Business details</Link>{business && <><Link href="#publication">Publication</Link>
-          <Link href="#location-privacy">Location and privacy</Link><Link href="/pro/calendar/availability#booking-policies">Cancellation policies</Link></>}
+          <Link href="#location-privacy">Location and privacy</Link><Link href="/pro/settings/policies">Booking policies</Link></>}
       </nav>
       <section className="fv-card fv-stack" id="business-details">
         <h2>{business ? "Business details" : "Start a draft"}</h2>

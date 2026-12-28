@@ -147,6 +147,7 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
     await customer.reload();
     await expect(customer.getByText("$93.00 quoted service price", { exact: false })).toBeVisible();
     await expect(customer.getByText("971 Private Test Address")).toHaveCount(0);
+    await customer.getByRole("checkbox", { name: "I accept the appointment terms shown above." }).check();
     await customer.getByRole("button", { name: "Accept quote and confirm" }).click();
     await expect(customer.getByText("Confirmed", { exact: true })).toBeVisible();
     await expect(customer.getByText("971 Private Test Address")).toBeVisible();
@@ -164,6 +165,7 @@ test("a mobile guest signs in from exact lookup, accepts a quote, reschedules an
     await customer.reload();
     const appointment = customer.getByRole("heading", { name: "Appointment time" }).locator("..");
     await expect(appointment.getByText(/10:00 AM UTC/).first()).toBeVisible();
+    await customer.getByRole("checkbox", { name: "I accept the appointment terms shown above." }).check();
     await customer.getByRole("button", { name: "Accept alternate time" }).click();
     await expect(appointment.getByText(/11:30 AM UTC/).first()).toBeVisible();
 
@@ -450,6 +452,7 @@ test("Stripe test Checkout resumes and reconciles across customer and stylist ac
     await owner.getByRole("button", { name: "Offer alternate time" }).click();
     await expect(owner.getByRole("heading", { name: "Alternate time offered" })).toBeVisible();
     await customer.reload();
+    await customer.getByRole("checkbox", { name: "I accept the appointment terms shown above." }).check();
     await customer.getByRole("button", { name: "Accept alternate time" }).click();
     await expect(customer.getByRole("heading", { name: "Appointment time" }).locator("..")).toContainText("11:30 AM UTC");
     await expect(customer.getByText("Deposit paid", { exact: true })).toBeVisible();

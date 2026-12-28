@@ -366,6 +366,8 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
     await reject(db,()=>db.query("select public.group_payment_attest($1,$2,'guardian')",[event,roster[0].id]),"42501");
     await db.query("select public.group_payment_attest($1,$2,'guardian')",[event,roster[1].id]);
     await role(db,owner);
+    await db.query("select public.save_stylist_policy($1,$2,0,false)",[service,{detangled:true,materials:"Bring unscented braiding hair."}]);
+    const policyVersion=(await one(db,"select public.save_stylist_policy($1,'{}',1,true) as version",[service])).version;
     const view=(await one(db,"select public.group_read('event',$1,false) as value",[event])).value;
     const quote=(await command(db,"offer",{id:event,revision:view.revision,start:await date(12),terms:"Fixture quote",
       items:roster.map(g=>({guest:g.id,duration:30,buffer:5,labor:9000,materials:0,prep:"Wash and dry hair."}))})).quote;
@@ -379,6 +381,24 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
     await role(db,adult);
     await reject(db,()=>db.query("select public.group_payment_prepare($1,'deposit')",[event]),"22023");
     await db.query("select public.group_payment_consent($1,$2,$3)",[event,quote,roster[0].id]);
+    await t.test("group policy snapshots distinguish guardian consent, participant acceptance and sponsorship",async()=>{
+      const read=async()=> (await one(db,"select public.group_policy_evidence($1) as rows",[event])).rows;
+      const [participant]=await read();
+      assert.equal(participant.guest,roster[0].id);
+      assert.equal(participant.policy.service_policy_version,policyVersion);
+      assert.ok(participant.acceptedAt);
+      await role(db,organizer);
+      const [guardian]=await read();
+      assert.equal(guardian.guest,roster[1].id);
+      assert.ok(guardian.acceptedAt);
+      await role(db,stranger);
+      assert.deepEqual(await read(),[]);
+      await role(db,owner);
+      assert.equal((await read()).length,2);
+      await db.query("select public.save_stylist_policy($1,$2,0,false)",[service,{materials:"Updated for future quotes."}]);
+      await db.query("select public.save_stylist_policy($1,'{}',1,true)",[service]);
+      assert.ok((await read()).every(row=>row.policy.materials==="Bring unscented braiding hair."));
+    });
     async function prepare(user) {
       await role(db,user);
       return (await one(db,"select public.group_payment_prepare($1,'deposit') as value",[event])).value;

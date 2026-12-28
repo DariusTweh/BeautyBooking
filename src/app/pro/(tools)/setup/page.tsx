@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SetupContinue, SetupPublish } from "@/components/setup-controls";
 import { SchedulingSettingsForm } from "@/components/scheduling-forms";
+import { StylistPolicyEditor } from "@/components/stylist-policy-editor";
 import { StylistSetupForm } from "@/components/stylist-setup-form";
 import { getOwnBusiness, requireIdentity } from "@/lib/session";
 
@@ -17,6 +18,8 @@ export default async function StylistSetup() {
   const step = business ? business.setup_step ?? 1 : 0;
   const { client } = await requireIdentity();
   const policies = business && step === 3 ? await client.from("booking_settings").select("*").eq("business_id", business.id).maybeSingle() : null;
+
+  const structured = business && step === 3 ? await client.rpc("stylist_policy_workspace",{service:null}) : null;
 
   return <>
     <PageHeading title="Set up your stylist workspace" description="Your progress is saved as you go."
@@ -40,7 +43,10 @@ export default async function StylistSetup() {
         <p>Set the time zone and hours clients can request. Add breaks, exceptions or time off as needed.</p>
         <Link className="fv-action fv-action--secondary" href="/pro/calendar/availability">Set availability</Link>
       </>}
-      {step === 3 && <SchedulingSettingsForm hold={policies?.data?.hold_minutes} terms={policies?.data?.cancellation_terms} />}
+      {step === 3 && <>
+        {structured?.data && <StylistPolicyEditor service={null} view={structured.data} />}
+        <details><summary>Appointment hold and Checkout terms</summary><SchedulingSettingsForm hold={policies?.data?.hold_minutes} terms={policies?.data?.cancellation_terms} /></details>
+      </>}
       {step === 4 && <>
         <p>Review your services, prices and appointment times on a private preview of your booking page.</p>
         <Link className="fv-action fv-action--secondary" href="/pro/setup/preview">Preview booking page</Link>

@@ -1,3 +1,5 @@
+import { publicClient } from "@/lib/supabase";
+import { guidanceLines } from "@/lib/booking-guidance";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/aveeya/Button";
@@ -15,6 +17,8 @@ export default async function ServiceDetail({ params }: { params: Promise<{ slug
   const profile = await publicProfile(slug);
   const service = (await publicServices(slug)).find(item => item.id === serviceId);
   if (!service) notFound();
+  const policy=await publicClient().rpc("published_stylist_policy",{profile_slug:slug,service:service.id});
+  const policies=guidanceLines(policy.data);
   const photo = illustrationForService(service.name, service.description);
   const extras = bookingAddOns(service.description);
   const description = service.description.split(" · ").filter(part => !part.startsWith(quoteAddOnPrefix)).join(" · ");
@@ -30,6 +34,7 @@ export default async function ServiceDetail({ params }: { params: Promise<{ slug
           <div className="flex flex-col gap-5 md:gap-7">
             <p className="type-overline text-accent">{profile.name}</p>
             <h1 className="type-page">{service.name}</h1>
+            {!!policies.length && <section><h2 className="type-overline">Booking policies</h2><ul>{policies.map(line=><li key={line}>{line}</li>)}</ul></section>}
             {description && <p className="max-w-[560px] text-base leading-[26px] text-ink-2 md:text-[17px] md:leading-7">{description}</p>}
             <dl className="grid max-w-[560px] grid-cols-2 border-t border-line">
               {facts.map(([label, value]) => <div key={label} className="flex flex-col gap-1 pr-3 pt-[18px]">

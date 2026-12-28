@@ -27,7 +27,7 @@ export async function loadBookingPayments(bookings: readonly (Booking & { quote?
   const rows = await sandboxDb(config, async db => (await db.query<PaymentRow>(`
     select input.booking_id, coalesce(seller.active and seller.paused_reason is null,false) enrolled,
       snapshot.id is not null frozen, trust_ops.financial_hold(input.booking_id) financial_hold,
-      snapshot.quote_id, snapshot.labor+snapshot.materials service, snapshot.deposit, snapshot.protection,
+      snapshot.quote_id, snapshot.labor+snapshot.materials service, coalesce(snapshot.deposit,stripe_sandbox.preview_policy_deposit(input.booking_id,input.quote_id,input.customer_id,$2)) deposit, snapshot.protection,
       coalesce(charges.history,'[]'::jsonb) history, coalesce(attempts.open_phases,'{}') open_phases,
       coalesce(attempts.review,false) review
     from jsonb_to_recordset($1::jsonb) input(booking_id uuid,business_id uuid,customer_id uuid,quote_id uuid)
@@ -60,7 +60,7 @@ export async function loadBookingPayments(bookings: readonly (Booking & { quote?
       from stripe_sandbox.charges c join stripe_sandbox.checkouts ck on ck.id=c.checkout_id
       join stripe_sandbox.snapshots s on s.id=ck.snapshot_id
       where s.booking_id=input.booking_id and s.business_id=input.business_id and s.customer_id=input.customer_id
-    ) charges on true`, [JSON.stringify(inputs)])).rows);
+    ) charges on true`, [JSON.stringify(inputs),config.direct?.account??null])).rows);
   const payments = new Map<string, BookingPayment>();
   const byBooking = new Map(rows.map(row => [row.booking_id, row]));
   for (const booking of bookings) {

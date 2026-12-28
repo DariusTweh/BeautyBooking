@@ -32,3 +32,19 @@ export function wallTime(minutes: number) {
 }
 
 export const clientReference = (id: string) => `Client ${id.slice(0, 8).toUpperCase()}`;
+
+export function policyDeadlines(value: unknown, starts: string, timezone: string) {
+  if (!Number.isFinite(Date.parse(starts))) return [];
+  const policy = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const deadlines = [
+    ["Cancellation cutoff", "cancellation_hours"],
+    ["Rescheduling cutoff", "reschedule_hours"],
+    ["Drop-off deadline", "dropoff_hours"],
+  ] as const;
+  return deadlines.flatMap(([label, key]) => {
+    const hours = policy[key];
+    return typeof hours === "number"
+      ? [{ label, time: bookingTime(new Date(Date.parse(starts) - hours * 3600000).toISOString(), timezone) }]
+      : [];
+  });
+}

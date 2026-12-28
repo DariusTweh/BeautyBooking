@@ -1,5 +1,6 @@
 "use client";
 
+import { calculatePolicyDeposit } from "@/lib/stylist-policy";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
@@ -26,7 +27,12 @@ export type Service = {
 export type Day = { key: string; day: string; date: number; label: string; slots: string[] };
 type Selection = { service: string; date: string; time: string; extras: string[] };
 type Props = {
+  fixedDeposit?: number;
+  depositPercent?: number;
   instantTerms?: string;
+  policyVersions?: string;
+  policyLines?: string[];
+  policyDeadlines?: {label:string;time:string}[];
   path: string;
   slug: string;
   professional: { name: string; business: string; timezone: string };
@@ -56,7 +62,7 @@ function serviceImage(name: string) {
 
 export function BookingWizard({
   path, slug, professional, services, initial, step, days, week, previousWeek, nextWeek, requestKey,
-  privateLink, email, signedIn, instantTerms,
+  privateLink, email, signedIn, instantTerms, policyVersions, policyLines, policyDeadlines, fixedDeposit, depositPercent,
 }: Props) {
   const router = useRouter();
   const [selection, setSelection] = useState(initial);
@@ -73,7 +79,7 @@ export function BookingWizard({
   const extraMinutes = selectedExtras.reduce((sum, item) => sum + item.minutes, 0);
   const total = (service?.cents ?? 0) + extraPrice;
   const minutes = (service?.minutes ?? 0) + extraMinutes;
-  const deposit = total > 5000 && total < 5050 ? total - 50 : Math.min(5000,total);
+  const deposit = calculatePolicyDeposit(total,fixedDeposit,depositPercent);
   const instant = !!service?.instant && !!instantTerms;
   const unavailableInstant = !!service?.instant && !instantTerms;
   const serviceThumb = service ? serviceImage(service.name) : undefined;
@@ -225,6 +231,13 @@ export function BookingWizard({
           {step === 3 && (
             <form id="details" action={signedIn ? requestAction : guestAction} className="flex flex-col gap-4">
               <h2 className="pb-2 text-xl tracking-[-0.01em] md:text-2xl">Your details</h2>
+              {(!!policyLines?.length || !!policyDeadlines?.length) && <section className="rounded-md border border-line p-4">
+                <h3 className="font-medium">Before your appointment</h3>
+                {!!policyLines?.length && <ul className="list-disc pl-5 text-sm">{policyLines.map(line=><li key={line}>{line}</li>)}</ul>}
+                {!!policyDeadlines?.length && <dl className="mt-3 text-sm">{policyDeadlines.map(deadline=><div key={deadline.label}>
+                  <dt className="font-medium">{deadline.label}</dt><dd>{deadline.time}</dd>
+                </div>)}</dl>}
+              </section>}
               {signedIn ? <>
                 <input name="starts" type="hidden" value={allowedTime} />
                 {selectedExtras.map(option => <input key={option.id} type="hidden" name={rowId.safeParse(option.id).success ? "addon" : "extra"} value={option.id} />)}
@@ -235,6 +248,7 @@ export function BookingWizard({
                 {instant && <>
                   <input name="expected-total" type="hidden" value={total} />
                   <input name="expected-minutes" type="hidden" value={minutes} />
+                  <input name="policy-versions" type="hidden" value={policyVersions ?? "/"} />
                   <input name="instant-terms" type="hidden" value={instantTerms} />
                   <p className="text-sm">Deposit {price(deposit)} · Booking fee $2.99 · Due now {price(deposit + 299)} · Remaining {price(total - deposit)}</p>
                   <p className="text-sm">{instantTerms}</p>

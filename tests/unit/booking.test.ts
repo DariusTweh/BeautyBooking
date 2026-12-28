@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addDays, localDate, slotTime } from "../../src/lib/booking-format.ts";
+import { addDays, localDate, policyDeadlines, slotTime } from "../../src/lib/booking-format.ts";
 import { parseSchedule, safeBookingPath, scheduleWindow } from "../../src/lib/booking-validation.ts";
 
 test("booking continuation keeps the booking date and service and rejects external or unrelated routes", () => {
@@ -36,4 +36,10 @@ test("business-local dates differ from UTC and repeated DST slots have different
   assert.equal(addDays("2026-12-31", 1), "2027-01-01");
   assert.equal(slotTime("2026-11-01T06:30:00Z", "America/Chicago"), "1:30 AM CDT");
   assert.equal(slotTime("2026-11-01T07:30:00Z", "America/Chicago"), "1:30 AM CST");
+});
+
+test("policy deadlines use elapsed hours and display the appointment timezone across daylight saving", () => {
+  const [deadline] = policyDeadlines({ cancellation_hours:24 }, "2026-11-01T18:00:00Z", "America/Chicago");
+  assert.equal(deadline.label, "Cancellation cutoff");
+  assert.match(deadline.time, /Oct 31.*1:00 PM CDT/);
 });

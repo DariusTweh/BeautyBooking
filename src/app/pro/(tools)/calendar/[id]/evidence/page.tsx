@@ -28,10 +28,11 @@ export default async function AppointmentEvidence({ params }: { params: Promise<
   const { id } = await params;
   const { request, accepted, quotes, events, guidance } = await bookingDetails(id, true);
   const { client } = await requireIdentity();
-  const [trust, result, directory] = await Promise.all([
+  const [trust, result, directory, policyEvidence] = await Promise.all([
     readTrust("booking", id), client.rpc("read_booking_evidence", { wanted: id }),
     client.from("stylist_clients").select("id,name,booking_customer_id").eq("business_id", request.business_id)
       .or(`booking_customer_id.is.null,booking_customer_id.eq.${request.customer_id}`).order("name").limit(200),
+    client.rpc("booking_policy_evidence",{wanted:id}),
   ]);
   const linked = directory.data?.find(record => record.booking_customer_id === request.customer_id);
   if (result.error) throw new Error("Couldn't load appointment evidence.");
@@ -65,6 +66,11 @@ export default async function AppointmentEvidence({ params }: { params: Promise<
     </section>
     <section className="fv-card fv-stack">
       <h2>Appointment timeline</h2>
+      {Array.isArray(policyEvidence.data) && policyEvidence.data.map((entry,index)=>{
+        if (!entry || typeof entry!=="object" || Array.isArray(entry) || typeof entry.acceptedAt!=="string") return null;
+        const policy=entry.policy && typeof entry.policy==="object" && !Array.isArray(entry.policy) ? entry.policy : null;
+        return <p key={index}>Policy accepted {displayTime(entry.acceptedAt)}{policy?.business_policy_version ? ` · Business version ${policy.business_policy_version}` : ""}{policy?.service_policy_version ? ` · Service version ${policy.service_policy_version}` : ""}</p>;
+      })}
       <ul className="fv-records">{events.map(event => <li key={event.id}>
         <span>{event.kind === "no_show" ? "Stylist reported a no-show" : humanize(event.kind)}</span><span>{displayTime(event.created_at)}</span>
       </li>)}</ul>

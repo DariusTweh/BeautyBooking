@@ -11,7 +11,7 @@ import { BookingTrustPanel } from "./trust-panels";
 import Form from "next/form";
 import Link from "next/link";
 import { bookingDetails, bookingStatus, statusLabels } from "@/lib/bookings";
-import { addDays, bookingTime, clientReference, localDate, schedulingTerms } from "@/lib/booking-format";
+import { addDays, bookingTime, clientReference, localDate, policyDeadlines, schedulingTerms } from "@/lib/booking-format";
 import { bookingDate, minutesInput } from "@/lib/booking-validation";
 import type { Tables } from "@/lib/database.types";
 import { duration, money } from "@/lib/format";
@@ -37,6 +37,7 @@ const eventLabels = {
 
 function QuoteSummary({ quote, sandbox, guidance }: { quote: Tables<"booking_quotes">; sandbox: boolean; guidance?: unknown }) {
   const instructions = guidanceLines(guidance);
+  const deadlines = policyDeadlines(guidance, quote.starts_at, quote.timezone);
   const addOns = Array.isArray(quote.selected_add_ons)
     ? quote.selected_add_ons.flatMap(item => item && typeof item === "object" && !Array.isArray(item)
       && typeof item.name === "string" && typeof item.cents === "number" ? [{ name:item.name, cents:item.cents }] : [])
@@ -52,6 +53,7 @@ function QuoteSummary({ quote, sandbox, guidance }: { quote: Tables<"booking_quo
       <p><strong>Cancellation terms</strong></p>
       <p>{sandbox ? sandboxCancellation : quote.cancellation_terms}</p>
       {instructions.length > 0 && <ul>{instructions.map((line, index) => <li key={index}>{line}</li>)}</ul>}
+      {!!deadlines.length && <dl>{deadlines.map(item=><div key={item.label}><dt>{item.label}</dt><dd>{item.time}</dd></div>)}</dl>}
       {quote.share_address && <p className="small">The professional shares the appointment address after confirmation.</p>}
     </div>
   </div>;

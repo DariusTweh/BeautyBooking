@@ -835,6 +835,17 @@ export type Database = {
         };
         Returns: undefined;
       };
+      get_visit_followups: { Args: Record<string,never>; Returns: boolean };
+      set_visit_followups: { Args: {enabled:boolean}; Returns: boolean };
+      welcome_reward_summary: { Args: Record<string,never>; Returns: Json };
+      customer_favorite_stylists: { Args: Record<string,never>; Returns: {slug:string;name:string}[] };
+      set_favorite_stylist: { Args: { profile_slug:string; favorite:boolean }; Returns: boolean };
+      customer_rebook_options: { Args: Record<string,never>; Returns: {booking:string;slug:string;service:string;addons:string[]}[] };
+      group_policy_evidence: { Args: { wanted: string }; Returns: Json };
+      booking_policy_evidence: { Args: { wanted: string }; Returns: Json };
+      stylist_policy_workspace: { Args: { service: string | null }; Returns: Json };
+      save_stylist_policy: { Args: { service: string | null; terms: Json; expected: number; publish: boolean }; Returns: string | null };
+      published_stylist_policy: { Args: { profile_slug: string; service: string | null }; Returns: Json };
       booking_service_modes: {
         Args: { wanted_slug: string; private_link: boolean };
         Returns: { id: string; mode: "request" | "instant" }[];
