@@ -327,11 +327,40 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
     await db.query("reset role");
     const roster=(await db.query("select id from group_ops.guests where event_id=$1 order by position",[event])).rows;
     await role(db,organizer);
-    const invite=(await command(db,"invite",{id:event,guest:roster[0].id,email:adult+"@group-v1.example.test"})).token;
+    const issueInvite = async (operation, email) => (await one(db, "select public.issue_group_email_invite($1) as invite",
+      [{ id:event, guest:roster[0].id, operation, email }])).invite;
+    const inviteOperation=id();
+    const inviteAddress=adult+"@group-v1.example.test";
+    const invite=(await issueInvite(inviteOperation,inviteAddress)).token;
+    await t.test("invite claim uses the intended address and a replacement cancels the original envelope", async()=>{
+      assert.equal((await issueInvite(inviteOperation,inviteAddress)).token,undefined);
+      await role(db,stranger);
+      await reject(db,()=>issueInvite(id(),"foreign@example.test"),"42501");
+      await role(db,organizer);
+      const replacement=id();
+      const newInvite=(await issueInvite(replacement,inviteAddress)).token;
+      assert.notEqual(newInvite,invite);
+      await db.query("reset role");
+      await db.query("update platform_ops.notification_outbox set created_at='1995-01-01' where dedupe_key=$1",
+        ["group-invitation:"+replacement]);
+      const claimed=(await db.query("select * from platform_ops.notification_claim(1)")).rows
+        .find(item=>item.purpose==="group_invitation" && item.payload.invite_token===newInvite);
+      assert.equal(claimed?.email,inviteAddress);
+      const old=await one(db,"select status,payload from platform_ops.notification_outbox where dedupe_key=$1",
+        ["group-invitation:"+inviteOperation]);
+      assert.deepEqual(old,{status:"cancelled",payload:{}});
+      assert.equal((await one(db,"select platform_ops.group_invitation_send_allowed($1,$2) as allowed",[claimed.id,inviteAddress])).allowed,true);
+      await db.query("select platform_ops.notification_mark_sent($1,'fixture-invite-provider')",[claimed.id]);
+      assert.equal((await one(db,"select count(*)::int as count from platform_ops.group_invitation_envelopes where outbox_id=$1",[claimed.id])).count,0);
+      await role(db,adult);
+      await reject(db,()=>command(db,"join",{token:invite}),"42501");
+      await role(db,organizer);
+    });
+    const activeInvite=(await issueInvite(id(),inviteAddress)).token;
     await role(db,stranger);
-    await reject(db,()=>command(db,"join",{token:invite}),"42501");
+    await reject(db,()=>command(db,"join",{token:activeInvite}),"42501");
     await role(db,adult);
-    await command(db,"join",{token:invite});
+    await command(db,"join",{token:activeInvite});
     await t.test("pending service selection follows the claimed place and is suppressed after selection",async()=>{
       await db.query("reset role");
       const pending=await one(db,`update platform_ops.notification_outbox set status='sending'
@@ -403,6 +432,47 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       for(const row of rows) assert.equal((await one(db,"select platform_ops.reminder_send_allowed($1) as allowed",[row.id])).allowed,false);
       await role(db,adult);
     });
+    await t.test("unopened group payment reminders use payer authority, deduplicate, and revalidate the schedule",async()=>{
+      await db.query("reset role");
+      await db.query("savepoint unopened_reminder");
+      try {
+        await db.query("update group_pay.plans set deadline=now()+interval '30 minutes' where quote_id=$1",[quote]);
+        const schedule=()=>db.query("select platform_ops.schedule_group_obligation_reminders()");
+        const notices=async()=> (await db.query(`select id,recipient,status from platform_ops.notification_outbox
+          where purpose='group_payment_obligation' and payload->>'quote_id'=$1`,[quote])).rows;
+        assert.equal((await one(db,"select count(*)::int as count from group_pay.checkouts where quote_id=$1",[quote])).count,0);
+        await schedule();
+        await schedule();
+        const initial=await notices();
+        assert.equal(initial.length,2);
+        assert.deepEqual(new Set(initial.map(row=>row.recipient)),new Set([adult,organizer]));
+        await db.query("update platform_ops.notification_outbox set status='sending' where id=any($1::uuid[])",[initial.map(row=>row.id)]);
+        const allowed=async notice=> (await one(db,"select platform_ops.group_obligation_send_allowed($1) as allowed",[notice.id])).allowed;
+        assert.equal(await allowed(initial[0]),true);
+        await db.query("update group_pay.plans set deadline=now()+interval '45 minutes' where quote_id=$1",[quote]);
+        for(const row of initial) assert.equal(await allowed(row),false);
+        await schedule();
+        const replacements=(await notices()).filter(row=>row.status==="queued");
+        assert.equal(replacements.length,2);
+        await db.query("update platform_ops.notification_outbox set status='sending' where id=any($1::uuid[])",[replacements.map(row=>row.id)]);
+        await db.query("update group_ops.events set status='cancelled' where id=$1",[event]);
+        for(const row of replacements) assert.equal(await allowed(row),false);
+      } finally {
+        await db.query("rollback to savepoint unopened_reminder");
+        await role(db,adult);
+      }
+    });
+    await t.test("accepted group protection history scopes evidence to the participant or representative", async()=>{
+      const history=async()=> (await one(db,"select public.group_accepted_policy_history($1) as rows",[event])).rows;
+      assert.deepEqual((await history()).map(row=>[row.guest,row.authority]),[[roster[0].id,"self"]]);
+      await role(db,organizer);
+      assert.deepEqual((await history()).map(row=>[row.guest,row.authority]),[[roster[1].id,"guardian"]]);
+      await role(db,stranger);
+      assert.deepEqual(await history(),[]);
+      await role(db,owner);
+      assert.equal((await history()).length,2);
+      await role(db,adult);
+    });
     await t.test("group policy snapshots distinguish guardian consent, participant acceptance and sponsorship",async()=>{
       const read=async()=> (await one(db,"select public.group_policy_evidence($1) as rows",[event])).rows;
       const [participant]=await read();
@@ -465,6 +535,29 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
         where payload->>'group_event_id'=$1 and purpose='confirmation'`,[event])).n,3);
       assert.equal((await one(db,`select count(*)::int as n from platform_ops.notification_outbox
         where payload->>'group_event_id'=$1 and payload->>'reminder_kind'='group_preparation'`,[event])).n,2);
+    });
+    await t.test("group chargeback download includes only the original payer’s charged places",async()=>{
+      const attempt=await one(db,`select c.id,c.cents from group_pay.charges c
+        join group_pay.checkouts k on k.id=c.checkout_id where k.quote_id=$1 and k.payer_id=$2`,[quote,adult]);
+      const dispute="dp_"+id().replaceAll("-","");
+      await db.query("insert into group_pay.disputes(id,charge_id,cents,status,reason,response_due_at) values($1,$2,$3,'needs_response','general',now()+interval '1 day')",
+        [dispute,attempt.id,attempt.cents]);
+      const evidence=async()=> (await one(db,"select public.export_chargeback_evidence($1) as packet",[dispute])).packet;
+      await role(db,adult);
+      await reject(db,evidence,"42501");
+      await role(db,finance);
+      const { record }=await one(db,"select public.favored_hq_operations('group',$1) as record",[event]);
+      assert.equal(record["captured cents"],10498);
+      assert.equal(record["refunded cents"],0);
+      const packet=await evidence();
+      assert.equal(packet.originalPayer,adult);
+      assert.equal(packet.merchant,merchant);
+      assert.equal(packet.originalQuote,quote);
+      assert.deepEqual(packet.places.map(place=>place.place),[roster[0].id]);
+      assert.ok(packet.places[0].policy);
+      assert.ok(packet.responseDueAt);
+      await db.query("reset role");
+      await db.query("delete from group_pay.disputes where id=$1",[dispute]);
     });
     await t.test("group reminders use frozen terms, each place's time and the consenting recipient",async()=>{
       const notices=(await db.query(`select o.recipient,o.payload->>'reminder_kind' as kind,
@@ -590,6 +683,19 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       await db.query(`select group_pay.complete_place_at($1,$2,i.ends_at+interval '1 second') from group_ops.quote_items i
         where i.quote_id=$3 and i.guest_id=$2`,[event,roster[1].id,quote]);
       assert.equal((await one(db,"select status from group_ops.events where id=$1",[event])).status,"completed");
+      await db.query("savepoint unopened_balance");
+      try {
+        await db.query("update group_pay.completions set completed_at=now()-interval '2 days' where event_id=$1",[event]);
+        await db.query("select platform_ops.schedule_group_obligation_reminders()");
+        const rows=(await db.query(`update platform_ops.notification_outbox set status='sending'
+          where purpose='group_payment_obligation' and payload->>'quote_id'=$1 and payload->>'phase'='balance'
+          returning id,recipient`,[quote])).rows;
+        assert.equal(rows.length,1);
+        assert.equal(rows[0].recipient,organizer);
+        assert.equal((await one(db,"select platform_ops.group_obligation_send_allowed($1) as allowed",[rows[0].id])).allowed,true);
+      } finally {
+        await db.query("rollback to savepoint unopened_balance");
+      }
       await role(db,organizer);
       const balance=(await one(db,"select public.group_payment_prepare($1,'balance') as value",[event])).value;
       assert.equal(balance.cents,4000);

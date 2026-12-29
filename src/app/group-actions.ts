@@ -124,14 +124,16 @@ export async function writeGroup(command: string,target: string,operation: strin
     payload.guest = guest.data;
     if (email.success) payload.email = email.data;
   }
-  const { data,error } = await client.rpc("group_write",{command,payload});
+  const { data,error } = command === "invite"
+    ? await client.rpc("issue_group_email_invite", { payload })
+    : await client.rpc("group_write", { command, payload });
   if (error?.code === "23P01") return { message: "That time overlaps another booking or falls outside business hours. Choose another start time." };
   if (error || !data || typeof data !== "object" || Array.isArray(data) || typeof data.id !== "string")
     return {message:"This change couldn’t be saved. Check the latest group status, dates, and guest details."};
   for (const path of ["/groups",`/groups/${data.id}`,"/pro/groups",`/pro/groups/${data.id}`,"/pro/calendar","/account"]) revalidatePath(path);
   if (command === "create" || command === "join") redirect(`/groups/${data.id}`);
   if (command === "invite") return typeof data.token === "string"
-    ? { message: "Copy this private link for the guest.", ok: true, invitePath: `/groups/join/${data.token}` }
+    ? { message: "Invitation queued. You can also copy the private link.", ok: true, invitePath: `/groups/join/${data.token}` }
     : {message:"Generate a fresh invite to get a new private link."};
   return {message:"Group booking updated.",ok:true};
 }

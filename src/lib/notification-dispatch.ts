@@ -74,6 +74,14 @@ export async function dispatchNotifications(limit = 25) {
           const eligibility = await pool.query<{ allowed: boolean }>("select platform_ops.reminder_send_allowed($1) as allowed", [row.id]);
           if (!eligibility.rows[0]?.allowed) continue;
         }
+        if (row.purpose === "group_invitation") {
+          const eligibility = await pool.query<{ allowed: boolean }>("select platform_ops.group_invitation_send_allowed($1,$2) as allowed", [row.id, row.email]);
+          if (!eligibility.rows[0]?.allowed) continue;
+        }
+        if (row.purpose === "group_payment_obligation") {
+          const eligibility = await pool.query<{ allowed: boolean }>("select platform_ops.group_obligation_send_allowed($1) as allowed", [row.id]);
+          if (!eligibility.rows[0]?.allowed) continue;
+        }
         if (staging && (row.channel !== "email" || row.email?.toLowerCase() !== inbox?.toLowerCase())) {
           await pool.query("select platform_ops.notification_suppress_staging($1,$2)", [row.id, row.attempts]);
           continue;

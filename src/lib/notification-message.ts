@@ -5,6 +5,17 @@ function htmlEscape(value: string) {
 }
 
 export function messageFor(row: { purpose: string; payload: Record<string, unknown> }, appOrigin: string) {
+  if (row.purpose === "group_invitation") {
+    const token = row.payload.invite_token;
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) throw new Error("Group invitation is unavailable.");
+    const url = new URL(`/groups/join/${token}`, appOrigin).href;
+    const instructions = "Sign in with the email address that received this invitation.";
+    return {
+      subject: "You’re invited to a Favored group appointment",
+      text: `${instructions} Open your invitation: ${url}`,
+      html: `<p>${instructions}</p><p><a href="${htmlEscape(url)}">Open your invitation</a></p>`,
+    };
+  }
   const names: Record<string, string> = {
     confirmation: "Booking confirmed",
     cancellation: "Booking cancellation update",
@@ -38,6 +49,15 @@ export function messageFor(row: { purpose: string; payload: Record<string, unkno
   const group = rowId.safeParse(row.payload.group_event_id);
   const destination = booking.success ? `/bookings/${booking.data}` : group.success ? `/groups/${group.data}` : null;
   const url = new URL(destination ?? "/", appOrigin).href;
+  if (row.purpose === "group_payment_obligation" && group.success) {
+    const phase = row.payload.phase === "balance" ? "balance" : "deposit";
+    const body = `You have a group appointment ${phase} to review. Sign in to check the amount and payment options.`;
+    return {
+      subject: `Group appointment ${phase} reminder`,
+      text: `${body} ${url}`,
+      html: `<p>${body}</p><p><a href="${htmlEscape(url)}">Review your payment</a></p>`,
+    };
+  }
   if (row.purpose === "appointment_reminder" && typeof row.payload.reminder_text === "string") {
     const body = row.payload.reminder_text;
     const optional = ["review", "rebooking", "rewards"].includes(String(row.payload.reminder_kind));
