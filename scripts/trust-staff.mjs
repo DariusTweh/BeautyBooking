@@ -4,8 +4,8 @@ import { Client } from "pg";
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 const [operation, account, role, reason] = process.argv.slice(2);
 if (!["grant","revoke"].includes(operation) || !/^[0-9a-f-]{36}$/i.test(account ?? "") ||
-    !["support","finance","verification","analyst"].includes(role) || !reason?.trim() || reason.length > 500) {
-  throw new Error("Usage: npm run trust:staff -- grant|revoke <confirmed-local-user-uuid> support|finance|verification|analyst '<reason>'");
+    !["support","finance","verification","analyst","legal_owner"].includes(role) || !reason?.trim() || reason.length > 500) {
+  throw new Error("Usage: npm run trust:staff -- grant|revoke <confirmed-local-user-uuid> support|finance|verification|analyst|legal_owner '<reason>'");
 }
 const url = new URL(process.env.PASS_A_TEST_DB_URL);
 if (url.protocol !== "postgresql:" || !["127.0.0.1","[::1]"].includes(url.hostname))

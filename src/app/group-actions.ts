@@ -1,5 +1,6 @@
 "use server";
 
+import { legalConsentMessage, recordLegalConsent } from "@/lib/legal-server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -115,6 +116,7 @@ export async function writeGroup(command: string,target: string,operation: strin
       }
     }
   }
+  if (command === "accept" && !await recordLegalConsent(client, "group", target, form)) return { message: legalConsentMessage };
   if (command === "accept" || command === "reject_offer") payload.quote = text(form,"quote");
   if (command === "guest_intake") payload.body = text(form,"body");
   if (command === "invite" || command === "revoke_invite") {

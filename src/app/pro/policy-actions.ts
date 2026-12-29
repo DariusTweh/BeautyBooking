@@ -16,9 +16,13 @@ export async function savePolicy(service: string | null, revision: number, publi
     for (const [key,label,limit,currency] of policyNumbers) {
       const value = String(form.get(key) ?? "").trim();
       if (!value) continue;
+
       const match=(currency ? /^([0-9]{1,6})(?:\.([0-9]{1,2}))?$/ : /^([0-9]{1,6})$/).exec(value);
       const amount=match ? currency ? Number(match[1])*100+Number((match[2]??"").padEnd(2,"0")) : Number(match[1]) : 0;
       if (amount<1 || amount>limit) return {message:`Enter a valid value for ${label.toLowerCase()}.`};
+      if (key === "cancellation_hours" && ![12, 24, 48, 72, 168].includes(amount)) {
+        return { message: "Choose 12, 24, 48, 72 or 168 hours for cancellation notice." };
+      }
       terms[key]=amount;
     }
     for (const [key] of policyChecks) {
@@ -32,7 +36,7 @@ export async function savePolicy(service: string | null, revision: number, publi
   }
   const {error}=await client.rpc("save_stylist_policy",{service,terms,expected:revision,publish});
   if (error) return {message:error.code==="40001" ? "Reload to see the latest draft." :
-    error.code==="22023" ? "Review the deposit, grace period and drop-off settings for conflicts." : "Policy could not be saved."};
+    error.code==="22023" ? "Review deposits, grace periods, drop-off settings and any unsupported fees in the saved draft." : "Policy could not be saved."};
   for (const path of ["/pro/setup","/pro/settings/policies","/p/[slug]","/book/[slug]"]) revalidatePath(path,path.includes("[") ? "page" : undefined);
   return {ok:true,message:publish ? "Policy version published for new quotes." : "Saved privately as a draft."};
 }

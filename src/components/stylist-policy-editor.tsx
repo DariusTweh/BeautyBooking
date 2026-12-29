@@ -19,15 +19,18 @@ export function StylistPolicyEditor({service,view}:{service:string|null;view:Jso
     ? {cancellation_hours:48,late_minutes:15,washed_hair:true,detangled:true,enabled:true} : published;
   const preview=guidanceLines(canUseTemplate && useTemplate ? current : effective);
   return <>
-    <p>Use the fields that apply to this scope. Blank service fields inherit published business defaults. Fixed deposits and percentages apply to new eligible direct-charge sandbox quotes. Late and rescheduling fees are disclosures for review.</p>
+    <p>Use the fields that apply to this scope. Blank service fields inherit published business defaults. Fixed deposits and percentages apply to new eligible direct-charge sandbox quotes. The default cancellation notice is 48 hours. Consider a deposit of around 20–30% and a 15-minute arrival grace period. Late fees are capped at 10% of service price or $25, whichever is less. Rescheduling carries the original fee. Applicable law, payment requirements and Favored protections take precedence over stylist policies.</p>
     {canUseTemplate && !useTemplate &&
       <button className="fv-action fv-action--secondary" type="button" onClick={()=>setUseTemplate(true)}>Use a preparation template</button>}
     <ActionForm key={`${revision}-${useTemplate}`} className="fv-stack" action={savePolicy.bind(null,service,revision,false)}>
       {(_,pending)=><>
         <div className="fv-form-grid">{policyNumbers.map(([field,label,max,currency])=><label className="fv-field" key={field}>
           {label}{currency ? " (USD)" : ""}
-          <input name={field} type="number" min={currency ? ".01" : "1"} max={currency ? max/100 : max} step={currency ? ".01" : "1"}
-            defaultValue={typeof current[field]==="number" ? currency ? (current[field]/100).toFixed(2) : current[field] : ""} />
+          {field === "cancellation_hours" ? <select name={field} defaultValue={String(current[field] ?? "")}>
+            <option value="">Use default or inherit</option>
+            {[12, 24, 48, 72, 168].map(hours => <option key={hours} value={hours}>{hours === 168 ? "Seven days" : `${hours} hours`}</option>)}
+          </select> : <input name={field} type="number" min={currency ? ".01" : "1"} max={currency ? max/100 : max} step={currency ? ".01" : "1"}
+            defaultValue={typeof current[field]==="number" ? currency ? (current[field]/100).toFixed(2) : current[field] : ""} />}
         </label>)}</div>
         <div className="fv-form-grid">{policyChecks.map(([field,label])=><label className="fv-field" key={field}>
           {label}
@@ -36,6 +39,7 @@ export function StylistPolicyEditor({service,view}:{service:string|null;view:Jso
           </select>
         </label>)}</div>
         <details><summary>Instructions, exceptions and refund conditions</summary>
+          <p>Use these fields to explain your procedures. Additional charges require separate disclosure and authorization.</p>
           <div className="fv-stack">{policyText.map(([field,label])=><label className="fv-field" key={field}>{label}
             <textarea name={field} maxLength={500} rows={2} defaultValue={typeof current[field]==="string" ? current[field] : ""} />
           </label>)}</div>

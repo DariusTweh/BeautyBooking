@@ -1,5 +1,6 @@
 "use client";
 
+import { LegalConsent } from "@/components/legal-consent";
 import { useId } from "react";
 import { acceptBookingQuote, changeBooking, makeBookingRequest, offerBookingQuote, openInvitation } from "@/app/booking-actions";
 import { slotTime } from "@/lib/booking-format";
@@ -77,6 +78,7 @@ export function QuoteOfferForm({ request, quote, reschedule, mobile, duration, s
 export function AcceptQuoteForm({ request, quote, reschedule }: { request: string; quote: string; reschedule: boolean }) {
   return <ActionForm action={acceptBookingQuote.bind(null, request, quote)}>
     {(_, pending) => <>
+      <LegalConsent scope="individual" />
       <label className="fv-check"><input type="checkbox" name="quote-consent" required />I accept the appointment terms shown above.</label>
       <Submit pending={pending}>{reschedule ? "Accept alternate time" : "Accept quote and confirm"}</Submit>
     </>}

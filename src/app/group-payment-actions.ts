@@ -1,5 +1,6 @@
 "use server";
 
+import { legalConsentMessage, recordLegalConsent } from "@/lib/legal-server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -38,6 +39,7 @@ export async function authorizeGroupCoverage(id: string, guest: string, _: Actio
   const amount = String(form.get("sponsor-limit") ?? "").trim();
   const cents = amount ? price.safeParse(amount).data : null;
   if (amount && (cents == null || cents < 1 || cents > 5000)) return { message: "Enter a deposit amount up to $50.00." };
+  if (!await recordLegalConsent(client, "group-payment", id, form, guest)) return { message: legalConsentMessage };
   const { error } = form.get("direct-sponsorship") === "on"
     ? await client.rpc("group_payment_sponsor", { wanted:id,place:guest,principal:cents??null,
       cover_fee:form.get("sponsor-fee")==="on",cover_balance:form.get("sponsor-balance")==="on" })
@@ -52,6 +54,7 @@ export async function attestGroupAuthority(id: string, guest: string, _: ActionS
   if (!authority.success || form.get("authority-consent")!=="on" || !rowId.safeParse(id).success ||
       !rowId.safeParse(guest).success) return { message: "Confirm your authority for this participant." };
   const {client}=await requireIdentity();
+  if (!await recordLegalConsent(client, "guardian", id, form, guest, authority.data)) return { message: legalConsentMessage };
   const {error}=await client.rpc("group_payment_attest",{wanted:id,place:guest,authority:authority.data});
   if (error) return {message:"This participant’s authority could not be recorded."};
   refreshGroupViews(id);
@@ -63,6 +66,7 @@ export async function acceptGroupPlace(id: string, quote: string, guest: string,
     return {message:"Confirm the participant’s quote and cancellation terms."};
   }
   const {client}=await requireIdentity();
+  if (!await recordLegalConsent(client, "group", id, form, guest)) return { message: legalConsentMessage };
   const {error}=await client.rpc("group_payment_consent",{wanted:id,quote,place:guest});
   if (error) return {message:"This quote or participant’s authority has changed."};
   refreshGroupViews(id);
@@ -144,6 +148,7 @@ export async function openGroupCheckout(id: string, phase: string, _: ActionStat
   if (paymentCollectionSuspended()) return { message: "Payment collection is temporarily suspended by support." };
   const config = sandboxConfig();
   if (!config || (config.hosted && !config.direct)) return { message: "Stripe sandbox is unavailable." };
+  if (!await recordLegalConsent(client, "group-payment", id, form)) return { message: legalConsentMessage };
   let destination: string;
   try {
     const stripe = stripeClient(config);

@@ -1,5 +1,6 @@
 "use client";
 
+import { LegalConsent } from "@/components/legal-consent";
 import { advanceSetup, publishSetup } from "@/app/pro/actions";
 import { ActionForm, SelectField, Submit } from "./favored/forms-core";
 
@@ -16,6 +17,7 @@ export function SetupPublish({ visibility }: { visibility: string }) {
         <option value="public">Anyone with my link</option>
         <option value="invite_only">Clients I invite</option>
       </SelectField>
+      <LegalConsent scope="stylist" />
       <Submit pending={pending}>Publish booking page</Submit>
     </>}
   </ActionForm>;

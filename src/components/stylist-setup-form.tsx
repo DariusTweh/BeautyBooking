@@ -1,5 +1,6 @@
 "use client";
 
+import { LegalConsent } from "@/components/legal-consent";
 import { createStylistDraft } from "@/app/pro/actions";
 import type { ActionState } from "@/lib/action-state";
 import { useState } from "react";
@@ -45,6 +46,7 @@ export function StylistSetupForm({ timezones }: { timezones: string[] }) {
         {timezones.map((zone) => <option key={zone} value={zone}>{zone.replaceAll("_", " ")}</option>)}
       </SelectField>
       {suggested && zone !== suggested && <button type="button" className="fv-action fv-action--secondary" onClick={() => setZone(suggested)}>Use {suggested}</button>}
+      <LegalConsent scope="stylist" />
       <Submit pending={pending}>Open workspace</Submit>
     </>}
   </ActionForm>;

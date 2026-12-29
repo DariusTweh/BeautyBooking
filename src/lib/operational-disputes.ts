@@ -1,0 +1,15 @@
+export const disputeTopics = {
+  professional_cancellation: "Professional cancellation",
+  professional_no_show: "Professional no-show",
+  customer_no_show: "Customer no-show",
+  incorrect_late_fee: "Incorrect late fee",
+  unauthorized_charge: "Unauthorized charge",
+  duplicate_payment: "Duplicate payment",
+  service_not_delivered: "Service not delivered",
+  material_service_mismatch: "Material service mismatch",
+  ordinary_quality: "Service quality",
+  fraud: "Fraud",
+  safety: "Safety concern",
+  payment_discrepancy: "Payment discrepancy",
+  refund_discrepancy: "Refund discrepancy",
+};

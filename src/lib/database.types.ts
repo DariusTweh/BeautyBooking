@@ -707,6 +707,20 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      favored_v1_dispute: { Args: { command: string; wanted: string; payload?: Json }; Returns: Json }
+      favored_v1_recovery_preference: { Args: { wanted: string; enabled: boolean }; Returns: undefined }
+      favored_v1_reschedule: { Args: { wanted: string; starts: string; operation: string }; Returns: string }
+      favored_v1_reschedule_requests: { Args: { wanted: string }; Returns: Json }
+      favored_v1_decline_reschedule: { Args: { wanted: string; request_id: string }; Returns: undefined }
+      favored_v1_attest_adult: { Args: { attested: boolean }; Returns: undefined }
+      favored_v1_governance: { Args: { command: string; payload?: Json }; Returns: Json }
+      favored_v1_appointment: { Args: { wanted?: string; command: string; payload?: Json }; Returns: Json }
+      favored_v1_completion: { Args: { wanted: string; command: string; method?: string }; Returns: Json }
+      favored_v1_legal_contact: { Args: Record<never, never>; Returns: Json }
+      favored_request_account_deletion: { Args: Record<never, never>; Returns: undefined }
+      favored_legal_public: { Args: { scope?: string }; Returns: Json }
+      favored_legal_accept: { Args: { scope: string; subject: string; versions: string[]; place?: string; authority?: string }; Returns: undefined }
+      favored_legal_staff: { Args: { command: string; payload?: Json }; Returns: Json }
       issue_group_email_invite: { Args: { payload: Json }; Returns: Json };
       group_accepted_policy_history: { Args: { wanted: string }; Returns: Json };
       report_appointment_late_fee: { Args: { wanted: string; operation: string; explanation: string }; Returns: string };

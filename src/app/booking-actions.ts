@@ -1,5 +1,6 @@
 "use server";
 
+import { legalConsentMessage, recordLegalConsent } from "@/lib/legal-server";
 import { wakeBookingWorkers } from "@/lib/booking-background";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -96,6 +97,7 @@ export async function startInstantBooking(
   }
   const pilot = await enforcePilotBooking(client,pageSlug,false);
   if (!pilot.ok) return {message:pilot.message};
+  if (!await recordLegalConsent(client, "instant", requestKey, form)) return { message: legalConsentMessage };
   let destination: string;
   try {
     const config = sandboxConfig();
@@ -146,6 +148,7 @@ export async function acceptBookingQuote(id: string, quote: string, _: ActionSta
   if (form.get("quote-consent")!=="on") return {message:"Accept the terms shown with this quote."};
   const { client } = await requireIdentity();
   if (!rowId.safeParse(id).success || !rowId.safeParse(quote).success) return { message: "This quote is unavailable." };
+  if (!await recordLegalConsent(client, "individual", id, form)) return { message: legalConsentMessage };
   const { data, error } = await client.rpc("booking_quote_accept", { wanted: id, version_id: quote });
   if (error) return { message: "Couldn't confirm this appointment." };
   wakeBookingWorkers();

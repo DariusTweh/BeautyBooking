@@ -1,3 +1,8 @@
+import { writeDispute } from "@/app/operational-actions";
+import { disputeTopics } from "@/lib/operational-disputes";
+import { sessionClient } from "@/lib/supabase";
+import { policyObject } from "@/lib/stylist-policy";
+import { OperationalForm } from "./operational-forms";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { money } from "@/lib/format";
@@ -51,6 +56,13 @@ export async function BookingTrustPanel({ booking, canReportLateFee }: { booking
           <TrustText label="What happened?" />
         </TrustForm>
       </details>
+      <details><summary>Submit a structured dispute</summary>
+        <OperationalForm action={writeDispute.bind(null, booking, "submit", randomUUID())} label="Submit dispute">
+          <label className="fv-field">Category<select name="category">{Object.entries(disputeTopics).map(([key, label]) =>
+            <option key={key} value={key}>{label}</option>)}</select></label>
+          <label className="fv-field">Describe the dispute<textarea name="note" required rows={3} maxLength={2000} /></label>
+        </OperationalForm>
+      </details>
       {data.role === "customer" && canReportLateFee && <details><summary>Dispute a late fee</summary>
         <TrustForm command="late_fee" target={booking} operation={randomUUID()} submit="Request late fee review">
           <TextAreaField label="Tell us about the late fee" name="body" rows={3} required maxLength={2000} />
@@ -92,11 +104,29 @@ export function PublicTrustPanel({ profile }: { profile: TrustProfile | null }) 
   </>;
 }
 
-export function CasePanel({ detail, staff }: { detail: CaseDetail; staff?: boolean }) {
+export async function CasePanel({ detail, staff }: { detail: CaseDetail; staff?: boolean }) {
+  const { data } = await (await sessionClient()).rpc("favored_v1_dispute", { command: "read", wanted: detail.id });
+  const structured = policyObject(data ?? undefined);
+  const appeal = policyObject(structured.appeal);
+  const category = typeof structured.topic === "string" ? disputeTopics[structured.topic as keyof typeof disputeTopics] : undefined;
   const isOpen = detail.status !== "resolved" && detail.status !== "refunded";
   return <>
     <section className="panel stack">
       <h1>{caseLabels[detail.kind]}</h1>
+      {category && <p>{category}</p>}
+      {typeof structured.professional_response_by === "string" && <p>Initial response target · {trustTime(structured.professional_response_by)}</p>}
+      {!!appeal.reason && <p>Appeal · {String(appeal.reason)}</p>}
+      {!!appeal.decision && <p>Appeal decision · {String(appeal.decision)}</p>}
+      {!staff && !isOpen && !appeal.id && <details><summary>Request review of the decision</summary>
+        <OperationalForm action={writeDispute.bind(null, detail.id, "appeal", randomUUID())} label="Submit appeal">
+          <label className="fv-field">Reason<textarea name="note" required rows={3} maxLength={2000} /></label>
+        </OperationalForm>
+      </details>}
+      {staff && !!appeal.id && !appeal.decision && <details><summary>Review appeal</summary>
+        <OperationalForm action={writeDispute.bind(null, detail.id, "decide-appeal", randomUUID())} label="Record appeal decision">
+          <label className="fv-field">Decision and reason<textarea name="note" required rows={3} maxLength={2000} /></label>
+        </OperationalForm>
+      </details>}
       <p>{detail.businessName} · <strong>{trustLabel(detail.status)}</strong></p>
       {detail.outcome && <p>{trustLabel(detail.outcome)}</p>}
       <ol className="unlisted stack">{detail.events.map(event => <li key={event.id}>

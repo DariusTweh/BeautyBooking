@@ -56,6 +56,9 @@ async function sendSms(row: OutboxRow, env: ReturnType<typeof runtimeEnv>) {
 
 export async function dispatchNotifications(limit = 25) {
   const env = runtimeEnv();
+  if (env.FAVORED_NOTIFICATION_DISPATCH_PAUSED === "true") {
+    return { status: "paused" as const, dispatched: 0, message: "Notification dispatch is paused." };
+  }
   if (!env.F1_NOTIFICATION_DATABASE_URL || !env.RESEND_API_KEY || !env.EMAIL_FROM) {
     return { status: "unconfigured" as const, dispatched: 0, message: "Notification database, Resend key and sender are required." };
   }
@@ -66,12 +69,21 @@ export async function dispatchNotifications(limit = 25) {
   }
   const pool = createNotificationPool(env, 2);
   try {
+    await pool.query("select platform_ops.queue_v1_credential_reminders()");
     const { rows } = await pool.query<OutboxRow>("select * from platform_ops.notification_claim($1)", [Math.max(1, Math.min(limit, 100))]);
     let dispatched = 0;
     for (const row of rows) {
       try {
         if (row.purpose === "appointment_reminder") {
           const eligibility = await pool.query<{ allowed: boolean }>("select platform_ops.reminder_send_allowed($1) as allowed", [row.id]);
+          if (!eligibility.rows[0]?.allowed) continue;
+        }
+        if (row.payload.purpose === "slot_recovery") {
+          const eligibility = await pool.query<{ allowed: boolean }>("select platform_ops.v1_recovery_send_allowed($1) as allowed", [row.id]);
+          if (!eligibility.rows[0]?.allowed) continue;
+        }
+        if (row.payload.purpose === "credential_expiration") {
+          const eligibility = await pool.query<{ allowed: boolean }>("select platform_ops.v1_credential_send_allowed($1) as allowed", [row.id]);
           if (!eligibility.rows[0]?.allowed) continue;
         }
         if (row.purpose === "group_invitation") {

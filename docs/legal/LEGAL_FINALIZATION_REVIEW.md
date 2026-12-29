@@ -1,0 +1,13 @@
+# Legal finalization review
+
+The ten revised agreements reflect the approved business decisions and remain drafts pending publication authorization and legal review.
+
+- Timely cancellation returns the eligible deposit and affected Favored fee. Late cancellation and no-show apply the disclosed, paid and 50% limits. Estimates and refund obligations are separate from settlement.
+- Late fees require disclosure, evidence, grace, proceeding service and the opportunity to challenge. Collection authority remains open. First eligible rescheduling carries forward the fee and paid amounts. Recovery refunds are voluntary.
+- Eligible individual cash or external balances can qualify after final completion. Guardian eligibility follows the responsible adult. Groups use original participant fee allocations and are excluded from the welcome reward.
+- The Minnesota exemption is **§155A.28 subdivisions 2 and 5**. The older §155A.275 was repealed. Iowa continues to require registration for qualifying commercial braiding. Scope, venue and individual credentials require case-specific review. [Minnesota Revisor](https://www.revisor.mn.gov/statutes/2026/cite/155A.28), [2026 Session Laws ch. 119](https://www.revisor.mn.gov/laws/2026/0/Session+Law/Chapter/119/), [Iowa DIAL](https://dial.iowa.gov/licenses/barbering-cosmetology/natural-hair-braiding-registry)
+- Iowa includes barber and beauty services in taxable services. Minnesota identifies taxable and nontaxable salon services. The Favored fee, supplies, sourcing, nexus and collection party require a qualified determination. [Iowa DOR](https://revenue.iowa.gov/taxes/tax-guidance/sales-use-excise-tax/barber-and-cosmetology-arts), [Iowa facilitator guidance](https://revenue.iowa.gov/taxes/tax-guidance/sales-use-excise-tax/remote-sellers-marketplace-facilitators), [Minnesota DOR](https://www.revenue.state.mn.us/guide/barber-shop-salon-and-spa-services)
+- Record Nyoni’s registered name, form, address, jurisdiction, registration, contacts and payment-provider reference in HQ before scheduling any legal publication. A future Favored LLC transition requires separately approved terms and provider arrangements. Historical agreements remain linked to the original entity.
+- Confirm liability allocation, indemnity, governing law, venue and arbitration, and actual insurance and processor responsibilities. Confirm the applicable privacy, breach response, notices and retention obligations.
+
+See the [owner dependency register](OWNER_DECISIONS.md), [official sources](REGULATORY_SOURCES.md) and [state eligibility matrix](STATE_ELIGIBILITY_MATRIX.md).

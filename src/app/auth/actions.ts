@@ -1,5 +1,7 @@
 "use server";
 
+import { legalConsentMessage, readLegal } from "@/lib/legal-server";
+import { legalConsent } from "@/lib/legal";
 import { redirect } from "next/navigation";
 import { invalid, type ActionState } from "@/lib/action-state";
 import { consumeBookingContinuation, setBookingContinuation } from "@/lib/booking-continuation";
@@ -26,11 +28,16 @@ export async function signUp(_: ActionState, form: FormData): Promise<ActionStat
   if (!input.success) return invalid(input.error);
   const client = await sessionClient();
   const stylist = form.get("intent") === "stylist";
+  if (form.get("adult-consent") !== "on") return { message: "Confirm you are at least 18 years old to create an account." };
+  const versions = legalConsent(form);
+  const agreements = await readLegal("registration");
+  if (!versions || !agreements || agreements.length !== versions.length ||
+      agreements.some(agreement => !versions.includes(agreement.id))) return { message: legalConsentMessage };
   const { data, error } = await client.auth.signUp({
     ...input.data,
     // This metadata is a navigation preference for email confirmation on another device.
     // Access to professional records still comes from the session and business ownership.
-    ...(stylist && { options: { data: { signup_intent: "stylist" } } }),
+    options: { data: { ...(stylist && { signup_intent: "stylist" }), legal_versions: versions, favored_adult: true } },
   });
   if (error) return { message: "Couldn't create an account. Try again in a moment." };
   if (data.session) redirect((await consumeBookingContinuation()) ?? (stylist ? "/pro/setup" : "/account"));

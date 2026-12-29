@@ -3,9 +3,10 @@ import { money } from "./format";
 
 export const policyNumbers = [
   ["deposit_cents","Fixed deposit",999999,true], ["deposit_percent","Deposit percentage",100,false],
+  ["deposit_forfeiture_cents","Disclosed maximum deposit forfeiture",999999,true],
   ["cancellation_hours","Cancellation notice (hours)",168,false], ["reschedule_hours","Rescheduling notice (hours)",168,false],
-  ["reschedule_fee_cents","Rescheduling fee",999999,true], ["late_minutes","Late arrival grace period (minutes)",120,false],
-  ["late_fee_cents","Late arrival fee",999999,true], ["late_cancel_minutes","Late cancellation threshold (minutes)",240,false],
+  ["late_minutes","Late arrival grace period (minutes)",120,false],
+  ["late_fee_cents","Late arrival fee",2500,true], ["late_cancel_minutes","Late cancellation threshold (minutes)",240,false],
   ["dropoff_hours","Hair or wig drop-off lead time (hours)",168,false], ["minimum_hair_inches","Minimum hair length (inches)",80,false],
   ["rebook_days","Suggested rebooking interval (days)",365,false],
 ] as const;

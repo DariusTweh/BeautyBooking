@@ -1,3 +1,5 @@
+import { AccountDeletionForm, AdultAttestationForm } from "@/components/operational-forms";
+import "@/components/favored/workspace.css";
 import { updateVisitFollowups } from "@/app/favorite-actions";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -82,6 +84,15 @@ export default async function Account({ searchParams }: { searchParams: Promise<
           <p className="capitalize">{item.status} · {bookingTime(item.activity_at, "UTC")}</p>
         </li>)}</ul>
       </section>}
+      <details className="rounded-md border border-line p-5 md:p-7">
+        <summary>Age eligibility</summary>
+        <AdultAttestationForm />
+      </details>
+      <details className="rounded-md border border-line p-5 md:p-7">
+        <summary>Account deletion</summary>
+        <p className="my-3">Records needed for appointments, refunds, disputes or legal obligations remain available during review.</p>
+        <AccountDeletionForm />
+      </details>
       <section id="email-preferences" className="rounded-md border border-line p-5 md:p-7">
         <h2 className="text-xl">After-visit email preferences</h2>
         <form action={updateVisitFollowups} className="flex flex-col items-start gap-3">

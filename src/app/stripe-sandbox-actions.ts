@@ -1,5 +1,6 @@
 "use server";
 
+import { legalConsentMessage, recordLegalConsent } from "@/lib/legal-server";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
@@ -16,13 +17,14 @@ import { one, sandboxDb } from "@/lib/stripe-sandbox/store";
 import { paymentCollectionSuspended } from "@/lib/pilot";
 
 export async function openSandboxCheckout(booking: string, quote: string, phase: string, _: ActionState, form: FormData): Promise<ActionState> {
-  const { userId } = await requireIdentity();
+  const { client, userId } = await requireIdentity();
   if (paymentCollectionSuspended()) return { message: "Payment collection is temporarily suspended by support." };
   if (form.has("reward") || form.has("reward_method")) return { message: "Reward redemption is unavailable." };
   const installment = z.enum(["deposit","balance"]).safeParse(phase);
   if (!rowId.safeParse(booking).success || !rowId.safeParse(quote).success || !installment.success || form.get("sandbox-consent") !== "on") {
     return { message: "Confirm the sandbox amount and terms before opening checkout." };
   }
+  if (!await recordLegalConsent(client, "individual-payment", booking, form)) return { message: legalConsentMessage };
   let destination: string;
   try {
     const config = sandboxConfig();
@@ -53,11 +55,12 @@ export async function openSandboxCheckout(booking: string, quote: string, phase:
 }
 
 export async function openSandboxRecoveryCheckout(booking: string, quote: string, _: ActionState, form: FormData): Promise<ActionState> {
-  const { userId } = await requireIdentity();
+  const { client, userId } = await requireIdentity();
   if (paymentCollectionSuspended()) return { message: "Payment collection is temporarily suspended by support." };
   if (!rowId.safeParse(booking).success || !rowId.safeParse(quote).success || form.get("sandbox-consent") !== "on") {
     return { message: "Confirm the sandbox recovery amount and terms before opening checkout." };
   }
+  if (!await recordLegalConsent(client, "individual-payment", booking, form)) return { message: legalConsentMessage };
   let destination: string;
   try {
     const config = sandboxConfig();

@@ -1,5 +1,6 @@
 "use client";
 
+import { LegalConsent } from "@/components/legal-consent";
 import { openSandboxCheckout, openSandboxRecoveryCheckout } from "@/app/stripe-sandbox-actions";
 import { ActionForm } from "./forms";
 import { Button } from "./aveeya/Button";
@@ -8,6 +9,7 @@ export function SandboxCheckoutForm({ booking, quote, balance, total, recovery =
   const action = recovery ? openSandboxRecoveryCheckout.bind(null, booking, quote) : openSandboxCheckout.bind(null, booking, quote, balance ? "balance" : "deposit");
   return <ActionForm action={action}>
     {(_, pending) => <>
+      <LegalConsent scope="individual-payment" />
       <label className="check-label">
         <input className="size-[18px] shrink-0 accent-[var(--gray-950)]" type="checkbox" name="sandbox-consent" required />
         {balance ? `I accept this ${total} sandbox balance and the test refund terms.`

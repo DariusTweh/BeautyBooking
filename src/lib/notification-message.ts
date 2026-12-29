@@ -5,6 +5,21 @@ function htmlEscape(value: string) {
 }
 
 export function messageFor(row: { purpose: string; payload: Record<string, unknown> }, appOrigin: string) {
+  if (row.payload.purpose === "credential_expiration") {
+    const service = String(row.payload.service_name ?? "Your service");
+    const date = typeof row.payload.expires_at === "string" ? new Date(row.payload.expires_at) : null;
+    const due = date ? new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(date) : "soon";
+    const body = `Your eligibility review for ${service} expires ${due}. Open Favored to review your professional checks.`;
+    const target = new URL("/pro/trust", appOrigin).href;
+    return { subject: "Professional credential renewal", text: `${body} ${target}`,
+      html: `<p>${htmlEscape(body)}</p><p><a href="${htmlEscape(target)}">Professional checks</a></p>` };
+  }
+  if (row.payload.purpose === "slot_recovery") {
+    const inbox = new URL("/account", appOrigin).href;
+    const body = "A professional whose available-time alerts you requested has an opening. Review your appointments to check current availability.";
+    return { subject: "An appointment time is available", text: `${body} ${inbox}`,
+      html: `<p>${body}</p><p><a href="${htmlEscape(inbox)}">Your appointments</a></p>` };
+  }
   if (row.purpose === "group_invitation") {
     const token = row.payload.invite_token;
     if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) throw new Error("Group invitation is unavailable.");

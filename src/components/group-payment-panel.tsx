@@ -1,4 +1,6 @@
 "use client";
+
+import { LegalConsent } from "@/components/legal-consent";
 import { useState } from "react";
 import { money } from "@/lib/format";
 import type { GroupPayment } from "@/lib/group-payments";
@@ -98,6 +100,7 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
                 <option value="guardian">Authorized guardian</option>
               </select>
             </label>
+            <LegalConsent scope="guardian" />
             <label className="fv-check"><input type="checkbox" name="authority-consent" required/>I confirm I have authority to accept service terms for this participant.</label>
             <Submit pending={pending}>Record authority</Submit>
           </>}
@@ -105,6 +108,7 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
       </details>}
       {payment.direct && payment.quoteId && g.mayAccept && !g.accepted && <ActionForm action={acceptGroupPlace.bind(null,group.id,payment.quoteId,g.id)}>
         {(_,pending)=><>
+          <LegalConsent scope="group" />
           <label className="fv-check"><input type="checkbox" name="place-consent" required/>I accept this participant’s quoted service, appointment time, preparation instructions and cancellation terms.</label>
           <Submit pending={pending}>Accept quote for {g.name}</Submit>
         </>}
@@ -146,6 +150,7 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
             <label className="fv-check"><input type="checkbox" name="sponsor-fee" defaultChecked/>Include this participant’s share of the group fee</label>
             <label className="fv-check"><input type="checkbox" name="sponsor-balance"/>Offer to pay the final balance after service</label>
           </>}
+          <LegalConsent scope="group-payment" />
           <label className="fv-check"><input type="checkbox" name="coverage-consent" required/>
             I voluntarily agree to pay {g.name}’s outstanding deposit. I will confirm the exact amount in sandbox checkout.
           </label><Submit pending={pending}>Authorize shortfall coverage</Submit></>}
@@ -160,14 +165,16 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
       ["provisional","confirmed"].includes(payment.state) && <>
       <p>Checkout uses test cards only. Your guest details remain private from other guests.</p>
       {payment.state==="provisional" && <ActionForm action={openGroupCheckout.bind(null,group.id,"deposit")}>
-        {(_,pending)=><><label className="fv-check"><input type="checkbox" name="sandbox-consent" required/>
+        {(_,pending)=><><LegalConsent scope="group-payment" />
+          <label className="fv-check"><input type="checkbox" name="sandbox-consent" required/>
           I consent to my eligible deposit obligations and any allocated group booking fee in Stripe sandbox.
         </label><Submit pending={pending}>Open sandbox deposit checkout</Submit></>}
       </ActionForm>}
       {payment.state==="confirmed" && payment.guests.some(g=>g.completed && g.balancePaid<g.balance) &&
         <ActionForm action={openGroupCheckout.bind(null,group.id,"balance")}>
-          {(_,pending)=><><label className="fv-check"><input type="checkbox" name="sandbox-consent" required/>
-            I consent to my eligible final service balance in Stripe sandbox.
+          {(_,pending)=><><LegalConsent scope="group-payment" />
+            <label className="fv-check"><input type="checkbox" name="sandbox-consent" required/>
+              I consent to my eligible final service balance in Stripe sandbox.
           </label><Submit pending={pending}>Open sandbox balance checkout</Submit></>}
         </ActionForm>}
     </>}

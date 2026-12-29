@@ -1,5 +1,6 @@
 "use client";
 
+import { LegalConsent } from "@/components/legal-consent";
 import { useState } from "react";
 import { changePublication, deleteService, saveBusiness, savePrivateDetails, saveSalonLocation } from "@/app/pro/actions";
 import type { Tables } from "@/lib/database.types";
@@ -30,6 +31,7 @@ export function BusinessForm({ business, timezones }: { business: Tables<"busine
             <option value="marketplace_opt_in">Public profile listed in the professional directory</option>
           </SelectField>
           <p className="fv-muted fv-small">Invite-only profiles use private booking invitations.</p>
+          {!business && <LegalConsent scope="stylist" />}
           <Submit pending={pending}>{business ? "Save profile" : "Create draft"}</Submit>
         </>
       )}
@@ -40,7 +42,7 @@ export function BusinessForm({ business, timezones }: { business: Tables<"busine
 export function PublicationForm({ published }: { published: boolean }) {
   return (
     <ActionForm action={changePublication.bind(null, published ? "draft" : "published", undefined)}>
-      {(_, pending) => <Submit pending={pending} className={published ? "fv-action fv-action--secondary" : "fv-action"}>{published ? "Return to draft" : "Publish profile"}</Submit>}
+      {(_, pending) => <>{!published && <LegalConsent scope="stylist" />}<Submit pending={pending} className={published ? "fv-action fv-action--secondary" : "fv-action"}>{published ? "Return to draft" : "Publish profile"}</Submit></>}
     </ActionForm>
   );
 }

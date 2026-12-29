@@ -14,6 +14,7 @@ test("a new stylist can resume and publish through guided setup", async ({ page,
   await expect(page.getByRole("heading", { name: "Create your stylist account" })).toBeVisible();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("Pass-A-local-smoke-only!");
+  await page.getByLabel("I am at least 18 years old.").check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("status")).toContainText("Check your email");
   await page.goto(await confirmEmail(request, email));
@@ -103,7 +104,7 @@ test("a new stylist can resume and publish through guided setup", async ({ page,
     await signIn(second, email, "stylist");
     await expect(second).toHaveURL("/pro/setup");
     await expect(second.getByRole("heading", { name: "Booking policies" })).toBeVisible();
-    await second.getByLabel("Cancellation notice (hours)").fill("24");
+    await second.getByLabel("Cancellation notice (hours)").selectOption("24");
     await second.getByRole("button", { name: "Save policy draft" }).click();
     await second.getByLabel("I have reviewed the saved draft.").check();
     await second.getByRole("button", { name: "Publish policy" }).click();

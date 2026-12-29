@@ -66,6 +66,10 @@ export default async function StaffDashboard({ searchParams }: {
   return <div className="fv-group-workflow"><div className="fv-workflow fv-stack">
     <PageHeading title="Favored HQ" actions={<>
       <AveeyaAction href="/admin/operations" variant="secondary">Operations</AveeyaAction>
+      {roles.some(role => ["legal_owner", "verification", "support"].includes(role)) &&
+        <AveeyaAction href="/admin/governance" variant="secondary">Operational review</AveeyaAction>}
+      {(roles.includes("legal_owner") || roles.includes("support")) &&
+        <AveeyaAction href="/admin/legal" variant="secondary">Legal administration</AveeyaAction>}
       {(roles.includes("support") || roles.includes("verification")) &&
         <AveeyaAction href="/admin/directory" variant="secondary">Directory</AveeyaAction>}
     </>} />

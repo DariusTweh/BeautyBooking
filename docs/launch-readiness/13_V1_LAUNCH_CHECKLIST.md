@@ -128,3 +128,16 @@ For a new, disposable two-person cancellation only, Stripe’s documented availa
 - The extended signed-event, finance approval and merchant reconciliation fixtures are in `scripts/test-stripe-sandbox-db.mjs`.
 - Six additive migrations dated `20261228` add private group enrollment and allocation, durable sandbox merchant enrollment, scoped service selection, notification and Checkout guards, finance-reviewed group refunds, and completion authority. They were applied to loopback PostgreSQL only. No production deployment or live collection was performed during this pass.
 - Local branch `sandbox/favored-v1-group` holds schema checkpoints `ea31b70` and `9cdeb69`. Application changes remain in the tested workspace, which has pre-existing changes and diverges from the hosted release. This branch is a schema checkpoint.
+
+## Legal, trust and compliance V1
+
+- [ ] Resolve the [owner decisions](../legal/OWNER_DECISIONS.md), including entity and contact information, approved cancellation and refund treatment, insurance, age and retention.
+- [ ] Have the applicable tax, licensing, classification and funds-flow interpretations reviewed for the approved Iowa/Minnesota pilot. Document each approved service, jurisdiction, venue and authorization. Block unreviewed menu additions before commercial onboarding.
+- [ ] Verify the actual hosting and payment vendor disclosures, retention, rights request procedures, breach response and electronic notice rules. Configure and verify the legal and privacy inboxes.
+- [ ] Import reviewed legal text, grant authorized owner access, and test future publication, archive visibility and version-specific affirmative acceptance with test data.
+- [ ] Rehearse privacy intake, requests and appeals, chargeback evidence and merchant refund shortfalls. Confirm eligible fee reversal and original-payer handling.
+- [ ] Verify processor configuration and approval and obtain separate authorization before enabling commercial payments. Keep reward redemption disabled until settlement and refund handling are verified.
+
+Pass 2 uses the [approved policy decision matrix](../legal/APPROVED_POLICY_DECISION_MATRIX.md),
+[enforcement matrix](../legal/LEGAL_ENFORCEMENT_MATRIX.md) and [launch readiness checklist](../legal/FAVORED_V1_LAUNCH_READINESS.md)
+for current statuses and remaining gates.

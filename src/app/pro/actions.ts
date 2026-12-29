@@ -1,5 +1,6 @@
 "use server";
 
+import { legalConsentMessage, recordLegalConsent } from "@/lib/legal-server";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -15,6 +16,7 @@ export async function createStylistDraft(_: ActionState, form: FormData): Promis
   const input = stylistDraftInput.safeParse(Object.fromEntries(form));
   if (!input.success) return invalid(input.error);
 
+  if (!await recordLegalConsent(client, "stylist", userId, form)) return { message: legalConsentMessage };
   const { name } = input.data;
   const slugStem = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 44).replace(/^-|-$/g, "");
   const { error } = await client.from("businesses").insert({
@@ -53,6 +55,7 @@ export async function saveBusiness(_: ActionState, form: FormData): Promise<Acti
   });
   if (!input.success) return invalid(input.error);
 
+  if (!business && !await recordLegalConsent(client, "stylist", userId, form)) return { message: legalConsentMessage };
   if (business?.status === "suspended") return { message: "This profile is suspended." };
 
   const { timezone, ...profile } = input.data;
@@ -76,7 +79,7 @@ export async function saveBusiness(_: ActionState, form: FormData): Promise<Acti
 }
 
 export async function changePublication(
-  target: "draft" | "published", visibility?: "public" | "invite_only",
+  target: "draft" | "published", visibility?: "public" | "invite_only", _?: ActionState, form?: FormData,
 ): Promise<ActionState> {
   const { client, userId } = await requireIdentity();
   if (target !== "draft" && target !== "published") return { message: "Invalid publication status." };
@@ -86,6 +89,9 @@ export async function changePublication(
     if (business.setup_step !== 6) return { message: "Finish guided setup before publishing." };
     const issue = await setupIssue(business.id, 6);
     if (issue) return { message: issue };
+  }
+  if (target === "published" && !await recordLegalConsent(client, "stylist", userId, form ?? new FormData())) {
+    return { message: legalConsentMessage };
   }
   const previous = target === "published" ? "draft" : "published";
   const { data, error } = await client.from("businesses").update({ status: target, ...(visibility ? { visibility } : {}) })
@@ -383,7 +389,7 @@ export async function publishSetup(_: ActionState, form: FormData): Promise<Acti
   if (!visibility.success) return { message: "Choose who can open your booking page." };
   const business = await getOwnBusiness();
   if (business?.setup_step !== 6) return { message: "Finish guided setup before publishing." };
-  const result = await changePublication("published", visibility.data);
+  const result = await changePublication("published", visibility.data, undefined, form);
   if (result.ok) redirect("/pro");
   return result;
 }

@@ -1,4 +1,5 @@
 import { guidanceLines } from "@/lib/booking-guidance";
+import { LegalConsent } from "@/components/legal-consent";
 import type { Json } from "@/lib/database.types";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
@@ -103,6 +104,7 @@ function Roster({ group, sponsorIntent, references }: {group:GroupDetail; sponso
               <option value="guardian">Authorized guardian</option>
             </select>
           </label>
+          <LegalConsent scope="guardian" />
           <label className="fv-check"><input type="checkbox" name="authority-consent" required /> I have authority to accept service terms for this participant.</label>
         </GroupAmendmentForm>
       </details>}

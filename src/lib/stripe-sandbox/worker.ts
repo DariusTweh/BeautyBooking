@@ -372,6 +372,7 @@ export async function runSandboxTick(db: Client, stripe: Stripe, config: Sandbox
     if (directEventsOnly) return { busy: false, inbox, submitted };
     await queueCheckoutExpiryAndRefunds(db);
     await db.query("select group_pay.expire_deadlines()");
+    await db.query("select booking_engine.finalize_due_v1_completions()");
     await expireGroupSessions(db,stripe);
     await refreshGroupFunds(db,stripe,config);
     await refundLateGroupCaptures(db,stripe,config);

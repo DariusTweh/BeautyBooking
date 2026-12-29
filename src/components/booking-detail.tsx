@@ -19,6 +19,8 @@ import type { Tables } from "@/lib/database.types";
 import { duration, money } from "@/lib/format";
 import { sessionClient } from "@/lib/supabase";
 import { loadSandboxBooking, SandboxBookingPanel } from "./sandbox-booking";
+import { OperationalAppointment } from "./operational-appointment";
+import { policyObject } from "@/lib/stylist-policy";
 import { AcceptQuoteForm, BookingCommand, QuoteOfferForm } from "./booking-forms";
 
 const eventLabels = {
@@ -117,6 +119,13 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
   id: string; professional: boolean; verifyingPayment?: boolean; inDrawer?: boolean; search?: { date?: string; duration?: string };
 }) {
   const detail = await bookingDetails(id, professional);
+  const client = await sessionClient();
+  const [operational, completion, reschedules] = await Promise.all([
+    client.rpc("favored_v1_appointment", { wanted: id, command: "read" }),
+    client.rpc("favored_v1_completion", { wanted: id, command: "read" }),
+    client.rpc("favored_v1_reschedule_requests", { wanted: id }),
+  ]);
+  const newTerms = !!policyObject(policyObject(operational.data ?? undefined).terms).quote_id;
   const { request, confirmed, accepted, pending, quotes, events, address } = detail;
   const now = Date.now();
   const status = bookingStatus(request, pending, now);
@@ -201,7 +210,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
     {professional && detail.owner && detail.owner.status !== "suspended" && ((status === "confirmed" && started) || status === "in_progress") &&
       <section className="panel stack"><h2>Next action</h2>
         {status === "confirmed" && <BookingCommand id={id} command="start" label="Mark in progress" />}
-        {status === "confirmed" && ended &&
+        {status === "confirmed" && ended && !newTerms &&
           <details><summary>Mark no-show</summary><BookingCommand id={id} command="no_show" label="Confirm no-show" reason /></details>}
         {status === "in_progress" && <BookingCommand id={id} command="complete" label="Mark completed" />}
       </section>}
@@ -233,6 +242,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
         </li>)}
       </ol>
     </section>
+    {operational.data && <OperationalAppointment id={id} data={operational.data} completion={completion.data ?? undefined} reschedules={reschedules.data ?? undefined} timezone={request.timezone} />}
     <BookingTrustPanel booking={id} canReportLateFee={!!confirmed} />
   </>;
 }

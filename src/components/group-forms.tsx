@@ -1,5 +1,6 @@
 "use client";
 
+import { LegalConsent } from "@/components/legal-consent";
 import { startTransition, useActionState, useRef, useState, type ReactNode } from "react";
 import { writeGroup } from "@/app/group-actions";
 import type { GroupDetail, GroupGuest, GroupService } from "@/lib/group-booking";
@@ -20,6 +21,7 @@ export function GroupActionForm({ command,target,operation,label,children,timezo
     startTransition(() => action(data));
   }}>
     {children}
+    {command === "accept" && <LegalConsent scope="group" />}
     <button className="fv-action fv-action--secondary" disabled={pending}>{pending ? "Saving…" : label}</button>
     {state.message && <p role="status" className={state.ok ? "fv-feedback" : "fv-feedback fv-error"}>{state.message}</p>}
     {state.suggested?.length && timezone ? <ul className="fv-unlisted fv-stack">
