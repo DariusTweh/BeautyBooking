@@ -217,10 +217,11 @@ function ManagerDashboard({ group,payment,sponsorIntent,references }: {group: Gr
 
 export async function GroupDashboard({ group,payment }: {group: GroupDetail | GroupGuestDetail;payment:GroupPayment}) {
   const {client}=await requireIdentity();
-  const [referenceResult,sponsorResult,policyResult]=await Promise.all([
+  const [referenceResult,sponsorResult,policyResult,historyResult]=await Promise.all([
     client.rpc("group_reference_options",{wanted:group.id}),
     group.role==="organizer" ? client.rpc("group_read_sponsorship_intent",{wanted:group.id}) : null,
     client.rpc("group_policy_evidence",{wanted:group.id}),
+    client.rpc("group_accepted_policy_history",{wanted:group.id}),
   ]);
   const sponsorIntent=sponsorResult?.data ?? [];
   const references=(referenceResult.data ?? []) as GroupReferenceSlot[];
@@ -242,6 +243,22 @@ export async function GroupDashboard({ group,payment }: {group: GroupDetail | Gr
           <dt>{deadline.label}</dt><dd>{deadline.time}</dd>
         </div>)}</dl>}
       </details>)}
+    </section>}
+    {Array.isArray(historyResult.data) && historyResult.data.length > 0 && <section className="fv-card fv-stack">
+      <h2>Accepted group terms</h2>
+      {(historyResult.data as {guest:string;name:string;quote:string;version:number;acceptedAt:string;starts:string;authority:string;
+        policy:Json;current:boolean;cancelledAt:string|null;notifications:{status:string;type:string|null;at:string}[]}[]).map(place =>
+        <details key={`${place.guest}:${place.quote}`}>
+          <summary>{place.name} · Quote {place.version} · {place.current ? "Current" : "Previous"}</summary>
+          <p>{bookingTime(place.starts,group.timezone)} · Accepted {bookingTime(place.acceptedAt,group.timezone)}
+            {place.authority === "guardian" && " by recorded guardian"}</p>
+          {place.cancelledAt && <p>Cancellation requested {bookingTime(place.cancelledAt,group.timezone)}</p>}
+          <ul>{guidanceLines(place.policy).map(line => <li key={line}>{line}</li>)}</ul>
+          <dl>{policyDeadlines(place.policy,place.starts,group.timezone).map(deadline =>
+            <div key={deadline.label}><dt>{deadline.label}</dt><dd>{deadline.time}</dd></div>)}</dl>
+          {!!place.notifications.length && <ul className="fv-records">{place.notifications.map((notice, index) =>
+            <li key={index}>{notice.type?.replaceAll("_", " ") ?? "Appointment email"} · {notice.status} · {bookingTime(notice.at,group.timezone)}</li>)}</ul>}
+        </details>)}
     </section>}
     <GroupPaymentPanel group={{id:group.id,role:group.role,cancelled:group.status==="cancelled"}} payment={payment}/>
     {!!references.length && <section className="fv-card fv-stack">

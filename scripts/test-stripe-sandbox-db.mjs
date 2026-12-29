@@ -486,6 +486,28 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
         select account_id,transaction_id from stripe_sandbox.journal where account_id in ($1,$2)
         group by account_id,transaction_id having sum(cents)<>0) bad`, [config.platform, fake.account]), { groups: 0 });
     });
+    await t.test("late fee review creates an assigned, audited finance case without changing the charge", async () => {
+      const operation=randomUUID();
+      const report=async()=> (await one(db,"select public.report_appointment_late_fee($1,$2,'Review the late fee on this appointment') as id",[paid.id,operation])).id;
+      await actor(owner);
+      await deny(report,{code:"42501"});
+      await actor(customer);
+      const caseId=await report();
+      assert.equal(await report(),caseId);
+      const work=async (command,value="") => (await one(db,"select public.favored_hq_case_work($1,$2,$3,$4) as item",
+        [caseId,randomUUID(),command,value])).item;
+      await deny(()=>work("read"),{code:"42501"});
+      await actor(finance);
+      assert.equal((await work("read")).topic,"late_fee");
+      assert.equal((await work("assign")).mine,true);
+      assert.equal((await work("priority","urgent")).priority,"urgent");
+      assert.equal((await work("note","Confirm the provider amount before any decision")).notes.length,1);
+      assert.equal((await work("unassign")).assigned,false);
+      await admin();
+      assert.equal((await one(db,"select count(*)::int as count from trust_ops.audit where subject=$1 and action like 'case_%'",[caseId])).count,4);
+      await worker();
+    });
+
     await t.test("direct installments reconcile merchant cash and one platform fee after a lost Checkout response", async () => {
       const item = await booking(12, 25000);
       const merchant = `acct_Direct${item.id.replaceAll("-", "")}`;
@@ -577,8 +599,8 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
       assert.equal(deposit.amount_refunded, 0);
       fake.capacity.available = 5299;
 
-      const dispute = fake.put(fake.records.disputes, { id: "dp_" + deposit.id, livemode: false, charge: deposit.id,
-        amount: 5299, status: "needs_response", reason: "fraudulent",
+      const dispute = fake.put(fake.records.disputes, { id: "dp_" + randomUUID().replaceAll("-", ""), livemode: false, charge: deposit.id,
+        amount: 5299, status: "needs_response", reason: "fraudulent", evidence_details: { due_by: fake.now() + 86400 },
         balance_transactions: [fake.cash(deposit.id, -5299, 0, "adjustment")] });
       const fraudWarning = { id: "issfr_" + deposit.id, livemode: false, charge: deposit.id, fraud_type: "unauthorized_use_of_card",
         actionable: true, created: fake.now(), payment_intent: deposit.payment_intent };
@@ -592,6 +614,25 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
         [fraudWarning.id]);
       assert.deepEqual(warning, { owner_account_id: merchant, charge_id: deposit.id, actionable: true });
       await event("charge.dispute.created", dispute.id, merchant, true);
+      {
+        const exportEvidence = async () => (await one(db,"select public.export_chargeback_evidence($1) as evidence",[dispute.id])).evidence;
+        await actor(customer);
+        await deny(exportEvidence,{code:"42501"});
+        await actor(finance);
+        const { results }=await one(db,"select public.favored_hq_operations('dispute',$1) as results",[dispute.id]);
+        assert.equal(results[0].merchant,merchant);
+        const { record }=await one(db,"select public.favored_hq_operations('individual',$1) as record",[item.id]);
+        assert.equal(record["captured cents"],25299);
+        assert.equal(record["net platform fee cents"],299);
+        const evidence=await exportEvidence();
+        assert.equal(evidence.originalPayer,customer);
+        assert.equal(evidence.capturedCents,5299);
+        assert.equal(evidence.reason,"fraudulent");
+        assert.equal(new Date(evidence.responseDueAt).getTime(),dispute.evidence_details.due_by*1000);
+        await admin();
+        assert.equal((await one(db,"select count(*)::int as count from trust_ops.audit where action='chargeback_evidence_export' and subject=$1",[dispute.id])).count,1);
+        await worker();
+      }
       fraudWarning.actionable = false;
       await event("radar.early_fraud_warning.updated", fraudWarning.id, merchant, true);
       assert.equal((await one(db, "select actionable from stripe_sandbox.radar_warnings where id=$1", [fraudWarning.id])).actionable, false);

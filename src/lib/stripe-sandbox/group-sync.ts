@@ -116,9 +116,10 @@ export async function syncGroupEvent(db: Client, stripe: Stripe, config: Sandbox
     const chargeId=providerId(dispute.charge);
     if (!chargeId || !await one(db,`select 1 from group_pay.charges c join group_pay.checkouts k on k.id=c.checkout_id
       join group_ops.quotes q on q.id=k.quote_id where c.id=$1 and q.merchant_account_id is not distinct from $2`,[chargeId,merchant??null])) return;
-    await db.query(`insert into group_pay.disputes(id,charge_id,cents,status) values($1,$2,$3,$4)
-      on conflict(id) do update set status=excluded.status where group_pay.disputes.charge_id=excluded.charge_id and group_pay.disputes.cents=excluded.cents`,
-    [dispute.id,chargeId,dispute.amount,dispute.status]);
+    await db.query(`insert into group_pay.disputes(id,charge_id,cents,status,reason,response_due_at)
+      values($1,$2,$3,$4,$5,to_timestamp($6))
+      on conflict(id) do update set status=excluded.status,reason=excluded.reason,response_due_at=excluded.response_due_at where group_pay.disputes.charge_id=excluded.charge_id and group_pay.disputes.cents=excluded.cents`,
+    [dispute.id,chargeId,dispute.amount,dispute.status,dispute.reason,dispute.evidence_details?.due_by || null]);
     await db.query("update group_pay.charges set disputed_cents=$2 where id=$1",
       [chargeId,dispute.status==="won"?0:dispute.amount]);
     return;

@@ -233,6 +233,6 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
         </li>)}
       </ol>
     </section>
-    <BookingTrustPanel booking={id} />
+    <BookingTrustPanel booking={id} canReportLateFee={!!confirmed} />
   </>;
 }

@@ -208,10 +208,11 @@ async function syncDispute(db: Client, config: SandboxConfig, dispute: Stripe.Di
     where c.id=$1 and r.merchant_account_id is not distinct from $2`, [charge, merchant ?? null])) return;
   await atomic(db, async () => {
     for (const entry of dispute.balance_transactions) await storeCash(db, merchant ?? config.platform, entry);
-    const result = await db.query(`insert into stripe_sandbox.disputes values ($1,$2,$3,$4,$5)
-      on conflict(id) do update set status=excluded.status,reason=excluded.reason
+    const result = await db.query(`insert into stripe_sandbox.disputes(id,charge_id,amount,status,reason,response_due_at)
+      values ($1,$2,$3,$4,$5,to_timestamp($6))
+      on conflict(id) do update set status=excluded.status,reason=excluded.reason,response_due_at=excluded.response_due_at
       where stripe_sandbox.disputes.amount=excluded.amount and stripe_sandbox.disputes.charge_id=excluded.charge_id`,
-    [dispute.id, charge, dispute.amount, dispute.status, dispute.reason]);
+    [dispute.id, charge, dispute.amount, dispute.status, dispute.reason, dispute.evidence_details?.due_by || null]);
     if (!result.rowCount) throw new Error("Dispute allocation changed and needs review.");
   });
 }

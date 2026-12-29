@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { money } from "@/lib/format";
 import { caseLabels, checkKinds, checkLabels, readTrust, trustLabel, trustTime, type CaseDetail, type TimelineItem, type TrustProfile } from "@/lib/trust";
+import { TextAreaField } from "./favored/forms-core";
 import { TrustForm } from "./trust-form";
 
 export function TrustText({ label, max = 2000 }: { label: string; max?: number }) {
@@ -19,7 +20,7 @@ export function TrustTimeline({ items }: { items: TimelineItem[] }) {
   </details>;
 }
 
-export async function BookingTrustPanel({ booking }: { booking: string }) {
+export async function BookingTrustPanel({ booking, canReportLateFee }: { booking: string; canReportLateFee: boolean }) {
   const data = await readTrust("booking",booking);
   return <>
     <section className="panel stack">
@@ -50,6 +51,11 @@ export async function BookingTrustPanel({ booking }: { booking: string }) {
           <TrustText label="What happened?" />
         </TrustForm>
       </details>
+      {data.role === "customer" && canReportLateFee && <details><summary>Dispute a late fee</summary>
+        <TrustForm command="late_fee" target={booking} operation={randomUUID()} submit="Request late fee review">
+          <TextAreaField label="Tell us about the late fee" name="body" rows={3} required maxLength={2000} />
+        </TrustForm>
+      </details>}
     </section>
     <TrustTimeline items={data.timeline} />
     {data.canReview && <section className="panel stack">

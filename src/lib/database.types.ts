@@ -707,6 +707,9 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      group_accepted_policy_history: { Args: { wanted: string }; Returns: Json };
+      report_appointment_late_fee: { Args: { wanted: string; operation: string; explanation: string }; Returns: string };
+      export_chargeback_evidence: { Args: { reference: string }; Returns: Json };
       favored_hq_operations: { Args: { scope: string; search?: string; platform_account?: string }; Returns: Json };
       favored_hq_case_work: { Args: { wanted: string; operation: string; command: string; value: string }; Returns: Json };
       customer_reward_history: { Args: Record<string, never>; Returns: { id: string; booking: string; status: string; activity_at: string }[] };

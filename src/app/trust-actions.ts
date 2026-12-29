@@ -8,7 +8,7 @@ import type { Json } from "@/lib/database.types";
 import type { ActionState } from "@/lib/action-state";
 import { hasAllowedImageSignature, slug } from "@/lib/validation";
 
-const commands = z.enum(["message","review","report","impersonation","verification_request","verification_decide","case_evidence","case_decide","notice_read"]);
+const commands = z.enum(["message","review","report","late_fee","impersonation","verification_request","verification_decide","case_evidence","case_decide","notice_read"]);
 const field = (data: FormData, key: string) => {
   const value = data.get(key);
   return typeof value === "string" ? value.trim() : "";
@@ -35,7 +35,9 @@ export async function writeTrust(command: string, target: string, operation: str
     payload.mime = attachment.type;
     payload.content = Buffer.from(bytes).toString("base64");
   }
-  const { error } = await client.rpc("trust_write", { command, payload });
+  const { error } = command === "late_fee"
+    ? await client.rpc("report_appointment_late_fee", { wanted: target, operation, explanation: body })
+    : await client.rpc("trust_write", { command, payload });
   if (error) return { message: error.code === "23505" ? "This item was already submitted or has an open case."
     : error.code === "22023" ? "This action is unavailable for the current status or needs more information."
       : "Couldn't submit this request." };
