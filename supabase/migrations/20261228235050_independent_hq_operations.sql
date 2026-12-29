@@ -95,6 +95,23 @@ begin
         'Stripe events with failures',(select count(*) from stripe_sandbox.inbox where processed_at is null and last_error is not null),
         'Stripe jobs with failures',(select count(*) from stripe_sandbox.jobs where status='review' or last_error is not null),
         'finance executions failed',(select count(*) from platform_ops.finance_executions where status='failed')) end,
+      'failed_jobs',case when support or finance then coalesce((
+        select jsonb_agg(to_jsonb(job) order by job.activity_at desc) from (
+          select o.id::text as reference,'email or SMS' as source,o.purpose as operation,o.status,o.attempts,
+            o.updated_at as activity_at from platform_ops.notification_outbox o
+          where o.status='failed' or (o.status='sending' and o.updated_at<=now()-interval '10 minutes')
+          union all
+          select j.id::text,'Stripe sandbox',j.operation,j.status,j.attempts,coalesce(j.started_at,j.created_at)
+          from stripe_sandbox.jobs j where finance and (j.status='review' or j.last_error is not null)
+          union all
+          select i.id,'Stripe sandbox event',i.kind,'retry due',i.attempts,i.received_at
+          from stripe_sandbox.inbox i where finance and i.processed_at is null and i.last_error is not null
+          union all
+          select f.id::text,'finance execution',f.subject_kind,f.status,f.attempts,f.updated_at
+          from platform_ops.finance_executions f where finance and f.status='failed'
+          order by activity_at desc limit 20
+        ) job
+      ),'[]'::jsonb) end,
       'alerts',case when support or finance then coalesce((
         select jsonb_agg(to_jsonb(a) order by a.created_at desc) from (
           select severity,code,message,created_at from platform_ops.operational_alerts where status='open' order by created_at desc limit 20

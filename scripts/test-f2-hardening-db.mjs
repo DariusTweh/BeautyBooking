@@ -102,6 +102,7 @@ try {
     assert.ok((await health()).activation["business profiles"]>0);
     assert.equal(typeof (await health()).queues["unprocessed Stripe events"],"number");
     assert.equal((await health()).treasury,null);
+    assert.ok(Array.isArray((await health()).failed_jobs));
     await assert.rejects(db.query("select public.favored_hq_operations('dispute','dp_unknown')"), {code:"42501"});
     await db.query("rollback to savepoint unauthorized");
     await db.query("reset role");

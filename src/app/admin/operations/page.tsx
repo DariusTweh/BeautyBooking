@@ -29,6 +29,12 @@ export default async function OperationsPage() {
       <OperationalDetails record={report.queues} />
       {Array.isArray(report.alerts) && report.alerts.length > 0 ? report.alerts.map((alert, index) => <OperationalDetails key={index} record={alert} />)
         : <EmptyState>{report.queues ? "No open alerts." : "Worker figures are unavailable."}</EmptyState>}
+      {Array.isArray(report.failed_jobs) && report.failed_jobs.length > 0 && <details>
+        <summary>Jobs requiring attention</summary>
+        <ul className="fv-records">{report.failed_jobs.map((job, index) => <li key={index}>
+          <OperationalDetails record={job} />
+        </li>)}</ul>
+      </details>}
     </section>}
     {finance && <section className="fv-card">
       <SectionHeading title="Sandbox treasury and reward liabilities" />
