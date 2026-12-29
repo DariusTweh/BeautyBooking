@@ -38,7 +38,7 @@ The existing merchant's card availability was $41.49, with $970.91 pending. Stri
 
 - The reward fixture covers duplicate and conflicting events, insufficient settled funds, concurrent reservation locks, failed payments, abandoned attempts, late capture, supplement settlement, partial and full refund reversal, and loss of qualification. The price tests reconcile the two options to the same $47.99 customer charge and $50 deposit principal.
 - Targeted database checks passed 14 Stripe fixture tests and 24 group fixture tests. The group checks include unopened deposit and balance reminders, invitation replacement, cancellation and rescheduling, accepted policy access, and scoped chargeback packets. The four incremental migrations brought both local databases to 76 recorded migrations. The Storage-enabled stack passed the operations and private bucket checks.
-- Browser checks covered the HQ case workflow, populated and empty appointment lookup, and the organizer, stylist and invited participant journey. HQ screens were reviewed at 1440, 768 and 390 px. Payment and notification behavior used fixtures and loopback infrastructure. No provider transaction or Resend message was repeated for this pass.
+- Browser checks covered the HQ case workflow, populated and empty appointment lookup, and the organizer, stylist and invited participant journey. The HQ and local reward preview screens were reviewed at 1440, 768 and 390 px. The preview test toggled both funding options against an eligible fixture and confirmed no payment route was created. Payment and notification behavior used fixtures and loopback infrastructure. No provider transaction or Resend message was repeated for this pass.
 
 ## Stylist migration
 
