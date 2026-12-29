@@ -98,6 +98,15 @@ try {
     await db.query("reset role");
     await db.query("insert into trust_ops.staff(user_id,role) values($1,'support')", [staff.id]);
     await db.query("set local role authenticated");
+    const health=async()=> (await db.query("select public.favored_hq_operations('health') as value")).rows[0].value;
+    assert.ok((await health()).activation["business profiles"]>0);
+    assert.equal(typeof (await health()).queues["unprocessed Stripe events"],"number");
+    assert.equal((await health()).treasury,null);
+    await assert.rejects(db.query("select public.favored_hq_operations('dispute','dp_unknown')"), {code:"42501"});
+    await db.query("rollback to savepoint unauthorized");
+    await db.query("reset role");
+    await db.query("insert into trust_ops.staff(user_id,role) values($1,'support')", [staff.id]);
+    await db.query("set local role authenticated");
     const overview=async()=> (await db.query("select public.favored_hq_overview(30) as value")).rows[0].value;
     assert.equal((await overview()).sandbox_finance,null);
     const directory=(await db.query("select public.favored_hq_lookup('stylist','Desert Braid') as data")).rows[0].data;
@@ -111,6 +120,7 @@ try {
     await db.query("insert into trust_ops.staff(user_id,role) values($1,'finance')", [staff.id]);
     await db.query("set local role authenticated");
     assert.equal(typeof (await overview()).sandbox_finance.platform_fee_gross,"number");
+    assert.equal(typeof (await health()).treasury.fixture_cash_remaining,"number");
   } finally {
     await db.query("rollback");
   }

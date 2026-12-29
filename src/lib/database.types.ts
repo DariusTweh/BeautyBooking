@@ -707,6 +707,8 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      favored_hq_operations: { Args: { scope: string; search?: string; platform_account?: string }; Returns: Json };
+      favored_hq_case_work: { Args: { wanted: string; operation: string; command: string; value: string }; Returns: Json };
       customer_reward_history: { Args: Record<string, never>; Returns: { id: string; booking: string; status: string; activity_at: string }[] };
       appointment_notification_history: { Args: Record<never, never>; Returns: {
         id: string; purpose: string; status: string; activity_at: string; booking_id: string | null; group_id: string | null;

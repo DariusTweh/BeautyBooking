@@ -1,6 +1,7 @@
 import { AveeyaAction } from "@/components/favored/ui";
 import "@/components/favored/workspace.css";
 import { notFound } from "next/navigation";
+import { StaffCaseWork } from "@/components/staff-case-work";
 import { StaffAppointmentEvidence } from "@/components/staff-appointment-evidence";
 import { CasePanel } from "@/components/trust-panels";
 import { readTrust } from "@/lib/trust";
@@ -16,6 +17,7 @@ export default async function StaffCasePage({ params }: { params: Promise<{ id: 
   return <div className="fv-group-workflow"><div className="fv-workflow fv-stack">
     <div><AveeyaAction href="/admin" variant="secondary">Back to Favored HQ</AveeyaAction></div>
     <CasePanel detail={detail} staff />
+    <StaffCaseWork id={id} />
     {detail.booking && <StaffAppointmentEvidence id={detail.booking} />}
   </div></div>;
 }

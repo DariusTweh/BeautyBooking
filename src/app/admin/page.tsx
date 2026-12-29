@@ -64,8 +64,11 @@ export default async function StaffDashboard({ searchParams }: {
     id: string; event_id: string; subject_kind: string; requested_cents: number; reason: string; status: string; created_at: string;
   }[] : [];
   return <div className="fv-group-workflow"><div className="fv-workflow fv-stack">
-    <PageHeading title="Favored HQ" actions={(roles.includes("support") || roles.includes("verification")) &&
-      <AveeyaAction href="/admin/directory" variant="secondary">Directory</AveeyaAction>} />
+    <PageHeading title="Favored HQ" actions={<>
+      <AveeyaAction href="/admin/operations" variant="secondary">Operations</AveeyaAction>
+      {(roles.includes("support") || roles.includes("verification")) &&
+        <AveeyaAction href="/admin/directory" variant="secondary">Directory</AveeyaAction>}
+    </>} />
     <section className="fv-card fv-stack" aria-labelledby="hq-overview">
       <SectionHeading title="Overview" id="hq-overview" />
       <nav className="fv-actions" aria-label="Overview date range">
