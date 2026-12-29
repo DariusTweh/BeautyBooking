@@ -31,7 +31,7 @@ async function seedProfessional(email: string, slug: string) {
   } finally {await db.end();}
 }
 
-test("organizer, stylist and invited guest share a sequential group agreement without sharing other guests’ details", async ({browser,page:organizer,request})=>{
+test("organizer, stylist and invited guest share a sequential group agreement without sharing other guests’ details", async ({browser,page:organizer,request},info)=>{
   test.setTimeout(90000);
   const suffix=randomUUID().slice(0,8), slug=`event-studio-${suffix}`;
   const stylistEmail=`e1-stylist-${suffix}@example.test`, guestEmail=`e1-guest-${suffix}@example.test`;
@@ -78,8 +78,14 @@ test("organizer, stylist and invited guest share a sequential group agreement wi
     const roster=organizer.getByRole("heading",{name:"Requested participants"}).locator("..");
     const alex=roster.getByText("Alex · Beauty style",{exact:true}).locator("..");
     await alex.getByText("Invite this guest",{exact:true}).click();
+    for (const width of [1440,768,390]) {
+      await organizer.setViewportSize({width,height:900});
+      expect(await organizer.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await alex.screenshot({path:info.outputPath(`group-invite-${width}.png`),animations:"disabled"});
+    }
     await organizer.getByLabel("Confirmed email for Alex").fill(guestEmail);
     await organizer.getByRole("button",{name:"Create private invite"}).click();
+    await expect(organizer.getByText("Invitation queued.",{exact:false})).toBeVisible();
     const invite=await organizer.getByLabel("Private guest invite link").inputValue();
     await guest.goto(invite);
     await guest.getByRole("button",{name:"Join this group"}).click();
