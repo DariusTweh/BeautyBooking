@@ -198,7 +198,47 @@ try {
   assert.equal((await row("select qualifies from platform_ops.welcome_reward_progress where booking_id=$1",[complete.id])).qualifies,false);
   assert.equal((await row("select count(*) total from favored_legal.deletion_requests where account_id=$1",[customer])).total,"1");
   assert.equal((await row("select count(*) total from stripe_sandbox.jobs where input->>'charge' in (select charge_id from stripe_sandbox.v1_refund_obligations)")).total,"0");
-  console.log("Pass 2 SQL regression passed: entity publication, verified service and expiry, adult eligibility, cancellation and fee cents, idempotency, dispute scope, first free reschedule, consented recovery, no-show restrictions, studio blocks, credential reminders, cash completion, loyalty and deletion intake.");
+  await db.query("insert into group_pay.direct_merchants values($1,$2)",[business,merchant]);
+  await db.query("insert into trust_ops.staff values($1,'finance')",[reviewer]);
+  const groupDay = new Date(Date.now()+8*86400e3).toISOString().slice(0,10);
+  const groupCommand = async (command, payload) => (await row("select public.group_write($1,$2) response",
+    [command,{...payload,operation:randomUUID()}])).response;
+  await asUser(customer);
+  const group = await groupCommand("create",{slug:`pilot-${tag}`,private:false,title:"Synthetic two-person group",occasion:"family",
+    start:`${groupDay}T10:00`,guests:[{name:"Organizer",service},{name:"Guardian place",service}]});
+  await asUser(null);
+  const places = (await db.query("select id from group_ops.guests where event_id=$1 order by position",[group.id])).rows;
+  await asUser(professional);
+  const items=places.map((place,index)=>({guest:place.id,day:groupDay,time:index===0?"10:00":"12:00",
+    occurrence:"first",duration:60,buffer:10,labor:20000,materials:0}));
+  const {response: groupQuote} = await row("select public.group_schedule_quote($1,$2,1,$3,'Favored cancellation terms',true) response",
+    [group.id,randomUUID(),JSON.stringify(items)]);
+  await asUser(customer);
+  await groupCommand("accept",{id:group.id,quote:groupQuote.quote});
+  for (const [index, place] of places.entries()) {
+    await db.query("select public.group_payment_attest($1,$2,$3)",[group.id,place.id,index===0?"self":"guardian"]);
+    await db.query("select public.group_payment_consent($1,$2,$3)",[group.id,groupQuote.quote,place.id]);
+  }
+  const {response: groupCheckout}=await row("select public.group_payment_prepare($1,'deposit') response",[group.id]);
+  const provider=groupCheckout.id.replaceAll("-","");
+  await asUser(null);
+  await db.query("update group_pay.checkouts set state='open',session_id=$2 where id=$1",[groupCheckout.id,`cs_test_${provider}`]);
+  await row("select group_pay.apply_capture($1,$2,$3,$4,$5)",[groupCheckout.id,`cs_test_${provider}`,`pi_${provider}`,`ch_${provider}`,groupCheckout.cents]);
+  await asUser(customer);
+  await db.query("select public.group_cancel_represented_place($1,$2)",[group.id,places[1].id]);
+  await asUser(null);
+  const groupRefund=await row(`select basis.payer_id,basis.principal_refund,basis.fee_refund,j.id,j.finance_review_id,j.cents
+    from group_pay.v1_place_refund_basis basis join group_pay.refund_jobs j on j.id=basis.job_id where basis.guest_id=$1`,[places[1].id]);
+  assert.equal(groupRefund.payer_id,customer);
+  assert.equal(groupRefund.fee_refund,249);
+  assert.equal(groupRefund.cents,groupRefund.principal_refund+249);
+  assert.equal((await row("select requested from group_ops.guests where id=$1",[places[0].id])).requested,true);
+  await asUser(reviewer);
+  await row("select public.finance_review_decide($1,true,'Synthetic approved allocation')",[groupRefund.finance_review_id]);
+  await asUser(null);
+  assert.equal((await row("select group_pay.direct_refund_approved($1) as ready",[groupRefund.id])).ready,true);
+  assert.equal((await row("select count(*) total from group_pay.refunds where charge_id=$1",[`ch_${provider}`])).total,"0");
+  console.log("Pass 2 SQL regression passed: entity publication, verified service and expiry, adult eligibility, cancellation and fee cents, idempotency, dispute scope, first free reschedule, consented recovery, no-show restrictions, studio blocks, credential reminders, shared group refund allocation, cash completion, loyalty and deletion intake.");
 } finally {
   await db.query("rollback");
   await db.end();
