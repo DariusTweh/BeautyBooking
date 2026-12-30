@@ -40,8 +40,31 @@ export function sandboxConfig(env: Readonly<Record<string, string | undefined>> 
   const loopback = ["127.0.0.1", "[::1]"].includes(database.hostname);
   const ca = input.STRIPE_SANDBOX_DATABASE_CA ?? deployment.F1_NOTIFICATION_DATABASE_CA;
   if (hosted) {
-    assertStagingDatabase(database, productionSandbox ? "yexvdwjftmwnykexmgda" : deployment.FAVORED_STAGING_SUPABASE_REF!, "beauty_sandbox_worker");
     if (!ca) throw new Error("The hosted sandbox database requires a trusted CA.");
+    const project = productionSandbox ? "yexvdwjftmwnykexmgda" : deployment.FAVORED_STAGING_SUPABASE_REF!;
+    if (productionSandbox) {
+      // Normalize supported legacy URI spellings. The worker supplies its pinned CA
+      // and enforces certificate verification independently of the connection string.
+      if (database.protocol === "postgres:") database.protocol = "postgresql:";
+      if (!database.port && database.hostname.endsWith(".pooler.supabase.com")) database.port = "5432";
+      if (!database.pathname || database.pathname === "/") database.pathname = "/postgres";
+      const tls = database.searchParams.get("sslmode");
+      if (tls === "require" || tls === "verify-full") {
+        database.search = "";
+        database.searchParams.set("sslmode", "verify-full");
+      }
+    }
+    try {
+      assertStagingDatabase(database, project, "beauty_sandbox_worker");
+    } catch {
+      if (productionSandbox) {
+        const worker = ["beauty_sandbox_worker", `beauty_sandbox_worker.${project}`].includes(database.username);
+        const host = database.hostname === `db.${project}.supabase.co` ? "direct"
+          : database.hostname.endsWith(".pooler.supabase.com") ? "pooler" : "other";
+        throw new Error(`Invalid Favored sandbox worker URI (host: ${host}, worker: ${worker}, session port: ${!database.port || database.port === "5432"}, postgres database: ${database.pathname === "/postgres"}, TLS: ${database.searchParams.get("sslmode") === "verify-full"}).`);
+      }
+      throw new Error("Staging workers require dedicated logins on the pinned Supabase project over TLS.");
+    }
   } else if (database.protocol !== "postgresql:" || database.username !== "beauty_sandbox_worker" ||
       !database.password || !loopback || database.search || database.hash) {
     throw new Error("The local sandbox requires a dedicated Postgres worker login on loopback.");
