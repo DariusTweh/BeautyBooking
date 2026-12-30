@@ -227,6 +227,15 @@
 .fv-row { justify-content: space-between; }
 .fv-actions > *, .fv-row > * { min-width: 0; }
 .fv-back-link { display: inline-flex; width: fit-content; align-items: center; min-height: 44px; color: var(--fv-primary); font-size: 14px; }
+.fv-invoice-amounts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 8px 16px;
+}
+.fv-invoice-amounts > div { display: contents; }
+.fv-invoice-amounts dt { overflow-wrap: anywhere; }
+.fv-invoice-amounts dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.fv-invoice-subtotal { border-block-start: 1px solid var(--fv-border); padding-block-start: 10px; font-weight: 500; }
 .fv-card > .fv-card { padding: 15px; background: var(--fv-bg); }
 .fv-empty-panel { justify-content: space-between; flex-wrap: wrap; background: var(--fv-subtle); }
 .fv-records, .fv-unlisted { margin: 0; padding: 0; list-style: none; }

@@ -10,6 +10,7 @@ import { money } from "@/lib/format";
 import { InvoiceTimestamp } from "./invoice-timestamp";
 import { OperationalForm } from "./operational-forms";
 import { SandboxCheckoutForm } from "./sandbox-checkout-form";
+import { SandboxPaymentRefresh } from "./sandbox-payment-refresh";
 
 const labels: Record<string, string> = {
   proposed: "Awaiting your review",
@@ -51,17 +52,17 @@ function InvoiceSummary({ invoice, historical = false }: {
   invoice: AppointmentInvoice | AppointmentInvoice["history"][number]["invoice"];
   historical?: boolean;
 }) {
-  return <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2">
+  return <dl className="fv-invoice-amounts">
     <dt>{invoice.service_name} · Original agreed price</dt><dd>{money(invoice.original)}</dd>
-    {invoice.options.map((option, index) => <div className="contents" key={index}>
+    {invoice.options.map((option, index) => <div key={index}>
       <dt className="pl-3 text-sm">{option.name} (included)</dt><dd>{money(option.cents)}</dd>
     </div>)}
-    {historical && invoice.adjustments.map(item => <div className="contents" key={item.id}>
+    {historical && invoice.adjustments.map(item => <div key={item.id}>
       <dt>{item.description} · {labels[item.state] ?? item.state}</dt>
       <dd>{money(item.kind === "discount" ? -item.cents : item.cents)}</dd>
     </div>)}
     {!!invoice.late_state && <><dt>Late fee · {labels[invoice.late_state]}</dt><dd>{money(invoice.late_fee)}</dd></>}
-    <dt className="border-t border-line pt-2 font-medium">Current service and charges</dt><dd className="border-t border-line pt-2 font-medium">{money(invoice.total)}</dd>
+    <dt className="fv-invoice-subtotal">Current service and charges</dt><dd className="fv-invoice-subtotal">{money(invoice.total)}</dd>
     <dt>Service deposit paid, after refunds</dt><dd>{money(invoice.deposit_paid)}</dd>
     <dt>Original Favored booking fee</dt><dd>{money(invoice.booking_fee)}</dd>
     {!!invoice.electronic_paid && <><dt>Stripe-verified balance payments, after refunds</dt><dd>{money(invoice.electronic_paid)}</dd></>}
@@ -69,8 +70,8 @@ function InvoiceSummary({ invoice, historical = false }: {
     {!!invoice.refunds && <><dt>Stripe-verified refunds</dt><dd>{money(invoice.refunds)}</dd></>}
     {!!invoice.disputed_cents && <><dt>Disputed charges</dt><dd>{money(invoice.disputed_cents)}</dd></>}
     {!!invoice.overpayment && <><dt>Overpayment for reconciliation</dt><dd>{money(invoice.overpayment)}</dd></>}
-    <dt className="border-t border-line pt-3 font-medium">Outstanding balance</dt>
-    <dd className="border-t border-line pt-3 font-medium">{money(invoice.outstanding)}</dd>
+    <dt className="fv-invoice-subtotal">Outstanding balance</dt>
+    <dd className="fv-invoice-subtotal">{money(invoice.outstanding)}</dd>
   </dl>;
 }
 
@@ -122,9 +123,8 @@ export function IndividualAppointmentInvoice({ booking, invoice, professional, t
     {!invoice.card_checkout_allowed && invoice.active && invoice.outstanding > 0 && <p>Card settlement opens after the stylist marks the service completed.</p>}
     {invoice.disputed && <p role="status">Card payment is paused while the invoice is disputed.</p>}
     {(invoice.reconciliation || invoice.overpayment > 0) && <p role="status">A payment needs reconciliation. Review the payment activity or contact Favored support.</p>}
-    {invoice.checkout_open && <p role="status">{verifying
-      ? "Waiting for Stripe’s signed payment confirmation. Refresh to see the latest payment status."
-      : "A Stripe Checkout is open. Invoice edits can resume after it closes. Customers can still challenge a charge."}</p>}
+    {invoice.checkout_open && (verifying ? <SandboxPaymentRefresh /> :
+      <p role="status">A Stripe Checkout is open. Invoice edits can resume after it closes. Customers can still challenge a charge.</p>)}
     {invoice.schedule_conflict && professional && <p role="status">The updated expected end overlaps another booking.
       {" "}<Link className="underline" href="/pro/calendar">Review your calendar</Link> and discuss timing with the customer.</p>}
     {invoice.adjustments.some(item => item.duration_minutes > 0) && <p>Expected end · {bookingTime(invoice.expected_end, timezone)}</p>}

@@ -3,6 +3,7 @@ import { assertSandboxPlatform, assertTestObject, sandboxConfig, stripeClient } 
 import { merchantForOnboarding } from "./merchant-enrollment";
 import { providerId, syncCapture } from "./provider-sync";
 import { one, sandboxDb } from "./store";
+import { runSandboxTick } from "./worker";
 
 export async function reconcileSandboxCheckoutReturn(booking: string, customer: string) {
   const config = sandboxConfig();
@@ -12,15 +13,21 @@ export async function reconcileSandboxCheckoutReturn(booking: string, customer: 
       ? (await merchantForOnboarding(db, config, config.hostedBusiness))?.account_id
       : config.direct?.account;
     if (!merchant) return;
-    const attempt = await one<{ session_id: string }>(db, `
-      select c.session_id from stripe_sandbox.checkouts c
+    const attempt = await one<{ session_id: string; invoice_revision: string | null }>(db, `
+      select c.session_id,c.invoice_revision from stripe_sandbox.checkouts c
       join stripe_sandbox.snapshots s on s.id=c.snapshot_id
       join stripe_sandbox.payment_routes r on r.booking_id=s.booking_id
       where s.booking_id=$1 and s.customer_id=$2 and r.merchant_account_id=$3
-        and c.invoice_revision is null and c.status in ('creating','open') and c.session_id is not null
+        and c.status in ('creating','open') and c.session_id is not null
       order by c.consent_at desc limit 1`, [booking,customer,merchant]);
     if (!attempt) return;
     const stripe = stripeClient(config);
+    if (attempt.invoice_revision) {
+      const event = await one(db, `select 1 from stripe_sandbox.inbox where account_id=$1 and object_id=$2
+        and kind='checkout.session.completed' and processed_at is null and next_attempt_at<=now()`, [merchant, attempt.session_id]);
+      if (event) await runSandboxTick(db, stripe, config, true);
+      return;
+    }
     await assertSandboxPlatform(stripe, config);
     const session = await stripe.checkout.sessions.retrieve(attempt.session_id, {}, { stripeAccount: merchant });
     assertTestObject(session);
