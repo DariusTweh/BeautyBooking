@@ -1,3 +1,4 @@
+import { optionGroupsInput, validOptionSelection, type OptionGroup } from "@/lib/service-templates";
 import { policyObject } from "@/lib/stylist-policy";
 import { guidanceLines } from "@/lib/booking-guidance";
 import { sandboxInstantTerms } from "@/lib/stripe-sandbox/instant-terms";
@@ -41,13 +42,17 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
     instant: modes.some(mode=>mode.id===item.service_id && mode.mode==="instant"),
     minutes: item.duration_minutes,
     cents: item.labor_cents + item.materials_cents,
+    optionGroups: [] as OptionGroup[],
     extras: bookingAddOns(item.description).map(option=>({ ...option, cents:0, minutes:0 })),
   }));
   const service = services.find(item => item.id === search.service) ?? services[0];
   if (service && (search.service || search.step)) {
-    const options = await client.rpc("booking_menu_add_ons", {
-      wanted_slug: slug, wanted_service: service.id, private_link: privateLink,
-    });
+    const args = { wanted_slug: slug, wanted_service: service.id, private_link: privateLink };
+    const [options, groups] = await Promise.all([
+      client.rpc("booking_menu_add_ons", args), client.rpc("booking_menu_option_groups", args),
+    ]);
+    if (groups.error) throw new Error("Couldn't load service option groups.");
+    service.optionGroups = optionGroupsInput.parse(groups.data ?? []);
     if (options.error) throw new Error("Couldn't load available service add-ons.");
     service.extras.push(...options.data.map(item => ({
       id: item.id, name: item.name, cents: item.price_cents, minutes: item.duration_minutes,
@@ -66,7 +71,8 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
     : search.step === "details" ? 3 : date && !search.step ? 2 : 0;
   const requestedExtras = new Set(Array.isArray(search.extra) ? search.extra : search.extra ? [search.extra] : []);
   const extras = service?.extras.filter(option => requestedExtras.has(option.id)).map(option => option.id) ?? [];
-  const step = !service || extras.length !== requestedExtras.size ? 0 : requestedStep;
+  const step = !service || extras.length !== requestedExtras.size ? 0
+    : requestedStep >= 2 && !validOptionSelection(service.optionGroups, extras) ? 1 : requestedStep;
 
   const dates = Array.from({ length: 7 }, (_, index) => addDays(dayOne, index)).filter(day => day <= lastDate);
   const days: Day[] = service && step >= 2 ? await Promise.all(dates.map(async key => {
@@ -89,7 +95,9 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
   const instantTerms = !privateLink && service?.instant
     ? await sandboxInstantTerms(slug,service.id,activeStep===3)
     : undefined;
-  const publishedPolicy = !privateLink && service ? await client.rpc("published_stylist_policy",{profile_slug:slug,service:service.id}) : null;
+  const publishedPolicy = service ? await client.rpc("booking_menu_policy", {
+    wanted_slug: slug, wanted_service: service.id, private_link: privateLink,
+  }) : null;
   const guardian = identity.userId && activeStep === 3 && service && !service.instant
     ? await identity.client.rpc("favored_v1_guardian_available", { wanted_slug: slug, private_link: privateLink })
     : null;

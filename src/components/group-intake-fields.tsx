@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toggleServiceOption } from "@/lib/service-templates";
 import { money } from "@/lib/format";
 import type { GroupService } from "@/lib/group-booking";
 
@@ -31,7 +32,7 @@ export function GroupIntakeFields({ services, initial, notes, chosen }: {
         <legend>Optional add-ons</legend>
         {service.addOns.map(extra=><label className="fv-check" key={extra.id}>
           <input type="checkbox" name="extra" value={extra.id} checked={extras.includes(extra.id)}
-            onChange={event=>setExtras(current=>event.target.checked ? [...current,extra.id] : current.filter(id=>id!==extra.id))} />
+            onChange={event=>setExtras(current=>toggleServiceOption(service.optionGroups ?? [], current, extra.id, event.target.checked))} />
           {extra.name} · {money(extra.cents)} · +{extra.minutes} min
         </label>)}
       </fieldset>}

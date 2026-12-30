@@ -3,38 +3,39 @@
 Status: INCOMPLETE
 
 Starting deployed and GitHub main commit: cfefcd1a1aa6eb26b95a430aa1b5a9ea10a57939.
-Final deployed commit: unchanged. URL: https://beauty-booking-staging-beta.vercel.app.
-Supabase project: yexvdwjftmwnykexmgda. No migrations or hosted data changes were made in this pass.
+This release includes the catalog import and booking option changes. Production URL: https://beauty-booking-staging-beta.vercel.app.
+
+Supabase recorded migrations 20261230185315 and 20261230185445. A local, access-restricted backup was saved before the hosted change.
 
 ## Source inventory
 
-The public Acuity page exposes 12 categories, 80 service records, 33 add-on records, and 994 service-to-add-on references. All 80 service records contain a price and duration. The machine-readable inventory records source IDs, categories, names, prices, durations and referenced add-on IDs. Import status remains unreconciled. The inventory does not yet capture descriptions, restrictions or forms, and it does not establish that all referenced add-ons are suitable for Favored.
+The public Acuity catalog exposes 80 priced and timed services, 12 source categories, 33 add-ons and 994 service-to-add-on references. Demo Test now has all 80 source services, all 33 add-ons, and all 994 associations. Seven existing service rows were updated, 73 were inserted, and the original Wig installation was retained separately. All source category names are stored in service metadata alongside the existing Favored category. Structured source descriptions and form requirements still need reconciliation. Preparation text and wig deadlines are the approved demo settings.
 
-The existing account has eight services and ten add-ons. The prior pass added seven representative services and retained one existing wig service. Seven mutually exclusive length and curl options remain unavailable in selection. Category and option reconciliation is pending.
+Hosted database checks passed all five requested price and duration examples for medium knotless braids and rejected simultaneous length or curl selections. Both individual and group authoritative pricing use the option validator. The service editor exposes group names, minimum and maximum counts, and eligible add-ons. Defaults, ordering and option-level availability controls remain incomplete. Late-fee disclosure is reduced to the base-price cap on lower-priced imported services. Guardian rules on imported children's listings are still descriptive.
 
 ## Verified provider state
 
-The existing professional remains mapped to acct_1UsRAIPVE00Wpbwl. Stripe returned test mode, Full Dashboard, Stripe as fee and loss collector, active card and payout capabilities, and daily payouts. The application profile is published with invite-only visibility and is_demo=false. The behavior of is_demo has not been validated.
+The existing professional remains mapped to acct_1UsRAIPVE00Wpbwl. Stripe returned test mode, Full Dashboard, Stripe as fee and loss collector, active card and payout capabilities, and daily payouts. The application profile is published with invite-only visibility and is_demo=true. The profile remains invite-only.
 
 ## Acceptance register
 
 - Source category, service, add-on and association counts: source data inspected.
-- Import reconciliation and full catalog import: NOT IMPLEMENTED.
-- Option groups, exclusivity and server-side enforcement: FAILED — REQUIRES FIX.
+- Service, price, duration and association import: HOSTED DATABASE VERIFIED. Source form and restriction extraction remains incomplete.
+- Option groups, exclusivity and totals: HOSTED DATABASE VERIFIED for the five target totals and two conflict cases.
 - Policy enforcement and scenario tests: IMPLEMENTED — NOT TESTED.
 - Hosted browser journeys, visual review, HQ review, and payment/refund flows: IMPLEMENTED — NOT TESTED in this pass.
 - Reward settlement and late-fee collection: NOT VERIFIED.
 - Actual notification delivery: NOT VERIFIED.
 - Financial reconciliation: NOT VERIFIED for new transactions.
-- Targeted automated regression, production deployment and hosted post-deployment checks: NOT PERFORMED.
+- Local production build and all 59 unit tests passed. Hosted financial and browser acceptance remain separate.
 
 No new financial transactions, appointments, customer accounts or connected accounts were created in this pass.
 
 ## Resumption checklist
 
-1. Reconcile all 80 source records and 33 add-ons against current services, including descriptions, restrictions and per-service associations. Record actual import outcomes.
-2. Back up affected hosted records and inspect existing demo-flag behavior before schema or account changes.
-3. Implement and test professional option-group controls and authoritative selection enforcement, including historical snapshots.
+1. Reconcile source descriptions, structured restrictions and forms for each imported listing.
+2. Complete hosted mobile and tablet checks with the demo flag enabled.
+3. Complete option defaults, ordering, availability and full booking snapshot acceptance.
 4. Complete structured policy enforcement and test pricing, duration, availability and concurrent booking behavior.
 5. Apply tested migrations and deploy to main, then complete hosted desktop and mobile flows.
 6. Execute the specified Stripe sandbox payments, refund and lifecycle scenarios, guardian and group scenarios, loyalty and fee tests, and actual permitted notifications.

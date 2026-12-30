@@ -31,8 +31,36 @@ function addOnLines(value: string) {
   return [...new Set(value.split(/\r?\n/).map(name => name.trim()).filter(Boolean))];
 }
 
+export const optionGroupsInput = z.array(z.object({
+  name: z.string().trim().min(1).max(60),
+  min: z.number().int().min(0).max(12),
+  max: z.number().int().min(1).max(12),
+  ids: z.array(z.uuid()).min(1).max(40),
+})).max(12).refine(groups => groups.every(group =>
+  group.min <= group.max && group.max <= group.ids.length &&
+  new Set(group.ids).size === group.ids.length
+), "Each option group needs valid selection limits and distinct options.");
+
+export type OptionGroup = z.infer<typeof optionGroupsInput>[number];
+
+export function validOptionSelection(groups: OptionGroup[], selected: string[]) {
+  return groups.every(group => {
+    const count = group.ids.filter(id => selected.includes(id)).length;
+    return count >= group.min && count <= group.max;
+  });
+}
+
+export function toggleServiceOption(groups: OptionGroup[], selected: string[], id: string, checked: boolean) {
+  if (!checked) return selected.filter(value => value !== id);
+  const singles = groups.filter(group => group.max === 1 && group.ids.includes(id));
+  return [...selected.filter(value => !singles.some(group => group.ids.includes(value))), id];
+}
+
 export const menuDetailsInput = z.object({
-  addonIds: z.array(z.uuid()).max(12).optional(),
+  addonIds: z.array(z.uuid()).max(40).optional(),
+  optionGroups: optionGroupsInput.optional(),
+  sourceCategory: z.string().max(100).optional(),
+  sourceServiceId: z.string().regex(/^\d+$/).optional(),
   notes: z.string().trim().max(1200),
   category: z.enum(["braiding", "hair_styling", "nails", "lashes_brows", "makeup", "other"]).optional(),
   preparation: z.string().trim().max(350).optional(),

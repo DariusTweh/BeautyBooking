@@ -773,6 +773,14 @@ export type Database = {
       stripe_sandbox_set_seller_status: { Args: { wanted_account: string; ready: boolean; reason: string }; Returns: boolean }
       group_read: { Args: { scope: string; target?: string; private_link?: boolean }; Returns: Json }
       group_write: { Args: { command: string; payload: Json }; Returns: Json }
+      booking_menu_policy: {
+        Args: { wanted_slug: string; wanted_service: string; private_link: boolean };
+        Returns: Json;
+      };
+      booking_menu_option_groups: {
+        Args: { wanted_slug: string; wanted_service: string; private_link: boolean };
+        Returns: Json;
+      };
       booking_menu_add_ons: {
         Args: { wanted_slug: string; wanted_service: string; private_link: boolean };
         Returns: { id: string; name: string; price_cents: number; duration_minutes: number }[];

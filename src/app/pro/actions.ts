@@ -5,7 +5,7 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { menuDetailsInput, serviceMenuDescription } from "@/lib/service-templates";
+import { menuDetailsInput, optionGroupsInput, serviceMenuDescription } from "@/lib/service-templates";
 import { invalid, type ActionState } from "@/lib/action-state";
 import { getOwnBusiness, requireIdentity } from "@/lib/session";
 import { stylistClassification, stylistDraftInput, type ServiceImportState } from "@/lib/stylist-setup";
@@ -164,13 +164,32 @@ export async function saveService(id: string | null, _: ActionState, form: FormD
   if (!input.success) return invalid(input.error);
   const addonIds = [...new Set(form.getAll("addon"))];
   if (addonIds.length) {
-    const ids = z.array(rowId).max(12).safeParse(addonIds);
-    if (!ids.success) return { message: "Choose up to 12 add-ons." };
+    const ids = z.array(rowId).max(40).safeParse(addonIds);
+    if (!ids.success) return { message: "Choose up to 40 eligible add-ons." };
     const result = await client.from("service_add_ons").select("id").eq("business_id", business.id).in("id", ids.data);
     if (result.data?.length !== ids.data.length) return { message: "One of those add-ons is unavailable." };
   }
+  const previous = id ? await client.from("services").select("menu_details")
+    .eq("id", id).eq("business_id", business.id).maybeSingle() : null;
+  if (previous?.error) return { message: "Couldn't load the current service settings." };
+  const existing = menuDetailsInput.safeParse(previous?.data?.menu_details).data;
+  const optionGroups = optionGroupsInput.safeParse(form.getAll("group-name").flatMap((name, index) => {
+    if (typeof name !== "string" || !name.trim()) return [];
+    return [{
+      name,
+      min: Number(form.get(`group-min-${index}`)),
+      max: Number(form.get(`group-max-${index}`)),
+      ids: form.getAll(`group-option-${index}`),
+    }];
+  }));
+  if (!optionGroups.success || optionGroups.data.some(group => group.ids.some(option => !addonIds.includes(option)))) {
+    return { message: "Give each option group valid limits and attach its add-ons to the service." };
+  }
   const details = menuDetailsInput.safeParse({
     addonIds,
+    optionGroups: form.has("group-name") ? optionGroups.data : existing?.optionGroups,
+    sourceCategory: existing?.sourceCategory,
+    sourceServiceId: existing?.sourceServiceId,
     notes: input.data.description,
     category: form.get("category") || undefined,
     preparation: form.get("preparation") || undefined,
@@ -184,7 +203,7 @@ export async function saveService(id: string | null, _: ActionState, form: FormD
   if (!details.success) return invalid(details.error);
   const { size, length, hair, addOn } = details.data;
   const menuDetails = size || length || hair || addOn || addonIds.length ||
-    details.data.category || details.data.preparation || details.data.bookingRestrictions ? details.data : null;
+    details.data.sourceServiceId || details.data.category || details.data.preparation || details.data.bookingRestrictions ? details.data : null;
   const description = menuDetails ? serviceMenuDescription(menuDetails) : input.data.description;
   if (description.length > 1200) return {
     message: "Shorten the description so the service details fit.",

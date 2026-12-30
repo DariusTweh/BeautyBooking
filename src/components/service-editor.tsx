@@ -94,6 +94,27 @@ function ServiceEditor({ service, template, addons, variation = false }: {
           {item.name} · {money(item.price_cents)} · {duration(item.duration_minutes)}
         </label>)}</div>
       </details>}
+      {addons.length > 0 && <details>
+        <summary>Option groups</summary>
+        <div className="fv-stack fv-details-body">
+          {[...(details?.optionGroups ?? []), undefined].map((group, index) => <fieldset key={index} className="fv-fieldset fv-stack">
+            <legend>{group?.name ?? "Add a group"}</legend>
+            <Field label="Group name" name="group-name" state={state} defaultValue={group?.name} maxLength={60}
+              hint="Clear the name to remove this group." />
+            <div className="fv-form-grid">
+              <Field label="Minimum selections" name={`group-min-${index}`} type="number" min={0} max={12}
+                state={state} defaultValue={group?.min ?? 0} />
+              <Field label="Maximum selections" name={`group-max-${index}`} type="number" min={1} max={12}
+                state={state} defaultValue={group?.max ?? 1} />
+            </div>
+            <label className="fv-field">Group options
+              <select name={`group-option-${index}`} multiple defaultValue={group?.ids ?? []}>
+                {addons.map(addon => <option value={addon.id} key={addon.id}>{addon.name}</option>)}
+              </select>
+            </label>
+          </fieldset>)}
+        </div>
+      </details>}
       <Submit pending={pending}>{variation ? "Create variation" : service ? "Save service" : "Add service"}</Submit>
     </>}
   </ActionForm>;

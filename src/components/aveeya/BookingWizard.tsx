@@ -12,6 +12,7 @@ import { rowId } from "@/lib/validation";
 import { requestedAddOnNote } from "@/lib/booking-add-on-note";
 import { duration } from "@/lib/format";
 import { Button } from "./Button";
+import { toggleServiceOption, validOptionSelection, type OptionGroup } from "@/lib/service-templates";
 import { cn } from "./cn";
 
 const STEPS = ["Service", "Add-ons & options", "Date & time", "Your details"];
@@ -23,6 +24,7 @@ export type Service = {
   minutes: number;
   cents: number;
   instant: boolean;
+  optionGroups?: OptionGroup[];
   extras: { id: string; name: string; cents: number; minutes: number }[];
 };
 export type Day = { key: string; day: string; date: number; label: string; slots: string[] };
@@ -108,7 +110,9 @@ export function BookingWizard({
     startNavigation(() => router.push(href(stage, value, firstDay), { scroll: false }));
   }
 
-  const canNext = !!service && (step !== 2 || !!allowedTime);
+  const optionGroups = service?.optionGroups ?? [];
+  const canNext = !!service && (step !== 2 || !!allowedTime)
+    && (step !== 1 || validOptionSelection(optionGroups, selection.extras));
   const next = () => { if (canNext) go(Math.min(3, step + 1)); };
   const back = () => go(Math.max(0, step - 1));
   const [state, requestAction, submitting] = useActionState(
@@ -168,19 +172,19 @@ export function BookingWizard({
             <fieldset className="flex flex-col gap-4">
               <legend className="pb-4 text-xl tracking-[-0.01em] md:text-2xl">Add-ons &amp; options</legend>
               {service?.extras.length ? <>
-                <p className="text-sm text-ink-2">Optional. Your professional will include any price or duration changes in their quote.</p>
+                <p className="text-sm text-ink-2">Choose options to update the price and duration. Some groups allow only one selection.</p>
                 <div className="grid gap-3 md:grid-cols-2">
                   {service.extras.map(option => (
                     <label key={option.id} className={choice}>
                       <input type="checkbox" value={option.id} checked={selection.extras.includes(option.id)}
                         className="sr-only" onChange={event => update({ ...selection, date: "", time: "",
-                          extras: event.target.checked ? [...selection.extras, option.id] : selection.extras.filter(id => id !== option.id),
+                          extras: toggleServiceOption(optionGroups, selection.extras, option.id, event.target.checked),
                         })} />
                       <span className="grid h-16 w-14 shrink-0 place-items-center rounded-sm bg-muted" aria-hidden="true">
                         {selection.extras.includes(option.id) ? <Check size={22} /> : <Plus size={22} strokeWidth={1.4} />}
                       </span>
                       <span className="flex flex-col"><span className="text-[15px] font-medium">{option.name}{option.cents > 0 ? ` · +${price(option.cents)}` : ""}{option.minutes > 0 ? ` · +${duration(option.minutes)}` : ""}</span>
-                        <span className="text-[13px] text-ink-2">Priced in your quote</span></span>
+                        <span className="text-[13px] text-ink-2">{optionGroups.filter(group => group.ids.includes(option.id)).map(group => group.name).join(" · ") || "Additional option"}</span></span>
                     </label>
                   ))}
                 </div>
