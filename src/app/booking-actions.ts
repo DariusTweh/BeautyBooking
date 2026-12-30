@@ -14,6 +14,7 @@ import { duration, money } from "@/lib/format";
 import { enforcePilotBooking, paymentCollectionSuspended } from "@/lib/pilot";
 import { assertSandboxPlatform, sandboxConfig, stripeClient } from "@/lib/stripe-sandbox/config";
 import { ensureCheckout } from "@/lib/stripe-sandbox/checkout";
+import { resolveInstantMerchant } from "@/lib/stripe-sandbox/instant-merchant";
 import { inspectSandboxMerchant } from "@/lib/stripe-sandbox/merchant";
 import { atomic, one, sandboxDb } from "@/lib/stripe-sandbox/store";
 
@@ -114,12 +115,16 @@ export async function startInstantBooking(
   let destination: string;
   try {
     const config = sandboxConfig();
-    if (!config?.direct) return {message:"Instant sandbox checkout is unavailable."};
-    const merchant = config.direct.account;
+    if (!config) return {message:"Instant sandbox checkout is unavailable."};
     const stripe = stripeClient(config);
-    await assertSandboxPlatform(stripe,config);
-    if (!(await inspectSandboxMerchant(stripe,merchant)).ready) return {message:"This stylist has not completed Stripe verification."};
-    destination = await sandboxDb(config,async db=>{
+    await assertSandboxPlatform(stripe, config);
+    destination = await sandboxDb(config, async db => {
+      const resolved = await resolveInstantMerchant(db, config, pageSlug, serviceId);
+      if (!resolved || resolved.terms !== terms) throw new Error("The reviewed booking terms changed.");
+      const merchant = resolved.account;
+      if (!(await inspectSandboxMerchant(stripe, merchant)).ready) {
+        throw new Error("The stylist has not completed Stripe verification.");
+      }
       const quote = await atomic(db,async () => {
         const result = await one<{ id: string }>(db,
         "select stripe_sandbox.reserve_instant($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as id",
