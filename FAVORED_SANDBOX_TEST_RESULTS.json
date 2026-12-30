@@ -1,0 +1,11 @@
+{
+  "status": "INCOMPLETE",
+  "starting_commit": "cfefcd1a1aa6eb26b95a430aa1b5a9ea10a57939",
+  "results": [
+    {"check": "Acuity source counts", "classification": "SOURCE DATA INSPECTED", "categories": 12, "services": 80, "addons": 33, "associations": 994},
+    {"check": "Existing Stripe merchant configuration", "classification": "PROVIDER READ VERIFIED", "sandbox": true, "card_payments": "active", "payouts": "active", "schedule": "daily"},
+    {"check": "Option selection enforcement", "classification": "FAILED — REQUIRES FIX"},
+    {"check": "Hosted booking and payment journeys", "classification": "IMPLEMENTED — NOT TESTED"},
+    {"check": "Actual notification delivery", "classification": "IMPLEMENTED — NOT TESTED"}
+  ]
+}
