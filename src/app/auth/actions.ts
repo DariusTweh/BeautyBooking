@@ -28,6 +28,10 @@ export async function signUp(_: ActionState, form: FormData): Promise<ActionStat
   if (!input.success) return invalid(input.error);
   const client = await sessionClient();
   const stylist = form.get("intent") === "stylist";
+  const sandboxStylist = process.env.FAVORED_HOSTED_SANDBOX_STYLIST_EMAIL?.trim().toLowerCase();
+  if (stylist && sandboxStylist && input.data.email.toLowerCase() !== sandboxStylist) {
+    return { message: "Professional registration is limited to authorized sandbox testers." };
+  }
   if (form.get("adult-consent") !== "on") return { message: "Confirm you are at least 18 years old to create an account." };
   const versions = legalConsent(form);
   const agreements = await readLegal("registration");

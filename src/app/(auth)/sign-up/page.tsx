@@ -12,7 +12,9 @@ export default async function SignUp({ searchParams }: { searchParams: Promise<{
   if ((await getIdentity()).userId) redirect(stylist ? "/pro" : "/account");
   return <>
     <PageHeading title={stylist ? "Create your stylist account" : "Create an account"} />
-    <p className="fv-muted">Use one email for customer and professional mode.</p>
+    <p className="fv-muted">{stylist && process.env.FAVORED_HOSTED_SANDBOX_STYLIST_EMAIL
+      ? "Hosted sandbox for authorized testers. Use test business details. Your workspace will stay private."
+      : "Use one email for customer and professional mode."}</p>
     <AuthForm register stylist={stylist} />
     <p className="fv-muted">Already have an account? <Link href={stylist ? "/sign-in?intent=stylist" : "/sign-in"}>Sign in</Link></p>
   </>;
