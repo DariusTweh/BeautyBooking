@@ -1,5 +1,7 @@
 "use server";
 
+import { balanceMethod } from "@/lib/appointment-invoice";
+
 import { legalConsentMessage, recordLegalConsent } from "@/lib/legal-server";
 import { wakeBookingWorkers } from "@/lib/booking-background";
 import { revalidatePath } from "next/cache";
@@ -104,6 +106,10 @@ export async function startInstantBooking(
   const expected = [form.get("expected-total"),form.get("expected-minutes")];
   const additions = form.getAll("addon").map(String);
   const terms = form.get("instant-terms");
+  const methods = form.getAll("balance-method");
+  if (!methods.length || methods.length>6 || !methods.every(method=>balanceMethod.safeParse(method).success)) {
+    return { message: "Refresh to review the accepted balance payment methods." };
+  }
   if (!parsed.success || form.get("instant-consent")!=="on" || typeof terms!=="string" || !terms || terms.length>1000 ||
       !expected.every(value=>typeof value==="string" && /^\d{1,8}$/.test(value)) || form.getAll("extra").length>0 ||
       additions.length>12 || new Set(additions).size!==additions.length || !additions.every(value=>rowId.safeParse(value).success)) {
@@ -134,7 +140,7 @@ export async function startInstantBooking(
         if (!reviewed || reviewed.versions!==form.get("policy-versions")) throw new Error("The reviewed policy changed.");
         return result;
       });
-      return ensureCheckout(db,stripe,config,userId,requestKey,quote.id,"deposit");
+      return ensureCheckout(db,stripe,config,userId,requestKey,quote.id,"deposit",undefined,methods.map(String));
     });
   } catch (error) {
     if ((error as {code?:string}).code==="23P01") return {message:unavailable};

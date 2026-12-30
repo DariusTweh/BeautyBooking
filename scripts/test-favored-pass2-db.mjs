@@ -172,7 +172,125 @@ try {
   await operation(noShowA.id,"report-no-show",{note:"First confirmed report"});
   await operation(noShowB.id,"report-no-show",{note:"Second confirmed report"});
   await transition(complete.id,"complete");
-  await row("select public.favored_v1_completion($1,'external-balance','cash')",[complete.id]);
+  const getInvoice = async id => (await row("select public.favored_individual_invoice($1) invoice", [id])).invoice;
+  const change = (id, command, payload, operation = randomUUID()) => row(
+    "select public.favored_update_invoice($1,$2,$3,$4)", [id,command,operation,payload]);
+  const prepare = (appointment, who, revision, account = merchant) => row(
+    "select stripe_sandbox.prepare_invoice_checkout($1,$2,$3,$4,$5) as id",
+    [who, appointment.id, appointment.quote, account, revision]);
+  const capture = (attempt, cents, reference, account = merchant) => row(
+    "select stripe_sandbox.apply_owned_capture($1,$2,$3,$4,'usd',$5) as state",
+    [attempt,`pi_${reference}`,`ch_${reference}`,cents,account]);
+  assert.equal((await getInvoice(complete.id)).outstanding,5000);
+  await reject(() => row("select public.favored_v1_completion($1,'external-balance','cash')",[complete.id]),"22023");
+  const verbal = randomUUID();
+  await change(complete.id,"add-charge",{description:"Detangling",reason:"Additional prep",
+    cents:2000,agreement:"verbal",occurred_at:new Date().toISOString()},verbal);
+  assert.equal((await getInvoice(complete.id)).outstanding,7000);
+  assert.equal((await getInvoice(complete.id)).adjustments[0].agreement,"verbal");
+  const cashOperation = randomUUID();
+  const cash = {method:"cash",cents:7000,occurred_at:new Date().toISOString()};
+  await change(complete.id,"record-payment",cash,cashOperation);
+  await change(complete.id,"record-payment",cash,cashOperation);
+  assert.equal((await getInvoice(complete.id)).external_payments.length,1);
+  assert.equal((await getInvoice(complete.id)).outstanding,0);
+
+  await asUser(null);
+  const mixed = await appointment(2,{state:"in_progress"});
+  const stale = await appointment(2,{state:"in_progress"});
+  await asUser(professional);
+  await transition(mixed.id,"complete");
+  await transition(stale.id,"complete");
+  const optional = randomUUID(), declined = randomUUID();
+  await change(mixed.id,"add-charge",{description:"Blow dry",reason:"Preparation",cents:2000,agreement:"digital"},optional);
+  await change(mixed.id,"add-charge",{description:"Styling",reason:"Optional",cents:3000,agreement:"digital"},declined);
+  await reject(() => change(mixed.id,"add-charge",{description:"Late fee",reason:"Late arrival",cents:1500,agreement:"verbal",
+    occurred_at:new Date().toISOString()}),"22023");
+  await asUser(outsider);
+  await reject(() => getInvoice(mixed.id),"42501");
+  await reject(() => change(mixed.id,"approve",{target:optional}),"42501");
+  await asUser(customer);
+  assert.equal((await getInvoice(mixed.id)).outstanding,5000);
+  await change(mixed.id,"approve",{target:optional});
+  await change(mixed.id,"decline",{target:declined});
+  assert.equal((await getInvoice(mixed.id)).outstanding,7000);
+  await asUser(professional);
+  await change(mixed.id,"record-payment",{...cash,cents:1000,occurred_at:new Date().toISOString()});
+  await change(mixed.id,"discount",{description:"Courtesy",reason:"Customer care",cents:500});
+  assert.equal((await getInvoice(mixed.id)).outstanding,5500);
+  const staleAdjustment = randomUUID();
+  await change(stale.id,"add-charge",{description:"Materials",reason:"Extra bundle",cents:1000,agreement:"verbal",
+    occurred_at:new Date().toISOString()},staleAdjustment);
+  const mixedInvoice = await getInvoice(mixed.id);
+  const staleInvoice = await getInvoice(stale.id);
+  await asUser(null);
+  await reject(() => prepare(mixed,outsider,mixedInvoice.revision),"42501");
+  await reject(() => prepare(mixed,customer,mixedInvoice.revision,"acct_wrong"),"42501");
+  await reject(() => prepare(mixed,customer,"stale"),"22023");
+  await reject(() => row("select stripe_sandbox.prepare_checkout($1,$2,$3,'balance',$4)",[customer,mixed.id,mixed.quote,merchant]),"22023");
+  const attempt = (await prepare(mixed,customer,mixedInvoice.revision)).id;
+  assert.equal((await prepare(mixed,customer,mixedInvoice.revision)).id,attempt);
+  assert.equal((await row("select amount from stripe_sandbox.checkouts where id=$1",[attempt])).amount,5500);
+  assert.equal((await capture(attempt,5500,attempt.replaceAll("-",""),"acct_wrong")).state,"conflict");
+  assert.equal((await capture(attempt,5500,attempt.replaceAll("-",""))).state,"accepted");
+  assert.equal((await capture(attempt,5500,attempt.replaceAll("-",""))).state,"accepted");
+  const staleAttempt = (await prepare(stale,customer,staleInvoice.revision)).id;
+  await asUser(customer);
+  assert.equal((await getInvoice(mixed.id)).outstanding,0);
+  assert.equal((await getInvoice(mixed.id)).electronic_paid,5500);
+  assert.equal((await getInvoice(mixed.id)).external_paid,1000);
+  await change(stale.id,"challenge-charge",{target:staleAdjustment,reason:"I did not agree to these materials."});
+  assert.equal((await getInvoice(stale.id)).disputed,true);
+  await asUser(null);
+  assert.equal((await row("select stripe_sandbox.invoice_checkout_obsolete($1) obsolete",[staleAttempt])).obsolete,true);
+  assert.equal((await capture(staleAttempt,6000,staleAttempt.replaceAll("-",""))).state,"refund_due");
+  await asUser(customer);
+  const challenged = await getInvoice(stale.id);
+  assert.equal(challenged.electronic_paid,0);
+  assert.equal(challenged.reconciliation,true);
+  assert.ok(challenged.adjustments[0].case_id);
+  assert.equal((await getInvoice(mixed.id)).history.some(version=>version.event==="Stripe settlement"),true);
+  const methodChange = randomUUID();
+  await asUser(professional);
+  await row("select public.favored_save_balance_methods(array['cash'])");
+  assert.ok((await getInvoice(mixed.id)).methods.includes("card"),"Settings do not rewrite an appointment agreement");
+  await change(stale.id,"propose-methods",{methods:["cash","zelle"]},methodChange);
+  assert.ok((await getInvoice(stale.id)).methods.includes("card"));
+  await asUser(customer);
+  await change(stale.id,"approve-methods",{target:methodChange});
+  assert.deepEqual((await getInvoice(stale.id)).methods,["cash","zelle"]);
+  await asUser(null);
+  const cashOnly = await appointment(-1,{state:"in_progress"});
+  const capOnly = await appointment(-1,{state:"in_progress"});
+  await db.query("update booking_engine.v1_terms set arrival_minutes=15,late_fee_cents=1500 where booking_id=any($1::uuid[])", [[cashOnly.id,capOnly.id]]);
+  await db.query(`insert into booking_engine.v1_arrivals(booking_id,account_id,checked_in_at)
+    select booking_id,$1,starts_at+make_interval(mins=>case when booking_id=$2 then 16 else 15 end)
+    from booking_engine.v1_terms where booking_id=any($3::uuid[])`,[customer,cashOnly.id,[cashOnly.id,capOnly.id]]);
+  await asUser(professional);
+  await transition(cashOnly.id,"complete");
+  await transition(capOnly.id,"complete");
+  await operation(cashOnly.id,"assess-late");
+  await operation(cashOnly.id,"assess-late");
+  await reject(() => operation(capOnly.id,"assess-late"),"42501");
+  const feeInvoice = await getInvoice(cashOnly.id);
+  assert.deepEqual(feeInvoice.methods,["cash"]);
+  assert.equal(feeInvoice.deposit,15000);
+  assert.equal(feeInvoice.booking_fee,299);
+  assert.equal(feeInvoice.late_fee,1500);
+  assert.equal(feeInvoice.outstanding,6500);
+  await asUser(null);
+  await reject(() => prepare(cashOnly,customer,feeInvoice.revision),"22023");
+  await asUser(customer);
+  await operation(cashOnly.id,"challenge-late",{note:"I arrived before the grace window expired."});
+  assert.equal((await getInvoice(cashOnly.id)).disputed,true);
+  await asUser(professional);
+  await operation(cashOnly.id,"waive-late");
+  assert.equal((await getInvoice(cashOnly.id)).late_state,"waived");
+  assert.equal((await getInvoice(cashOnly.id)).outstanding,5000);
+  await asUser(null);
+  assert.equal((await row("select count(*)::int as n from stripe_sandbox.jobs where operation_key like 'invoice-stale:%' and input->>'charge'=$1",
+    [`ch_${staleAttempt.replaceAll("-","")}`])).n,1);
+  console.log("Invoice fixtures passed for approvals, cash-only deposits, mixed settlement, frozen methods, late fees, Checkout replay and disputed capture.");
   await asUser(customer);
   await operation(report.id,"challenge-no-show",{note:"I arrived and sought help."});
   await row("select public.favored_v1_completion($1,'confirm')",[complete.id]);

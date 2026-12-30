@@ -19,11 +19,11 @@ export async function loadEarnings(config: SandboxConfig, businessId: string, qu
       where id=$1 and business_id=$2 and expires_at>now() and consent_at is null`, [query.cashout, businessId]) : undefined;
     const totals = await one<{ captured: number; gross_service: number; held: number; pending: number; paid_out: number; in_transit: number }>(db, `select
       coalesce(sum(c.gross-c.external_refunded) filter (where c.disposition='accepted'),0)::integer captured,
-      coalesce(sum(case when c.phase='deposit' then s.deposit else s.labor+s.materials-s.deposit end)
+      coalesce(sum(case when c.phase='deposit' then s.deposit else c.gross end)
         filter (where c.disposition='accepted'),0)::integer gross_service,
       coalesce(sum(s.deposit) filter (where c.phase='deposit' and c.disposition='accepted'
         and c.external_refunded=0 and b.status in ('confirmed','in_progress')),0)::integer held,
-      coalesce(sum(coalesce(t.amount,case when c.phase='deposit' then s.deposit else s.labor+s.materials-s.deposit end))
+      coalesce(sum(coalesce(t.amount,case when c.phase='deposit' then s.deposit else c.gross end))
         filter (where b.status='completed' and c.disposition='accepted' and c.external_refunded=0
           and (t.job_id is null or (t.amount>0 and not t.connected_available))),0)::integer pending,
       (select coalesce(sum(p.net),0)::integer from stripe_sandbox.payouts p where p.business_id=$1 and p.status='paid') paid_out,

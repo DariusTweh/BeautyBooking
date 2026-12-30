@@ -1,5 +1,7 @@
 "use server";
 
+import { balanceMethod } from "@/lib/appointment-invoice";
+
 import { legalConsentMessage, recordLegalConsent } from "@/lib/legal-server";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -21,6 +23,12 @@ export async function openSandboxCheckout(booking: string, quote: string, phase:
   if (paymentCollectionSuspended()) return { message: "Payment collection is temporarily suspended by support." };
   if (form.has("reward") || form.has("reward_method")) return { message: "Reward redemption is unavailable." };
   const installment = z.enum(["deposit","balance"]).safeParse(phase);
+  const methods = form.getAll("balance-method");
+  if (methods.length>6 || !methods.every(method=>balanceMethod.safeParse(method).success)) {
+    return { message: "Review the accepted balance methods before paying." };
+  }
+  const rawRevision = form.get("invoice-revision");
+  const invoiceRevision = typeof rawRevision === "string" && /^[a-f0-9]{32}$/.test(rawRevision) ? rawRevision : undefined;
   if (!rowId.safeParse(booking).success || !rowId.safeParse(quote).success || !installment.success || form.get("sandbox-consent") !== "on") {
     return { message: "Confirm the sandbox amount and terms before opening checkout." };
   }
@@ -38,7 +46,7 @@ export async function openSandboxCheckout(booking: string, quote: string, phase:
         where not trust_ops.financial_hold($1)`, [booking,userId]);
       if (!view) throw new Error("The appointment is not ready for sandbox checkout.");
       const merchant = await directAccountForBooking(db, config, booking, view.business_id);
-      if (merchant) return ensureCheckout(db, stripe, config, userId, booking, quote, installment.data);
+      if (merchant) return ensureCheckout(db, stripe, config, userId, booking, quote, installment.data, invoiceRevision, methods.length ? methods.map(String) : undefined);
       if (!view.account_id) throw new Error("No legacy sandbox seller is configured.");
       const [account,balance] = await Promise.all([
         stripe.accounts.retrieve(view.account_id), stripe.balance.retrieve({}, { stripeAccount: view.account_id }),
@@ -46,7 +54,7 @@ export async function openSandboxCheckout(booking: string, quote: string, phase:
       if (balance.livemode !== false || account.id !== view.account_id || !account.payouts_enabled || account.capabilities?.transfers !== "active") {
         throw new Error("Stripe has restricted the test account.");
       }
-      return ensureCheckout(db, stripe, config, userId, booking, quote, installment.data);
+      return ensureCheckout(db, stripe, config, userId, booking, quote, installment.data, invoiceRevision, methods.length ? methods.map(String) : undefined);
     });
   } catch {
     return { message: "Sandbox checkout couldn't open. Check the booking hold or refresh to see the latest status." };

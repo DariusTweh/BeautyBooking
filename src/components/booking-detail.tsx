@@ -1,3 +1,5 @@
+import { appointmentInvoice, defaultBalanceMethods } from "@/lib/appointment-invoice";
+import { IndividualAppointmentInvoice } from "./appointment-invoice";
 import { WelcomeReward } from "./welcome-reward";
 import { guidanceLines } from "@/lib/booking-guidance";
 import { randomUUID } from "node:crypto";
@@ -120,14 +122,24 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
 }) {
   const detail = await bookingDetails(id, professional);
   const client = await sessionClient();
-  const [operational, completion, reschedules, guardian] = await Promise.all([
+  const [operational, completion, reschedules, guardian, invoiceResult] = await Promise.all([
     client.rpc("favored_v1_appointment", { wanted: id, command: "read" }),
     client.rpc("favored_v1_completion", { wanted: id, command: "read" }),
     client.rpc("favored_v1_reschedule_requests", { wanted: id }),
     client.rpc("favored_v1_guardian_intake", { wanted: id }),
+    client.rpc("favored_individual_invoice", { wanted: id }),
   ]);
+  const parsedInvoice = appointmentInvoice.safeParse(invoiceResult.data);
+  const invoice = parsedInvoice.data;
+  const invoiceUnavailable = !!invoiceResult.error || (invoiceResult.data != null && !invoice);
   const newTerms = !!policyObject(policyObject(operational.data ?? undefined).terms).quote_id;
   const { request, confirmed, accepted, pending, quotes, events, address } = detail;
+  const [methods, addOns, receipts] = await Promise.all([
+    pending ? client.rpc("favored_booking_balance_methods", { wanted: id, wanted_quote: pending.id }) : null,
+    professional && invoice ? client.from("service_add_ons").select("id,name,price_cents")
+      .eq("business_id", request.business_id).gt("price_cents", 0).order("name") : null,
+    invoice ? client.rpc("favored_invoice_receipts", { wanted: id }) : null,
+  ]);
   const now = Date.now();
   const status = bookingStatus(request, pending, now);
   const awaitingInstantPayment = request.instant_checkout && status === "awaiting_confirmation";
@@ -207,7 +219,12 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
         </section>}
       </section>
       {sandboxError && <section className="panel stack"><h2>Payment status unavailable</h2><p role="status">Refresh the booking to try again.</p></section>}
-      {sandbox && <SandboxBookingPanel request={request} offer={currentOffer} accepted={accepted} state={sandbox} funds={funds} professional={professional} verifyingPayment={verifyingPayment}
+      {invoiceUnavailable && <section className="panel stack"><h2>Invoice temporarily unavailable</h2><p>Refresh the page to try again.</p></section>}
+      {invoice && <IndividualAppointmentInvoice booking={id} invoice={invoice} professional={professional}
+        timezone={request.timezone} addOns={addOns?.data ?? []} verifying={verifyingPayment && invoice.checkout_open}
+        funds={funds} receipts={policyObject(receipts?.data ?? undefined)} />}
+      {sandbox && !invoice && <SandboxBookingPanel request={request} offer={currentOffer} accepted={accepted} state={sandbox} funds={funds} professional={professional} verifyingPayment={verifyingPayment}
+        suppressBalance={invoiceUnavailable} balanceMethods={methods?.data ?? defaultBalanceMethods}
         rewardPreview={rewardPreviewEnabled && !!reward?.data && typeof reward.data === "object" && !Array.isArray(reward.data) && reward.data.state === "earned"} />}
       {!sandbox && !sandboxError && <section className="panel stack"><h2>Payment</h2><p>Payment status · Scheduling only</p></section>}
     </div>
@@ -247,7 +264,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
         </li>)}
       </ol>
     </section>
-    {operational.data && <OperationalAppointment id={id} data={operational.data} completion={completion.data ?? undefined} reschedules={reschedules.data ?? undefined} timezone={request.timezone} />}
+    {operational.data && <OperationalAppointment id={id} data={operational.data} completion={completion.data ?? undefined} unifiedInvoice={!!invoice || invoiceUnavailable} reschedules={reschedules.data ?? undefined} timezone={request.timezone} />}
     <BookingTrustPanel booking={id} canReportLateFee={!!confirmed} />
   </>;
 }

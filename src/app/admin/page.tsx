@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TrustForm } from "@/components/trust-form";
 import { AveeyaAction, EmptyState, PageHeading, SectionHeading } from "@/components/favored/ui";
+import { invoiceMetricLabels, invoiceTotals } from "@/lib/appointment-invoice";
 import { money } from "@/lib/format";
 import "@/components/favored/workspace.css";
 import { caseLabels, checkLabels, readTrust, trustLabel, trustTime } from "@/lib/trust";
@@ -52,11 +53,13 @@ export default async function StaffDashboard({ searchParams }: {
   const { client } = await getIdentity();
   const { days: selection } = await searchParams;
   const days = periods.find(period => String(period) === selection) ?? 30;
-  const [queue, overview, { data: financeData }] = await Promise.all([
+  const [queue, overview, { data: financeData }, invoiceResult] = await Promise.all([
     readTrust("queue"),
     client.rpc("favored_hq_overview", { days }),
     roles.includes("support") || roles.includes("finance") ? client.rpc("finance_review_queue") : { data: null },
+    roles.includes("finance") ? client.rpc("favored_invoice_totals", { days }) : null,
   ]);
+  const invoiceMetrics = invoiceTotals.safeParse(invoiceResult?.data).data;
   const metrics = !overview.error && overview.data ? overview.data as unknown as {
     activity: Record<string, number>; sandbox_finance: Record<string, number> | null;
   } : null;
@@ -86,6 +89,9 @@ export default async function StaffDashboard({ searchParams }: {
       {metrics?.sandbox_finance && <div className="fv-card">
         <h3>Sandbox financial activity</h3>
         <Metrics labels={financeMetrics} values={metrics.sandbox_finance} currency />
+      </div>}
+      {invoiceMetrics && <div className="fv-card"><h3>Individual invoices for appointments confirmed in this period</h3>
+        <Metrics labels={invoiceMetricLabels} values={invoiceMetrics} currency />
       </div>}
       <p className="fv-muted">Profile, registration, reward and open case figures are current totals. The selected period filters activity.</p>
     </section>

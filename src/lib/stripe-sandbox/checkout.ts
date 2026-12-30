@@ -19,7 +19,7 @@ export function checkoutParameters(row: CheckoutRow, origin: string, now = Date.
     line_items: row.phase === "deposit" ? [
       ...(row.deposit ? [item("Sandbox appointment deposit", row.deposit)] : []),
       item(row.merchant_account_id ? "Sandbox booking fee" : "Sandbox booking protection fee", row.protection),
-    ] : [item("Sandbox remaining service balance", row.amount)],
+    ] : [item(row.invoice_revision ? "Reviewed Favored appointment invoice" : "Sandbox remaining service balance", row.amount)],
     client_reference_id: row.id,
     metadata: { c2_attempt: row.id },
     ...(row.merchant_account_id ? { integration_identifier: "favored-direct-sandbox-kqpvhnzt" } : {}),
@@ -38,7 +38,7 @@ export function checkoutParameters(row: CheckoutRow, origin: string, now = Date.
 }
 
 export async function ensureCheckout(
-  db: Client, stripe: Stripe, config: SandboxConfig, actor: string, booking: string, quote: string, installment: "deposit" | "balance",
+  db: Client, stripe: Stripe, config: SandboxConfig, actor: string, booking: string, quote: string, installment: "deposit" | "balance", invoiceRevision?: string, reviewedMethods?: string[],
 ) {
   const context = await one<{ business_id: string }>(db,
     "select business_id from stripe_sandbox.checkout_context($1,$2)", [booking, actor]);
@@ -48,8 +48,14 @@ export async function ensureCheckout(
   if (config.hosted && (!merchant || merchant !== approved?.account_id)) {
     throw new Error("Hosted Checkout requires the approved merchant and business.");
   }
-  const prepared = await one<{ id: string }>(db,
-    "select stripe_sandbox.prepare_checkout($1,$2,$3,$4,$5) as id", [actor, booking, quote, installment, merchant]);
+  const prepared = invoiceRevision && installment === "balance" && merchant
+    ? await one<{ id: string }>(db, "select stripe_sandbox.prepare_invoice_checkout($1,$2,$3,$4,$5) as id",
+      [actor, booking, quote, merchant, invoiceRevision])
+    : reviewedMethods && installment === "deposit"
+      ? await one<{ id: string }>(db, "select stripe_sandbox.prepare_reviewed_deposit($1,$2,$3,$4,$5) as id",
+        [actor, booking, quote, merchant, reviewedMethods])
+      : await one<{ id: string }>(db, "select stripe_sandbox.prepare_checkout($1,$2,$3,$4,$5) as id",
+        [actor, booking, quote, installment, merchant]);
   if (!prepared) throw new Error("The checkout could not be prepared.");
   return openPreparedCheckout(db, stripe, config, actor, prepared.id, "sandbox-checkout");
 }
@@ -58,7 +64,7 @@ async function openPreparedCheckout(
   db: Client, stripe: Stripe, config: SandboxConfig, actor: string, attempt: string, operation: string,
 ) {
   const row = await one<CheckoutRow>(db, `${checkoutSelect} where c.id=$1 and s.customer_id=$2`, [attempt, actor]);
-  if (!row || row.expires_at.getTime() <= Date.now()) throw new Error("The booking checkout deadline passed.");
+  if (!row || !["creating", "open"].includes(row.status) || row.expires_at.getTime() <= Date.now()) throw new Error("The booking checkout deadline passed.");
   const merchant = row.merchant_account_id;
   if (merchant && !(await inspectSandboxMerchant(stripe, merchant)).ready) {
     throw new Error("The original Stripe merchant is restricted.");

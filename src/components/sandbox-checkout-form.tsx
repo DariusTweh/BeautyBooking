@@ -5,10 +5,12 @@ import { openSandboxCheckout, openSandboxRecoveryCheckout } from "@/app/stripe-s
 import { ActionForm } from "./forms";
 import { Button } from "./aveeya/Button";
 
-export function SandboxCheckoutForm({ booking, quote, balance, total, recovery = false }: { booking: string; quote: string; balance: boolean; total: string; recovery?: boolean }) {
+export function SandboxCheckoutForm({ booking, quote, balance, total, recovery = false, invoiceRevision, methods }: { booking: string; quote: string; balance: boolean; total: string; recovery?: boolean; invoiceRevision?: string; methods?: string[] }) {
   const action = recovery ? openSandboxRecoveryCheckout.bind(null, booking, quote) : openSandboxCheckout.bind(null, booking, quote, balance ? "balance" : "deposit");
   return <ActionForm action={action}>
     {(_, pending) => <>
+      {methods?.map(method => <input key={method} type="hidden" name="balance-method" value={method} />)}
+      {invoiceRevision && <input type="hidden" name="invoice-revision" value={invoiceRevision} />}
       <LegalConsent scope="individual-payment" />
       <label className="check-label">
         <input className="size-[18px] shrink-0 accent-[var(--gray-950)]" type="checkbox" name="sandbox-consent" required />

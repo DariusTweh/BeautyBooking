@@ -40,6 +40,7 @@ export async function atomic<T>(db: Client, run: () => Promise<T>) {
 export type CheckoutRow = {
   id: string; snapshot_id: string; phase: "deposit" | "balance"; amount: number; session_id: string | null;
   expires_at: Date; consent_at: Date; status: string; booking_id: string; deposit: number; protection: number;
+  invoice_revision?: string | null;
   labor: number; materials: number; business_id: string; customer_id: string; quote_id: string;
   currency: "usd"; cancellation_terms: string; merchant_account_id?: string | null;
 };

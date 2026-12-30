@@ -1,3 +1,5 @@
+import { balanceMethod, balanceMethodText } from "./appointment-invoice.ts";
+import { money } from "./format.ts";
 import { rowId } from "./validation.ts";
 
 function htmlEscape(value: string) {
@@ -5,6 +7,15 @@ function htmlEscape(value: string) {
 }
 
 export function messageFor(row: { purpose: string; payload: Record<string, unknown> }, appOrigin: string) {
+  if (row.payload.purpose === "appointment_invoice") {
+    const booking = rowId.safeParse(row.payload.booking_id);
+    const body = row.payload.message;
+    if (!booking.success || typeof body !== "string") throw new Error("Invoice notification is unavailable.");
+    const path = row.payload.professional === true ? "/pro/appointments" : "/bookings";
+    const url = new URL(`${path}/${booking.data}#payment`, appOrigin).href;
+    return { subject: "Appointment invoice update", text: `${body} ${url}`,
+      html: `<p>${htmlEscape(body)}</p><p><a href="${htmlEscape(url)}">Review the appointment invoice</a></p>` };
+  }
   if (row.payload.purpose === "individual_refund" || row.payload.purpose === "dispute_escalation") {
     const id = rowId.safeParse(row.payload.case);
     if (!id.success) throw new Error("Case notification is unavailable.");
@@ -81,6 +92,17 @@ export function messageFor(row: { purpose: string; payload: Record<string, unkno
   const group = rowId.safeParse(row.payload.group_event_id);
   const destination = booking.success ? `/bookings/${booking.data}` : group.success ? `/groups/${group.data}` : null;
   const url = new URL(destination ?? "/", appOrigin).href;
+  if (booking.success && typeof row.payload.invoice_outstanding === "number" && Array.isArray(row.payload.invoice_methods)) {
+    const methods = row.payload.invoice_methods.flatMap(method => {
+      const parsed = balanceMethod.safeParse(method);
+      return parsed.success ? [parsed.data] : [];
+    });
+    const path = row.payload.invoice_professional === true ? "/pro/appointments" : "/bookings";
+    const invoiceUrl = new URL(`${path}/${booking.data}#payment`, appOrigin).href;
+    const body = `${subject}. Remaining balance ${money(row.payload.invoice_outstanding)}. Accepted methods include ${balanceMethodText(methods)}.`;
+    return { subject, text: `${body} ${invoiceUrl}`,
+      html: `<p>${htmlEscape(body)}</p><p><a href="${htmlEscape(invoiceUrl)}">Review the appointment invoice</a></p>` };
+  }
   if (row.purpose === "group_payment_obligation" && group.success) {
     const phase = row.payload.phase === "balance" ? "balance" : "deposit";
     const body = `You have a group appointment ${phase} to review. Sign in to check the amount and payment options.`;

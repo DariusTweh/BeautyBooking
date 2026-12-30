@@ -1,5 +1,7 @@
 "use client";
 
+import { balanceMethodText } from "@/lib/appointment-invoice";
+
 import { LegalConsent } from "@/components/legal-consent";
 import { calculatePolicyDeposit } from "@/lib/stylist-policy";
 import Image from "next/image";
@@ -33,6 +35,7 @@ type Props = {
   fixedDeposit?: number;
   depositPercent?: number;
   instantTerms?: string;
+  balanceMethods?: string[];
   policyVersions?: string;
   policyLines?: string[];
   policyDeadlines?: {label:string;time:string}[];
@@ -66,7 +69,7 @@ function serviceImage(name: string) {
 
 export function BookingWizard({
   path, slug, professional, services, initial, step, days, week, previousWeek, nextWeek, requestKey,
-  privateLink, email, signedIn, guardianAvailable, instantTerms, policyVersions, policyLines, policyDeadlines, fixedDeposit, depositPercent,
+  privateLink, email, signedIn, guardianAvailable, instantTerms, policyVersions, policyLines, policyDeadlines, fixedDeposit, depositPercent, balanceMethods,
 }: Props) {
   const router = useRouter();
   const [selection, setSelection] = useState(initial);
@@ -245,6 +248,11 @@ export function BookingWizard({
                   <dt className="font-medium">{deadline.label}</dt><dd>{deadline.time}</dd>
                 </div>)}</dl>}
               </section>}
+              {balanceMethods && <section className="rounded-md border border-line p-4 text-sm">
+                <h3 className="font-medium">Appointment payment</h3>
+                <p>{instant ? `Pay ${price(deposit + 299)} online, including the ${price(299)} Favored booking fee. Your remaining ${price(total - deposit)} is payable by ${balanceMethodText(balanceMethods)}.`
+                  : `Accepted remaining balance methods · ${balanceMethodText(balanceMethods)}. When an online deposit is required, it is collected with the Favored booking fee.`}</p>
+              </section>}
               {signedIn ? <>
                 <input name="starts" type="hidden" value={allowedTime} />
                 {selectedExtras.map(option => <input key={option.id} type="hidden" name={rowId.safeParse(option.id).success ? "addon" : "extra"} value={option.id} />)}
@@ -275,6 +283,7 @@ export function BookingWizard({
                   <textarea name="intake" rows={3} maxLength={note ? 1198 - note.length : 1200} placeholder="Desired style, length, or materials you’re bringing…" className={field} />
                 </label>
                 {instant && <>
+                  {balanceMethods?.map(method => <input key={method} type="hidden" name="balance-method" value={method} />)}
                   <input name="expected-total" type="hidden" value={total} />
                   <input name="expected-minutes" type="hidden" value={minutes} />
                   <input name="policy-versions" type="hidden" value={policyVersions ?? "/"} />

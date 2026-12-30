@@ -1,3 +1,6 @@
+import { BalanceMethodSettings } from "@/components/appointment-invoice";
+import { defaultBalanceMethods } from "@/lib/appointment-invoice";
+import { requireIdentity } from "@/lib/session";
 import { AveeyaAction, PageHeading } from "@/components/favored/ui";
 import Link from "next/link";
 import { ContinueStripeSetup } from "@/components/favored/continue-stripe-setup";
@@ -14,6 +17,8 @@ export default async function PaymentSettings({ searchParams }: { searchParams: 
   const business = await getOwnBusiness();
   const { connect } = await searchParams;
   if (!business) return <><h1>Payment settings</h1><Link href="/pro/setup">Set up your business</Link></>;
+  const { client } = await requireIdentity();
+  const methods = await client.from("booking_settings").select("balance_methods").eq("business_id", business.id).maybeSingle();
   let seller: Seller | undefined;
   let sellerReadiness: ConnectedReadiness | undefined;
   let merchant: Awaited<ReturnType<typeof inspectSandboxMerchant>> | undefined;
@@ -44,6 +49,7 @@ export default async function PaymentSettings({ searchParams }: { searchParams: 
   return <>
     <PageHeading title="Payment settings" description="Manage Stripe verification and payout access."
       back={{ href: "/pro/settings", label: "Profile settings" }} actions={<AveeyaAction variant="secondary" href="/pro/earnings">View earnings</AveeyaAction>} />
+    {!methods.error && <BalanceMethodSettings methods={methods.data?.balance_methods ?? defaultBalanceMethods} />}
     {connect === "unavailable" && <p className="fv-feedback fv-error" role="status">Stripe could not open onboarding. Try again shortly.</p>}
     {connect === "return" && <p role="status">Check the Stripe verification status below. Stripe may still be reviewing submitted details.</p>}
     {error && <p role="status">Some payment settings are temporarily unavailable.</p>}

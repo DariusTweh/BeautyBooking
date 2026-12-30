@@ -483,17 +483,20 @@ export type Database = {
       };
       booking_settings: {
         Row: {
+          balance_methods: string[];
           business_id: string;
           cancellation_terms: string;
           hold_minutes: number;
         };
         ComputedFields: never;
         Insert: {
+          balance_methods?: string[];
           business_id: string;
           cancellation_terms?: string;
           hold_minutes?: number;
         };
         Update: {
+          balance_methods?: string[];
           business_id?: string;
           cancellation_terms?: string;
           hold_minutes?: number;
@@ -722,6 +725,14 @@ export type Database = {
       favored_v1_attest_adult: { Args: { attested: boolean }; Returns: undefined }
       favored_v1_governance: { Args: { command: string; payload?: Json }; Returns: Json }
       favored_v1_appointment: { Args: { wanted?: string; command: string; payload?: Json }; Returns: Json }
+      favored_balance_methods: { Args: { wanted_slug: string; private_link?: boolean }; Returns: string[] }
+      favored_booking_balance_methods: { Args: { wanted: string; wanted_quote: string }; Returns: string[] }
+      favored_invoice_totals: { Args: { studio?: string; days?: number }; Returns: Json }
+      favored_invoice_receipts: { Args: { wanted: string }; Returns: Json }
+      favored_review_invoice_line: { Args: { wanted_case: string; line_id: string; decision: string; explanation: string; operation: string }; Returns: undefined }
+      favored_save_balance_methods: { Args: { methods: string[] }; Returns: undefined }
+      favored_individual_invoice: { Args: { wanted: string }; Returns: Json }
+      favored_update_invoice: { Args: { wanted: string; command: string; operation: string; payload?: Json }; Returns: undefined }
       favored_v1_completion: { Args: { wanted: string; command: string; method?: string }; Returns: Json }
       favored_v1_legal_contact: { Args: Record<never, never>; Returns: Json }
       favored_request_account_deletion: { Args: Record<never, never>; Returns: undefined }

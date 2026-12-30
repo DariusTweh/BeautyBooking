@@ -5,7 +5,8 @@ import { Metric, WorkspaceHeading, WorkspacePanel } from "@/components/workspace
 import { approveInstantQuote, requestInstantQuote } from "@/app/stripe-sandbox-actions";
 import { bookingTime } from "@/lib/booking-format";
 import { money } from "@/lib/format";
-import { getOwnBusiness } from "@/lib/session";
+import { invoiceMetricLabels, invoiceTotals } from "@/lib/appointment-invoice";
+import { getOwnBusiness, requireIdentity } from "@/lib/session";
 import { sandboxConfig, sandboxPublishableKey } from "@/lib/stripe-sandbox/config";
 import { caseLabels, readTrust, trustLabel } from "@/lib/trust";
 import { SandboxSellerDashboard } from "@/components/sandbox-seller-dashboard";
@@ -17,6 +18,9 @@ export default async function Earnings({ searchParams }: { searchParams: Promise
   if (!business) return <><WorkspaceHeading title="Earnings" /><WorkspacePanel title="Set up your workspace">
     <p>Create a business before connecting payments.</p><Link href="/pro/setup" className="fv-action">Start stylist setup</Link>
   </WorkspacePanel></>;
+  const { client } = await requireIdentity();
+  const invoiceMetricsResult = await client.rpc("favored_invoice_totals", { studio: business.id });
+  const invoiceMetrics = invoiceTotals.safeParse(invoiceMetricsResult.data).data;
   let config: ReturnType<typeof sandboxConfig>;
   try {
     config = sandboxConfig();
@@ -51,6 +55,11 @@ export default async function Earnings({ searchParams }: { searchParams: Promise
   const trust = data.seller ? await readTrust("professional", business.id) : { restrictedCases: [], providerRestrictions: [] };
   return <>
     <WorkspaceHeading title="Earnings" description="Stripe sandbox · USD"><AveeyaAction href="/pro/settings/payments" variant="secondary">Payment settings</AveeyaAction></WorkspaceHeading>
+    {invoiceMetrics && <WorkspacePanel title="Individual appointment invoices">
+      <dl className="fv-metrics">{Object.entries(invoiceMetricLabels).map(([key, label]) => <div key={key}>
+        <dt>{label}</dt><dd>{money(invoiceMetrics[key as keyof typeof invoiceMetrics])}</dd>
+      </div>)}</dl>
+    </WorkspacePanel>}
     {direct?.accounts.length ? <WorkspacePanel title="Stripe-managed merchant earnings">
       {direct.totals && <p>Captured service {money(direct.totals.service)} · {direct.totals.settled === direct.totals.counted
         ? `Processing ${money(direct.totals.processing)} · Merchant net ${money(direct.totals.net)}`

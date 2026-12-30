@@ -17,7 +17,7 @@ export async function reconcileSandboxCheckoutReturn(booking: string, customer: 
       join stripe_sandbox.snapshots s on s.id=c.snapshot_id
       join stripe_sandbox.payment_routes r on r.booking_id=s.booking_id
       where s.booking_id=$1 and s.customer_id=$2 and r.merchant_account_id=$3
-        and c.status in ('creating','open') and c.session_id is not null
+        and c.invoice_revision is null and c.status in ('creating','open') and c.session_id is not null
       order by c.consent_at desc limit 1`, [booking,customer,merchant]);
     if (!attempt) return;
     const stripe = stripeClient(config);

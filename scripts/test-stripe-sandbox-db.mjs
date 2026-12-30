@@ -210,7 +210,7 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
     await db.query("update stripe_sandbox.inbox set processed_at=now() where id=$1", [id]);
     return row;
   }
-  const checkout = (item, phase = "deposit") => ensureCheckout(db, fake.api, config, customer, item.id, item.quote, phase);
+  const checkout = (item, phase = "deposit", revision) => ensureCheckout(db, fake.api, config, customer, item.id, item.quote, phase, revision);
   const status = async (id) => (await one(db, "select status from stripe_sandbox.booking_status where id=$1", [id])).status;
   let paid, deposit, payoutJob;
   try {
@@ -554,8 +554,10 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
       await actor(owner);
       await db.query("select public.booking_transition($1,'start','',null)", [item.id]);
       await db.query("select public.booking_transition($1,'complete','',null)", [item.id]);
+      await actor(customer);
+      const { invoice } = await one(db, "select public.favored_individual_invoice($1) invoice", [item.id]);
       await worker();
-      const balanceUrl = await checkout(item,"balance");
+      const balanceUrl = await checkout(item,"balance",invoice.revision);
       const balance = fake.capture(balanceUrl, "available", 610);
       assert.equal(balance.application_fee_amount, undefined);
       await event("checkout.session.completed", balanceUrl.split("/").at(-1), merchant, true);

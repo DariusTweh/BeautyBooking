@@ -7,8 +7,8 @@ import type { Json } from "@/lib/database.types";
 import { LegalConsent } from "./legal-consent";
 import { OperationalForm } from "./operational-forms";
 
-export function OperationalAppointment({ id, data, completion, reschedules, timezone }: {
-  id: string; data: Json; completion?: Json; reschedules?: Json; timezone: string;
+export function OperationalAppointment({ id, data, completion, reschedules, timezone, unifiedInvoice }: {
+  id: string; data: Json; completion?: Json; reschedules?: Json; timezone: string; unifiedInvoice?: boolean;
 }) {
   const record = policyObject(data);
   const terms = policyObject(record.terms);
@@ -89,14 +89,14 @@ export function OperationalAppointment({ id, data, completion, reschedules, time
         outstanding: "Outstanding", disputed: "Disputed",
       } as Record<string, string>)[String(settlement.paid_state)] ?? "Pending"}</p>
       <p>{settlement.disputed_at ? "Completion is under review." : settlement.finalized_at ? "Completion finalized." : "Service recorded. Completion is pending settlement and review."}</p>
-      {provider && !settlement.finalized_at && settlement.paid_state !== "provider_verified" &&
+      {provider && !unifiedInvoice && !settlement.finalized_at && settlement.paid_state !== "provider_verified" &&
         <OperationalForm action={action("external-balance")} label="Record balance status">
           <label className="fv-field">Balance method<select name="method" defaultValue={String(settlement.balance_method)}>
             <option value="outstanding">Outstanding</option><option value="cash">Paid in cash</option><option value="external">Paid externally</option>
           </select></label>
         </OperationalForm>}
       {customer && !settlement.disputed_at && <>
-        {!settlement.finalized_at && settlement.paid_state !== "outstanding" && <OperationalForm action={action("confirm")} label="Confirm completion and balance" />}
+        {!settlement.finalized_at && !["outstanding", "disputed"].includes(String(settlement.paid_state)) && <OperationalForm action={action("confirm")} label="Confirm completion and balance" />}
         <OperationalForm action={action("dispute")} label="Dispute completion" />
       </>}
     </section>}

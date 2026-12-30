@@ -31,12 +31,16 @@ async function queue(db: Client, operation: Job["operation"], key: string, input
 }
 
 export async function queueCheckoutExpiryAndRefunds(db: Client, onlyBooking?: string) {
+  await db.query(`update stripe_sandbox.checkouts c set status='expired'
+    from stripe_sandbox.snapshots s where s.id=c.snapshot_id and ($1::uuid is null or s.booking_id=$1)
+      and c.phase='balance' and c.invoice_revision is not null and c.status='creating' and c.session_id is null
+      and c.expires_at<now()-interval '2 minutes'`, [onlyBooking ?? null]);
   await db.query(`insert into stripe_sandbox.jobs (operation,operation_key,input)
     select 'expire','expire:'||c.session_id,jsonb_build_object('session',c.session_id)
     from stripe_sandbox.checkouts c join stripe_sandbox.snapshots s on s.id=c.snapshot_id
     join stripe_sandbox.booking_status b on b.id=s.booking_id
     where ($1::uuid is null or s.booking_id=$1) and c.session_id is not null and c.status in ('creating','open')
-      and (c.expires_at<=now() or b.status in ('declined','expired','cancelled_customer','cancelled_professional','no_show'))
+      and (c.expires_at<=now() or stripe_sandbox.invoice_checkout_obsolete(c.id) or b.status in ('declined','expired','cancelled_customer','cancelled_professional','no_show'))
     on conflict (operation_key) do nothing`, [onlyBooking ?? null]);
   await db.query(`insert into stripe_sandbox.jobs(operation,operation_key,input)
     select 'refund','refund:'||c.id,jsonb_build_object('charge',c.id,'amount',c.gross-c.external_refunded,'reason','sandbox_booking_cancelled')

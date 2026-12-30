@@ -1,4 +1,4 @@
-import { site } from "./site";
+import { site } from "./site.ts";
 
 export function money(cents: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: site.currency }).format(cents / 100);

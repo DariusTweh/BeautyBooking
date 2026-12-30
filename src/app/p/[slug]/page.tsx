@@ -1,3 +1,4 @@
+import { balanceMethodText, defaultBalanceMethods } from "@/lib/appointment-invoice";
 import { toggleFavoriteStylist } from "@/app/favorite-actions";
 import { guidanceLines } from "@/lib/booking-guidance";
 import { sandboxInstantTerms } from "@/lib/stripe-sandbox/instant-terms";
@@ -45,7 +46,8 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
   const available = slotDays.flatMap(result=>result.data ?? []).slice(0,3);
   const location = `${profile.city}, ${profile.region}`;
   const bookingPath = services.length ? `/book/${slug}` : "/find";
-  const facts = [["Studio", profile.name], ["Location", location], ...(salonAddress ? [["Salon address", salonAddress]] : [])];
+  const { data: methods } = await client.rpc("favored_balance_methods", { wanted_slug: slug });
+  const facts = [["Studio", profile.name], ["Location", location], ...(services.length ? [["Remaining balance", balanceMethodText(methods ?? defaultBalanceMethods)]] : []), ...(salonAddress ? [["Salon address", salonAddress]] : [])];
 
   return <CustomerPage bookingPath={bookingPath} location={location}>
     <section className="pb-[72px] pt-8 md:pb-24 md:pt-14 lg:pb-[120px]">

@@ -1,3 +1,4 @@
+import { defaultBalanceMethods } from "@/lib/appointment-invoice";
 import { optionGroupsInput, validOptionSelection, type OptionGroup } from "@/lib/service-templates";
 import { policyObject } from "@/lib/stylist-policy";
 import { guidanceLines } from "@/lib/booking-guidance";
@@ -103,6 +104,7 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
     : null;
   const policy=policyObject(publishedPolicy?.data);
   const policyVersions=`${policy.business_policy_version??""}/${policy.service_policy_version??""}`;
+  const { data: methods } = await client.rpc("favored_balance_methods", { wanted_slug: slug, private_link: privateLink });
   const location = `${profile.city}, ${profile.region}`;
 
   return <CustomerPage bookingPath={path} location={location}>
@@ -115,7 +117,7 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
               week={dayOne} days={days} privateLink={privateLink} requestKey={randomUUID()}
               previousWeek={dayOne > today ? [today, addDays(dayOne, -7)].sort().at(-1) : undefined}
               nextWeek={addDays(dayOne, 7) <= lastDate ? addDays(dayOne, 7) : undefined}
-              email={identity.email} signedIn={!!identity.userId} guardianAvailable={guardian?.data === true} instantTerms={instantTerms} policyVersions={policyVersions} fixedDeposit={typeof policy.deposit_cents==="number" ? policy.deposit_cents : undefined} depositPercent={typeof policy.deposit_percent==="number" ? policy.deposit_percent : undefined} policyLines={guidanceLines(policy)} policyDeadlines={policyDeadlines(policy,time,profile.timezone)} />
+              email={identity.email} signedIn={!!identity.userId} guardianAvailable={guardian?.data === true} instantTerms={instantTerms} policyVersions={policyVersions} fixedDeposit={typeof policy.deposit_cents==="number" ? policy.deposit_cents : undefined} depositPercent={typeof policy.deposit_percent==="number" ? policy.deposit_percent : undefined} policyLines={guidanceLines(policy)} policyDeadlines={policyDeadlines(policy,time,profile.timezone)} balanceMethods={methods ?? defaultBalanceMethods} />
             {activeStep === 0 && services.length > 0 && <Link className="text-sm text-ink-2 underline"
               href={`/groups/new/${slug}${privateLink ? "?private=1" : ""}`}>Request a group booking</Link>}
           </Container>
