@@ -31,13 +31,16 @@ test("HQ enforces staff and finance access and renders its queues across viewpor
     await expect(page).toHaveURL(/\/admin\?days=90$/);
     await expect(range.getByRole("link", { name: "Last 90 days" })).toHaveAttribute("aria-current", "page");
 
+    const verification = page.getByRole("heading", { name: "Verification queue" }).locator("..");
+    await expect(verification).toBeVisible();
+    const empty = await verification.getByText("No verification requests.").isVisible();
+    if (!empty) await expect(verification.locator("details").first()).toBeVisible();
     for (const width of [1440, 768, 390]) {
       await page.setViewportSize({ width, height: 950 });
-      await expect(page.getByText("No verification requests.")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       const height = await page.evaluate(() => document.documentElement.scrollHeight);
       await page.setViewportSize({ width, height });
-      await page.screenshot({ path: info.outputPath(`hq-empty-${width}.png`), animations: "disabled" });
+      await page.screenshot({ path: info.outputPath(`hq-${empty ? "empty" : "verification"}-${width}.png`), animations: "disabled" });
     }
 
     await db.query("insert into trust_ops.staff(user_id,role) values($1,'support'),($1,'finance')", [user]);

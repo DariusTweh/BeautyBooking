@@ -1,4 +1,4 @@
-import { writeDispute } from "@/app/operational-actions";
+import { authorizeCancellationRefund, writeDispute } from "@/app/operational-actions";
 import { disputeTopics } from "@/lib/operational-disputes";
 import { sessionClient } from "@/lib/supabase";
 import { policyObject } from "@/lib/stylist-policy";
@@ -105,7 +105,18 @@ export function PublicTrustPanel({ profile }: { profile: TrustProfile | null }) 
 }
 
 export async function CasePanel({ detail, staff }: { detail: CaseDetail; staff?: boolean }) {
-  const { data } = await (await sessionClient()).rpc("favored_v1_dispute", { command: "read", wanted: detail.id });
+  const client = await sessionClient();
+  const [{ data }, { data: refunds }] = await Promise.all([
+    client.rpc("favored_v1_dispute", { command: "read", wanted: detail.id }),
+    client.rpc("favored_v1_refund", { wanted: detail.id }),
+  ]);
+  const obligations = Array.isArray(refunds) ? refunds.map(policyObject) : [];
+  const refundLabels: Record<string, string> = {
+    ready: "Awaiting finance approval", reconciled: "Provider confirmed", pending: "Provider refund pending",
+    disputed: "Dispute under review", reconcile_prior: "Earlier refund needs reconciliation", review_fee: "Application fee needs review",
+    authorized: "Authorized and queued", merchant_shortfall: "Awaiting merchant funds", finance_review: "Finance review needed",
+    submitted: "Submitted to Stripe", review: "Finance review needed",
+  };
   const structured = policyObject(data ?? undefined);
   const appeal = policyObject(structured.appeal);
   const category = typeof structured.topic === "string" ? disputeTopics[structured.topic as keyof typeof disputeTopics] : undefined;
@@ -137,6 +148,18 @@ export async function CasePanel({ detail, staff }: { detail: CaseDetail; staff?:
         <TrustText label="Case information" />
       </TrustForm>}
     </section>
+    {obligations.length > 0 && <section className="panel stack">
+      <h2>Cancellation refund</h2>
+      {obligations.map((item,index) => <div key={typeof item.charge === "string" ? item.charge : index} className="fv-stack">
+        <p>{refundLabels[String(item.state)] ?? "Finance review needed"}</p>
+        {item.state !== "reconciled" && <p>Remaining service principal {money(Number(item.principal_due))} · Favored fee {money(Number(item.fee_due))}</p>}
+        {staff && detail.canDecide && typeof item.charge === "string" && item.state === "ready" && <OperationalForm
+          action={authorizeCancellationRefund.bind(null, detail.id, String(item.charge), randomUUID())}
+          label="Authorize cancellation refund">
+          <label className="fv-field">Refund approval reason<textarea name="reason" required rows={2} maxLength={2000} /></label>
+        </OperationalForm>}
+      </div>)}
+    </section>}
     <TrustTimeline items={detail.timeline} />
     {staff && isOpen && detail.canDecide && <section className="panel stack">
       <h2>Human decision</h2>
@@ -148,7 +171,7 @@ export async function CasePanel({ detail, staff }: { detail: CaseDetail; staff?:
         </select></label>
         <TrustText label="Decision reason shared with the case participants" />
       </TrustForm>
-      {detail.refundable.length > 0 && <details><summary>Approve a sandbox refund</summary>
+      {detail.refundable.length > 0 && obligations.length === 0 && <details><summary>Approve a sandbox refund</summary>
         <TrustForm command="case_decide" target={detail.id} operation={randomUUID()} submit="Authorize refund">
           <input type="hidden" name="outcome" value="refund" />
           <label className="field">Charge <select name="charge" required>

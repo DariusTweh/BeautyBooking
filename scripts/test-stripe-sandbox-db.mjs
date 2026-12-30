@@ -592,7 +592,15 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
         return { ...job, noticesBeforeDispatch };
       }
 
-      const depositJob = await approveRefund(deposit, 5299);
+      const originalDepositJob = await approveRefund(deposit, 5299);
+      // Exercise the V1 worker guard with the approved job reference and the
+      // exact accounting basis. The Pass 2.1 SQL suite verifies job creation.
+      const depositJob = { ...originalDepositJob, input: { ...originalDepositJob.input, v1_basis: {
+        principal: 5000, fee: 299, refunded_before: 0, fee_before: 0, fee_ref: feeId,
+      } } };
+      await assert.rejects(() => dispatchSandboxJob(db, fake.api, config, {
+        ...depositJob, input: { ...depositJob.input, v1_basis: { ...depositJob.input.v1_basis, refunded_before: 1 } },
+      }), /latest merchant charge/);
       await assert.rejects(() => dispatchSandboxJob(db, fake.api, config, { ...depositJob, id: randomUUID() }), /finance case/);
       fake.capacity.available = 5298;
       await assert.rejects(() => dispatchSandboxJob(db, fake.api, config, depositJob), { type: "SandboxMerchantRefundUnfunded" });

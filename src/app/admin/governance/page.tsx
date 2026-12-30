@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { writeGovernance } from "@/app/operational-actions";
+import { previewReferenceRetention, reviewAccountDeletion, writeGovernance } from "@/app/operational-actions";
 import { AveeyaAction, EmptyState, PageHeading, SectionHeading } from "@/components/favored/ui";
 import { OperationalAppointment } from "@/components/operational-appointment";
 import { OperationalForm } from "@/components/operational-forms";
@@ -18,14 +18,17 @@ const entityFields = {
   effective: "Future effective time in ISO 8601",
 };
 
-export default async function GovernancePage({ searchParams }: { searchParams: Promise<{ booking?: string }> }) {
+export default async function GovernancePage({ searchParams }: { searchParams: Promise<{ booking?: string; privacy?: string }> }) {
   const { client, userId } = await getIdentity();
   if (!userId) notFound();
-  const booking = rowId.safeParse((await searchParams).booking);
-  const [governance, noShows, selected] = await Promise.all([
+  const params = await searchParams;
+  const booking = rowId.safeParse(params.booking);
+  const privacy = rowId.safeParse(params.privacy);
+  const [governance, noShows, selected, privacyReview] = await Promise.all([
     client.rpc("favored_v1_governance", { command: "read" }),
     client.rpc("favored_v1_appointment", { command: "queue", wanted: "00000000-0000-0000-0000-000000000000" }),
     booking.success ? client.rpc("favored_v1_appointment", { command: "read", wanted: booking.data }) : null,
+    privacy.success ? client.rpc("favored_v1_privacy_request", { command: "review", wanted: privacy.data }) : null,
   ]);
   if (governance.error && noShows.error) notFound();
   const view = policyObject(governance.data ?? undefined);
@@ -34,6 +37,7 @@ export default async function GovernancePage({ searchParams }: { searchParams: P
   const queue = Array.isArray(noShows.data) ? noShows.data.map(policyObject) : [];
   const deletions = Array.isArray(view.deletions) ? view.deletions.map(policyObject) : [];
   const holds = Array.isArray(view.holds) ? view.holds.map(policyObject) : [];
+  const deletion = policyObject(privacyReview?.data);
   const retention = policyObject(view.retention);
   const form = (command: string) => writeGovernance.bind(null, command);
   return <div className="fv-group-workflow"><div className="fv-workflow fv-stack">
@@ -68,10 +72,27 @@ export default async function GovernancePage({ searchParams }: { searchParams: P
           ))}</select></label>
           <label className="fv-field">Retention in days<input type="number" name="days" min={1} max={3653} required /></label>
         </OperationalForm></details>
+        <OperationalForm action={previewReferenceRetention} label="Preview reference photo retention" />
         <h3>Account deletion requests</h3>
         {deletions.length ? <ul>{deletions.map(item => <li key={String(item.account_id)} className="break-words">
-          {String(item.account_id)} · {String(item.status)} · {String(item.requested_at)}
+          <Link className="underline" href={`/admin/governance?privacy=${item.account_id}`}>Review {String(item.account_id)}</Link> · {String(item.status)}
         </li>)}</ul> : <EmptyState>No account deletion requests.</EmptyState>}
+        {privacy.success && privacyReview?.error && <p>Sign in with multifactor authentication to review the selected request.</p>}
+        {privacy.success && deletion.status && <section className="fv-record fv-stack">
+          <h4>Selected privacy request</h4>
+          {typeof deletion.recovery_until === "string" && <p>Recovery ends {new Date(deletion.recovery_until).toLocaleString("en-US", { timeZone: "UTC" })} UTC.</p>}
+          {Object.entries(policyObject(deletion.blockers)).some(([,blocked]) => blocked === true) && <ul>
+            {Object.entries(policyObject(deletion.blockers)).filter(([,blocked]) => blocked === true).map(([blocker]) =>
+              <li key={blocker}>{blocker.replaceAll("_"," ")}</li>)}
+          </ul>}
+          {deletion.status === "open" && <OperationalForm action={reviewAccountDeletion.bind(null,privacy.data,"confirm-identity")} label="Confirm reviewed identity and authority">
+            <label className="fv-field">Review reason<textarea name="reason" required maxLength={1000} /></label>
+          </OperationalForm>}
+          {deletion.status === "review" && (deletion.local_minimized_at ? <p>Optional preferences cleared. Account removal remains under review.</p> :
+            <OperationalForm action={reviewAccountDeletion.bind(null,privacy.data,"minimize-preferences")} label="Clear optional preferences">
+              <label className="fv-field">Review reason<textarea name="reason" required maxLength={1000} /></label>
+            </OperationalForm>)}
+        </section>}
       </section>
       <section className="fv-card fv-stack">
         <SectionHeading title="Tax determinations" />

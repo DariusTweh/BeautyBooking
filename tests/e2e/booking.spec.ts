@@ -547,3 +547,57 @@ test("Stripe test Checkout resumes and reconciles across customer and stylist ac
     await db.end();
   }
 });
+
+test("a guardian submits private intake and the assigned professional sees the appointment details", async ({ browser, page: owner, request }, info) => {
+  test.setTimeout(90000);
+  const pro = await makeProfessional(owner, request, "public");
+  const connectionString = process.env.PASS_A_TEST_DB_URL;
+  if (!connectionString || new URL(connectionString).hostname !== "127.0.0.1") throw new Error("The fixture needs local Supabase.");
+  const db = new Client({ connectionString });
+  await db.connect();
+  try {
+    await db.query(`insert into booking_engine.v1_pilot_studios(business_id,entered_by)
+      select id,owner_id from public.businesses where slug=$1`, [pro.slug]);
+    await db.query(`insert into booking_engine.v1_service_reviews(service_id,business_id,region,status,source_url,scope,
+      evidence_reference,reason,expires_at,service_snapshot,reviewed_by)
+      select s.id,b.id,b.region,'registration_verified','https://example.test','Synthetic service review',
+        'Fixture evidence','Browser test only',now()+interval '7 days',booking_engine.v1_service_scope(s,b),b.owner_id
+      from public.services s join public.businesses b on b.id=s.business_id where b.slug=$1`, [pro.slug]);
+    await db.query(`insert into trust_ops.verifications(business_id,kind,status)
+      select id,'identity','verified' from public.businesses where slug=$1`, [pro.slug]);
+  } finally {
+    await db.end();
+  }
+  const context = await browser.newContext();
+  try {
+    const guardian = await context.newPage();
+    await confirmAccount(guardian, request, `pass21-guardian-${pro.suffix}@example.test`);
+    await guardian.goto(`/book/${pro.slug}`);
+    await selectDay(guardian);
+    await reviewTime(guardian, "10:00 AM UTC");
+    await expect(guardian.getByRole("radio", { name: "Myself" })).toBeChecked();
+    await guardian.getByRole("radio", { name: "A minor under my authorized care" }).check();
+    await guardian.getByLabel("First name or appointment name").fill("Fixture child");
+    await guardian.getByLabel("Age range").selectOption("6-12");
+    await guardian.getByRole("checkbox", { name: /I am an adult and have legal authority/ }).check();
+    const capture = async (page: Page, name: string) => {
+      for (const width of [1440, 768, 390]) {
+        await page.setViewportSize({ width, height: 940 });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.locator("#preloader").waitFor({ state: "hidden" });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        await page.screenshot({ path: info.outputPath(`${name}-${width}.png`), fullPage: true, animations: "disabled" });
+      }
+    };
+    await capture(guardian, "guardian-intake");
+    const path = await requestAppointment(guardian, "10:00 AM UTC");
+    await expect(guardian.getByText("Fixture child · 6–12", { exact: true })).toBeVisible();
+    await capture(guardian, "guardian-appointment");
+    await owner.goto(path.replace("/bookings/", "/pro/calendar/"));
+    await expect(owner.getByText("Fixture child · 6–12", { exact: true })).toBeVisible();
+    await capture(owner, "professional-guardian-appointment");
+    expect(await request.get(path, { maxRedirects: 0 }).then(response => response.status())).toBe(307);
+  } finally {
+    await context.close();
+  }
+});

@@ -67,10 +67,22 @@ export async function makeBookingRequest(
     intake = [`Requested add-ons: ${summary}`, intake].filter(Boolean).join("\n\n");
     if (intake.length > 1200) return { message: "Shorten your notes or select fewer add-ons." };
   }
-  const { data, error } = await client.rpc("booking_request_create_priced", {
+  const request = {
     request_key: requestKey, wanted_slug: pageSlug, wanted_service: serviceId, private_link: privateLink,
     starts: parsed.data.starts, intake_notes: intake, add_ons: addons,
-  });
+  };
+  const forMinor = form.get("booking-for") === "minor";
+  const appointmentName = String(form.get("appointment-name") ?? "").trim();
+  const ageBand = String(form.get("age-band") ?? "");
+  if (forMinor && (!appointmentName || appointmentName.length > 60 ||
+      !["under-6", "6-12", "13-17"].includes(ageBand) || form.get("guardian-attested") !== "on")) {
+    return { message: "Enter the appointment name and age range, then confirm your authority." };
+  }
+  const { data, error } = forMinor
+    ? await client.rpc("favored_v1_guardian_request", {
+      ...request, appointment_name: appointmentName, age_band: ageBand, guardian_attested: true,
+    })
+    : await client.rpc("booking_request_create_priced", request);
   if (error?.code === "0A000") return { message: "Instant checkout is unavailable for this service." };
   if (error?.code === "23P01" || error?.code === "22023") return { message: unavailable };
   if (!data || error) return { message: error?.code === "42501"
@@ -84,6 +96,7 @@ export async function startInstantBooking(
   pageSlug: string, serviceId: string, requestKey: string, privateLink: boolean, _: ActionState, form: FormData,
 ): Promise<ActionState> {
   const { client,userId } = await requireIdentity();
+  if (form.get("booking-for") === "minor") return { message: "Choose a service with professional approval to book for a minor." };
   if (privateLink || paymentCollectionSuspended() || !slug.safeParse(pageSlug).success ||
       ![serviceId,requestKey].every(value=>rowId.safeParse(value).success)) return {message:"Instant checkout is unavailable."};
   const parsed = bookingInput.safeParse(Object.fromEntries(form));

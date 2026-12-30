@@ -1,3 +1,4 @@
+import { approveGroupParticipation } from "@/app/operational-actions";
 import { guidanceLines } from "@/lib/booking-guidance";
 import { LegalConsent } from "@/components/legal-consent";
 import type { Json } from "@/lib/database.types";
@@ -92,6 +93,12 @@ function Roster({ group, sponsorIntent, references }: {group:GroupDetail; sponso
       {guest.intake && <p className="fv-message">{guest.intake}</p>}
       {guest.privateIntake && <p className="fv-message">Private guest intake · {guest.privateIntake}</p>}
       {group.role==="stylist" && !!guest.serviceSnapshot.addOns?.length && <p>Requested add-ons · {guest.serviceSnapshot.addOns.map(item=>item.name).join(", ")}</p>}
+      {group.role === "stylist" && group.accepted && group.status === "confirmed" && guest.requested && <details>
+        <summary>Review request-only participation</summary>
+        <GroupAmendmentForm action={approveGroupParticipation.bind(null, group.id, guest.id)} label="Approve participation">
+          <label className="fv-field">Reason<textarea name="reason" maxLength={500} rows={2} required /></label>
+        </GroupAmendmentForm>
+      </details>}
       {group.role==="organizer" && !group.accepted && guest.requested && !guest.linked && !guest.invited
         && !references.some(slot=>slot.guest===guest.id && slot.canEdit) && <details>
         <summary>Record authority for {guest.name}</summary>

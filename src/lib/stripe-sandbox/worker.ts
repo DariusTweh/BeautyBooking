@@ -329,6 +329,22 @@ async function dispatchMerchantRefund(
       )`, [chargeId])) {
     throw new Error("Refund would exceed the capture or conflict with an open refund or dispute.");
   }
+  const basis = job.input.v1_basis;
+  if (basis) {
+    if (basis.principal + basis.fee !== amount || charge.amount_refunded !== basis.refunded_before) {
+      throw new Error("The approved amount needs review against the latest merchant charge.");
+    }
+    if (basis.fee_ref) {
+      const fee = await stripe.applicationFees.retrieve(basis.fee_ref);
+      assertTestObject(fee);
+      if (fee.id !== basis.fee_ref || fee.currency !== "usd" || fee.amount !== 299 || providerId(fee.charge) !== charge.id || providerId(fee.account) !== merchant ||
+        fee.amount_refunded !== basis.fee_before || basis.fee > fee.amount - fee.amount_refunded) {
+        throw new Error("The approved fee reversal differs from the current application fee.");
+      }
+    } else if (basis.fee > 0 || (route.phase === "deposit" && basis.refunded_before > 0)) {
+      throw new Error("Prior refunds or fee reversal require the original application fee evidence.");
+    }
+  }
   const balance = await stripe.balance.retrieve({}, scope);
   assertTestObject(balance);
   const available = balance.available.find(entry => entry.currency === "usd");
@@ -336,7 +352,9 @@ async function dispatchMerchantRefund(
     throw Object.assign(new Error("Merchant card balance cannot fund the approved refund."), { type: "SandboxMerchantRefundUnfunded" });
   }
 
-  const refundFee = route.phase === "deposit" && charge.amount_refunded + amount === route.gross;
+  const fullRefund = route.phase === "deposit" && charge.amount_refunded + amount === route.gross;
+  if (basis && basis.fee > 0 && (!fullRefund || basis.refunded_before !== 0)) throw new Error("Partial fee reversal requires an explicit finance allocation.");
+  const refundFee = basis ? basis.fee > 0 : fullRefund;
   const refund = await stripe.refunds.create({ charge: chargeId, amount, refund_application_fee: refundFee,
     reason: "requested_by_customer", metadata: { c2_job: job.id } }, { ...stripeOptions, ...scope });
   await syncRefund(db, stripe, config, refund, merchant);
@@ -395,9 +413,9 @@ export async function runSandboxTick(db: Client, stripe: Stripe, config: Sandbox
         submitted++;
       } catch (error) {
         const type = safeProviderFailure(error);
-        const retry = ["StripeConnectionError", "StripeAPIError", "StripeRateLimitError", "StripeIdempotencyError", "SandboxReviewPending"].includes(type);
+        const retry = ["StripeConnectionError", "StripeAPIError", "StripeRateLimitError", "StripeIdempotencyError", "SandboxReviewPending", "SandboxMerchantRefundUnfunded"].includes(type);
         await db.query(`update stripe_sandbox.jobs set status=$2,last_error=$3,next_attempt_at=now()+interval '2 minutes',
-          started_at=case when $3='SandboxReviewPending' then $4::timestamptz else started_at end where id=$1`,
+          started_at=case when $3 in ('SandboxReviewPending','SandboxMerchantRefundUnfunded') then $4::timestamptz else started_at end where id=$1`,
           [job.id, retry ? "queued" : "review", type, job.started_at]);
       }
     }

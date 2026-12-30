@@ -707,6 +707,13 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      favored_v1_privacy_request: { Args: { wanted: string; command: string; reason?: string }; Returns: Json }
+      favored_v1_retention_preview: { Args: Record<string, never>; Returns: { eligible_batch: number } }
+      favored_v1_group_participation: { Args: { wanted: string; place: string; reason: string }; Returns: boolean }
+      favored_v1_guardian_available: { Args: { wanted_slug: string; private_link: boolean }; Returns: boolean }
+      favored_v1_guardian_intake: { Args: { wanted: string }; Returns: { name: string; age_band: string } | null }
+      favored_v1_guardian_request: { Args: { request_key: string; wanted_slug: string; wanted_service: string; starts: string; intake_notes: string; private_link: boolean; add_ons: string[]; appointment_name: string; age_band: string; guardian_attested: boolean }; Returns: string }
+      favored_v1_refund: { Args: { wanted: string; charge_ref?: string; operation?: string; reason?: string }; Returns: Json }
       favored_v1_dispute: { Args: { command: string; wanted: string; payload?: Json }; Returns: Json }
       favored_v1_recovery_preference: { Args: { wanted: string; enabled: boolean }; Returns: undefined }
       favored_v1_reschedule: { Args: { wanted: string; starts: string; operation: string }; Returns: string }

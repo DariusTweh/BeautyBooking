@@ -5,6 +5,23 @@ function htmlEscape(value: string) {
 }
 
 export function messageFor(row: { purpose: string; payload: Record<string, unknown> }, appOrigin: string) {
+  if (row.payload.purpose === "individual_refund" || row.payload.purpose === "dispute_escalation") {
+    const id = rowId.safeParse(row.payload.case);
+    if (!id.success) throw new Error("Case notification is unavailable.");
+    const target = new URL(`/support/${id.data}`, appOrigin).href;
+    const refundStatus: Record<string, string> = {
+      authorized: "Finance authorized a cancellation refund.",
+      pending: "The payment provider is processing the refund.",
+      confirmed: "The payment provider confirmed the refund and Favored reconciled the remaining obligation.",
+      shortfall: "The refund remains outstanding because the connected payment account has insufficient available funds.",
+      review: "The refund requires finance review.",
+    };
+    const refund = row.payload.purpose === "individual_refund";
+    const body = refund ? refundStatus[String(row.payload.state)] : "Favored escalated the case for review.";
+    if (!body) throw new Error("Case notification status is unavailable.");
+    return { subject: refund ? "Cancellation refund update" : "Support case update", text: `${body} ${target}`,
+      html: `<p>${htmlEscape(body)}</p><p><a href="${htmlEscape(target)}">View your case</a></p>` };
+  }
   if (row.payload.purpose === "credential_expiration") {
     const service = String(row.payload.service_name ?? "Your service");
     const date = typeof row.payload.expires_at === "string" ? new Date(row.payload.expires_at) : null;

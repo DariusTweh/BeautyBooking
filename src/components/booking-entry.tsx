@@ -90,6 +90,9 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
     ? await sandboxInstantTerms(slug,service.id,activeStep===3)
     : undefined;
   const publishedPolicy = !privateLink && service ? await client.rpc("published_stylist_policy",{profile_slug:slug,service:service.id}) : null;
+  const guardian = identity.userId && activeStep === 3 && service && !service.instant
+    ? await identity.client.rpc("favored_v1_guardian_available", { wanted_slug: slug, private_link: privateLink })
+    : null;
   const policy=policyObject(publishedPolicy?.data);
   const policyVersions=`${policy.business_policy_version??""}/${policy.service_policy_version??""}`;
   const location = `${profile.city}, ${profile.region}`;
@@ -104,7 +107,7 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
               week={dayOne} days={days} privateLink={privateLink} requestKey={randomUUID()}
               previousWeek={dayOne > today ? [today, addDays(dayOne, -7)].sort().at(-1) : undefined}
               nextWeek={addDays(dayOne, 7) <= lastDate ? addDays(dayOne, 7) : undefined}
-              email={identity.email} signedIn={!!identity.userId} instantTerms={instantTerms} policyVersions={policyVersions} fixedDeposit={typeof policy.deposit_cents==="number" ? policy.deposit_cents : undefined} depositPercent={typeof policy.deposit_percent==="number" ? policy.deposit_percent : undefined} policyLines={guidanceLines(policy)} policyDeadlines={policyDeadlines(policy,time,profile.timezone)} />
+              email={identity.email} signedIn={!!identity.userId} guardianAvailable={guardian?.data === true} instantTerms={instantTerms} policyVersions={policyVersions} fixedDeposit={typeof policy.deposit_cents==="number" ? policy.deposit_cents : undefined} depositPercent={typeof policy.deposit_percent==="number" ? policy.deposit_percent : undefined} policyLines={guidanceLines(policy)} policyDeadlines={policyDeadlines(policy,time,profile.timezone)} />
             {activeStep === 0 && services.length > 0 && <Link className="text-sm text-ink-2 underline"
               href={`/groups/new/${slug}${privateLink ? "?private=1" : ""}`}>Request a group booking</Link>}
           </Container>

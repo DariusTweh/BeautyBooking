@@ -69,6 +69,7 @@ export async function dispatchNotifications(limit = 25) {
   }
   const pool = createNotificationPool(env, 2);
   try {
+    await pool.query("select platform_ops.escalate_v1_disputes()");
     await pool.query("select platform_ops.queue_v1_credential_reminders()");
     const { rows } = await pool.query<OutboxRow>("select * from platform_ops.notification_claim($1)", [Math.max(1, Math.min(limit, 100))]);
     let dispatched = 0;

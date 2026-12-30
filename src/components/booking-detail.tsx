@@ -120,10 +120,11 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
 }) {
   const detail = await bookingDetails(id, professional);
   const client = await sessionClient();
-  const [operational, completion, reschedules] = await Promise.all([
+  const [operational, completion, reschedules, guardian] = await Promise.all([
     client.rpc("favored_v1_appointment", { wanted: id, command: "read" }),
     client.rpc("favored_v1_completion", { wanted: id, command: "read" }),
     client.rpc("favored_v1_reschedule_requests", { wanted: id }),
+    client.rpc("favored_v1_guardian_intake", { wanted: id }),
   ]);
   const newTerms = !!policyObject(policyObject(operational.data ?? undefined).terms).quote_id;
   const { request, confirmed, accepted, pending, quotes, events, address } = detail;
@@ -180,6 +181,10 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
         <p><time dateTime={confirmed?.starts_at ?? currentOffer?.starts_at ?? request.requested_start}>
           {bookingTime(confirmed?.starts_at ?? currentOffer?.starts_at ?? request.requested_start, accepted?.timezone ?? currentOffer?.timezone ?? request.timezone)}
         </time> · {duration(accepted?.duration_minutes ?? currentOffer?.duration_minutes ?? request.duration_minutes)}</p>
+        {guardian.data && <div><strong>Guardian-managed appointment</strong>
+          <p>{guardian.data.name} · {guardian.data.age_band === "under-6" ? "Under 6" : guardian.data.age_band.replace("-", "–")}</p>
+          {professional && <p className="small">Confirm the age, guardian attendance and preparation requirements before offering a quote. Use the adult account for all communications.</p>}
+        </div>}
         {request.intake && <div><strong>Customer notes</strong><p className="profile-bio">{request.intake}</p></div>}
         {address && <div><strong>Appointment address</strong><p className="profile-bio">{address}</p></div>}
         {status === "requested" && <p className="muted">The professional will review this request. The time is available to other customers until a quote holds it.</p>}

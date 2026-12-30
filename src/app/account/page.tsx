@@ -1,5 +1,7 @@
-import { AccountDeletionForm, AdultAttestationForm } from "@/components/operational-forms";
+import { AccountDeletionForm, AdultAttestationForm, OperationalForm } from "@/components/operational-forms";
 import "@/components/favored/workspace.css";
+import { withdrawAccountDeletion } from "@/app/operational-actions";
+import { policyObject } from "@/lib/stylist-policy";
 import { updateVisitFollowups } from "@/app/favorite-actions";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -25,9 +27,11 @@ export default async function Account({ searchParams }: { searchParams: Promise<
     .eq("customer_id", userId).order("created_at", { ascending: false });
   if (result.error) throw new Error("Couldn't load your appointments.");
 
-  const [rewardResult,favoritesResult,rebookResult,followups,notifications,rewardHistory]=await Promise.all([
+  const [rewardResult,favoritesResult,rebookResult,followups,notifications,rewardHistory,privacy]=await Promise.all([
     client.rpc("welcome_reward_summary"),client.rpc("customer_favorite_stylists"),client.rpc("customer_rebook_options"),client.rpc("get_visit_followups"),client.rpc("appointment_notification_history"),client.rpc("customer_reward_history"),
+    client.rpc("favored_v1_privacy_request", { wanted: userId, command: "own-status" }),
   ]);
+  const deletion = policyObject(privacy.data);
   const favorites=favoritesResult.data??[];
   const rebook=new Map((rebookResult.data??[]).map(item=>[item.booking,item]));
   function rebookHref(id:string) {
@@ -91,7 +95,11 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       <details className="rounded-md border border-line p-5 md:p-7">
         <summary>Account deletion</summary>
         <p className="my-3">Records needed for appointments, refunds, disputes or legal obligations remain available during review.</p>
-        <AccountDeletionForm />
+        {deletion.status === "open" || deletion.status === "review" ? <>
+          <p>Your privacy request is {deletion.status === "open" ? "awaiting review" : "under review"}.</p>
+          {typeof deletion.recovery_until === "string" && <p>Recovery window ends {bookingTime(deletion.recovery_until,"UTC")} UTC.</p>}
+          <OperationalForm action={withdrawAccountDeletion} label="Withdraw request" />
+        </> : <AccountDeletionForm />}
       </details>
       <section id="email-preferences" className="rounded-md border border-line p-5 md:p-7">
         <h2 className="text-xl">After-visit email preferences</h2>

@@ -48,6 +48,7 @@ type Props = {
   privateLink: boolean;
   email?: string;
   signedIn: boolean;
+  guardianAvailable: boolean;
 };
 
 const price = (cents?: number) => cents === undefined ? "—" : new Intl.NumberFormat("en-US", {
@@ -63,10 +64,11 @@ function serviceImage(name: string) {
 
 export function BookingWizard({
   path, slug, professional, services, initial, step, days, week, previousWeek, nextWeek, requestKey,
-  privateLink, email, signedIn, instantTerms, policyVersions, policyLines, policyDeadlines, fixedDeposit, depositPercent,
+  privateLink, email, signedIn, guardianAvailable, instantTerms, policyVersions, policyLines, policyDeadlines, fixedDeposit, depositPercent,
 }: Props) {
   const router = useRouter();
   const [selection, setSelection] = useState(initial);
+  const [forMinor, setForMinor] = useState(false);
   const [navigating, startNavigation] = useTransition();
   const service = services.find(item => item.id === selection.service);
   const day = days.find(item => item.key === selection.date);
@@ -243,6 +245,28 @@ export function BookingWizard({
                 <input name="starts" type="hidden" value={allowedTime} />
                 {selectedExtras.map(option => <input key={option.id} type="hidden" name={rowId.safeParse(option.id).success ? "addon" : "extra"} value={option.id} />)}
                 <label className="flex flex-col gap-2 text-sm font-medium">Email<input readOnly type="email" value={email ?? ""} className={field} /></label>
+                {guardianAvailable && <fieldset className="flex flex-col gap-3">
+                  <legend className="mb-2 text-sm font-medium">Who is the appointment for?</legend>
+                  <label className={choice}><input type="radio" name="booking-for" value="self" className="size-4! shrink-0 accent-ink" checked={!forMinor} onChange={() => setForMinor(false)} /> Myself</label>
+                  <label className={choice}><input type="radio" name="booking-for" value="minor" className="size-4! shrink-0 accent-ink" checked={forMinor} onChange={() => setForMinor(true)} /> A minor under my authorized care</label>
+                  {forMinor && <>
+                    <label className="flex flex-col gap-2 text-sm font-medium">First name or appointment name
+                      <input name="appointment-name" maxLength={60} className={field} required />
+                    </label>
+                    <label className="flex flex-col gap-2 text-sm font-medium">Age range
+                      <select name="age-band" className={field} defaultValue="" required>
+                        <option value="" disabled>Select an age range</option>
+                        <option value="under-6">Under 6</option>
+                        <option value="6-12">6–12</option>
+                        <option value="13-17">13–17</option>
+                      </select>
+                    </label>
+                    <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="guardian-attested" required className="mt-0.5 size-4! shrink-0" />
+                      <span>I am an adult and have legal authority to arrange this appointment for the minor.</span>
+                    </label>
+                    <p className="text-sm text-ink-2">The professional reviews age, attendance and preparation requirements before offering a quote. You manage payment and appointment communications.</p>
+                  </>}
+                </fieldset>}
                 <label className="flex flex-col gap-2 text-sm font-medium">Notes for your professional (optional)
                   <textarea name="intake" rows={3} maxLength={note ? 1198 - note.length : 1200} placeholder="Desired style, length, or materials you’re bringing…" className={field} />
                 </label>

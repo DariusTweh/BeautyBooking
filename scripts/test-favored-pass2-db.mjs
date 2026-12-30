@@ -6,6 +6,10 @@ import pg from "pg";
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 const url = new URL(process.env.PASS_A_TEST_DB_URL ?? "postgres://invalid");
 if (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) throw new Error("Loopback database required.");
+const saveRestoreFixture = process.env.FAVORED_SAVE_SYNTHETIC_RESTORE_FIXTURE === "true";
+if (saveRestoreFixture && !/^\/favored_stripe_test_[a-f0-9]{16}$/.test(url.pathname)) {
+  throw new Error("Restore fixtures may only be saved in the generated local source database.");
+}
 const db = new pg.Client({ connectionString: url.href });
 await db.connect();
 
@@ -126,6 +130,30 @@ try {
   freeStart.setUTCHours(17,0,0,0);
   const anotherStart = new Date(Date.now()+8*86400e3);
   anotherStart.setUTCHours(17,0,0,0);
+  const guardianSlot = new Date(Date.now()+4*86400e3);
+  guardianSlot.setUTCHours(16,0,0,0);
+  const childA = randomUUID(), childB = randomUUID();
+  const guardianRequest = (id, name, age, attested, start = guardianSlot) => row(
+    "select public.favored_v1_guardian_request($1,$2,$3,$4,'',false,'{}',$5,$6,$7) id",
+    [id,`pilot-${tag}`,service,start,name,age,attested],
+  );
+  const guardianIntake = id => row("select public.favored_v1_guardian_intake($1) data",[id]);
+  await asUser(outsider);
+  await reject(() => guardianRequest(childA,"Fixture A","6-12",true),"42501");
+  await asUser(customer);
+  await reject(() => guardianRequest(childA,"Fixture A","6-12",false),"22023");
+  assert.equal((await guardianRequest(childA,"Fixture A","6-12",true)).id,childA);
+  assert.equal((await guardianRequest(childA,"Fixture A","6-12",true)).id,childA);
+  await reject(() => guardianRequest(childA,"Changed child","13-17",true),"22023");
+  assert.equal((await guardianRequest(childB,"Fixture B","13-17",true,new Date(+guardianSlot+2*3600e3))).id,childB);
+  assert.deepEqual((await guardianIntake(childB)).data,{name:"Fixture B",age_band:"13-17"});
+  await asUser(professional);
+  assert.deepEqual((await guardianIntake(childA)).data,{name:"Fixture A",age_band:"6-12"});
+  await asUser(outsider);
+  assert.equal((await guardianIntake(childA)).data,null);
+  await asUser(null);
+  assert.equal((await row("select count(*) total from public.booking_requests where customer_id=$1 and id=any($2::uuid[])",
+    [customer,[childA,childB]])).total,"2");
   const operation = (id, command, payload={}) => row("select public.favored_v1_appointment($1,$2,$3) result", [id,command,payload]);
   const transition = (id, name) => row("select public.booking_transition($1,$2,'fixture',$1) status",[id,name]);
   await db.query("update booking_engine.v1_terms set deadline=now()-interval '1 minute' where quote_id=$1",[late.quote]);
@@ -177,8 +205,13 @@ try {
   await operation(complete.id,"unblock");
   await asUser(null);
   await requestInsert(randomUUID(),customer);
-  assert.equal((await row("select platform_ops.queue_v1_credential_reminders() queued")).queued,1);
-  assert.equal((await row("select platform_ops.queue_v1_credential_reminders() queued")).queued,0);
+  const credentialNotices = async () => (await row(`select count(*) total from platform_ops.notification_outbox
+    where payload->>'business_id'=$1 and payload->>'purpose'='credential_expiration'`,[business])).total;
+  assert.equal(await credentialNotices(),"0");
+  await row("select platform_ops.queue_v1_credential_reminders()");
+  assert.equal(await credentialNotices(),"1");
+  await row("select platform_ops.queue_v1_credential_reminders()");
+  assert.equal(await credentialNotices(),"1");
   assert.equal((await row("select state from booking_engine.v1_no_shows where booking_id=$1",[report.id])).state,"dismissed");
   assert.equal((await row("select qualifies from platform_ops.welcome_reward_progress where booking_id=$1",[complete.id])).qualifies,true);
 
@@ -200,6 +233,76 @@ try {
   assert.equal((await row("select count(*) total from stripe_sandbox.jobs where input->>'charge' in (select charge_id from stripe_sandbox.v1_refund_obligations)")).total,"0");
   await db.query("insert into group_pay.direct_merchants values($1,$2)",[business,merchant]);
   await db.query("insert into trust_ops.staff values($1,'finance')",[reviewer]);
+  await db.query("update trust_ops.v1_dispute_details set professional_response_by=now()-interval '1 minute' where case_id=$1",[issue.response.id]);
+  await row("select platform_ops.escalate_v1_disputes()");
+  await row("select platform_ops.escalate_v1_disputes()");
+  assert.equal((await row(`select count(*) total from trust_ops.audit where action='v1.case.escalated'
+    and subject=$1`,[issue.response.id])).total,"1");
+  assert.equal((await row("select status from trust_ops.cases where id=$1",[issue.response.id])).status,"review");
+  assert.equal((await row("select count(*) total from platform_ops.notification_outbox where payload->>'case'=$1",[issue.response.id])).total,"2");
+
+  const refundCase = (await row("select id from trust_ops.cases where booking_id=$1 and kind='refund'",[timely.id])).id;
+  const reliableCase = (await row("select id from trust_ops.cases where booking_id=$1 and kind='refund'",[late.id])).id;
+  const refundOperation = randomUUID();
+  const timelyCharge = (await row("select charge_id from stripe_sandbox.v1_refund_obligations where booking_id=$1",[timely.id])).charge_id;
+  const lateCharge = (await row("select charge_id from stripe_sandbox.v1_refund_obligations where booking_id=$1",[late.id])).charge_id;
+  await db.query("insert into stripe_sandbox.application_fees(id,charge_id,merchant_account_id,cents) values($1,$2,$3,299),($4,$5,$3,299)",
+    [`fee_${tag}timely`,timelyCharge,merchant,`fee_${tag}late`,lateCharge]);
+  const authorize = (id, charge, op) => row("select public.favored_v1_refund($1,$2,$3,'Fixture approval') result",[id,charge,op]);
+  await asUser(customer);
+  assert.equal((await row("select public.favored_v1_refund($1) result",[refundCase])).result[0].charge,null);
+  await reject(() => authorize(refundCase,timelyCharge,refundOperation),"42501");
+  await asUser(reviewer);
+  const approved = await authorize(refundCase,timelyCharge,refundOperation);
+  assert.equal(approved.result.case,refundCase);
+  assert.deepEqual(await authorize(refundCase,timelyCharge,refundOperation),approved);
+  await reject(() => authorize(refundCase,timelyCharge,randomUUID()),"22023");
+  await asUser(null);
+  const job = (await row("select refund_job from trust_ops.cases where id=$1",[refundCase])).refund_job;
+  assert.equal((await row("select stripe_sandbox.direct_refund_authorized($1,$2) yes",[job,timelyCharge])).yes,true);
+  await db.query("update stripe_sandbox.jobs set last_error='SandboxMerchantRefundUnfunded' where id=$1",[job]);
+  const refundState = async id => (await row("select (public.favored_v1_refund($1)->0)->>'state' state",[id])).state;
+  await asUser(customer);
+  assert.equal(await refundState(refundCase),"merchant_shortfall");
+  await asUser(null);
+  const providerRefund = `re_${tag}timely`;
+  await db.query("insert into stripe_sandbox.refunds values($1,$2,15299,'pending',$3)",[providerRefund,timelyCharge,job]);
+  await reject(() => db.query("insert into stripe_sandbox.refunds values($1,$2,15299,'pending',$3)",
+    [`re_${tag}duplicate`,timelyCharge,job]),"22023");
+  await asUser(customer);
+  assert.equal(await refundState(refundCase),"pending");
+  await asUser(null);
+  await db.query("update stripe_sandbox.refunds set status='succeeded' where id=$1",[providerRefund]);
+  await db.query("update stripe_sandbox.charges set external_refunded=15299 where id=$1",[timelyCharge]);
+  const caseState = async () => (await row("select trust_ops.case_state(c) state from trust_ops.cases c where id=$1",[refundCase])).state;
+  assert.equal(await caseState(),"refund_queued");
+  await db.query("update stripe_sandbox.application_fees set refunded_cents=299 where charge_id=$1",[timelyCharge]);
+  assert.equal(await caseState(),"refunded");
+  await db.query("update stripe_sandbox.refunds set status='succeeded' where id=$1",[providerRefund]);
+  assert.equal((await row("select count(*) total from platform_ops.notification_outbox where payload->>'case'=$1 and payload->>'state'='confirmed'",[refundCase])).total,"2");
+
+  await db.query("insert into stripe_sandbox.refunds values($1,$2,2500,'succeeded',null)",[`re_${tag}late`,lateCharge]);
+  await db.query("update stripe_sandbox.charges set external_refunded=2500 where id=$1",[lateCharge]);
+  await asUser(reviewer);
+  await authorize(reliableCase,lateCharge,randomUUID());
+  await asUser(null);
+  assert.deepEqual((await row("select input->'v1_basis' basis from stripe_sandbox.jobs where input->>'charge'=$1",[lateCharge])).basis,
+    {principal:7500,fee:0,refunded_before:2500,fee_before:0,fee_ref:`fee_${tag}late`});
+
+  const restore = async () => (await row("select booking_engine.v1_restore_reliability($1) ok",[customer])).ok;
+  assert.equal(await restore(),false);
+  await db.query("update booking_engine.v1_request_only set since=now()-interval '31 days' where account_id=$1",[customer]);
+  for (let offset=1; offset<=3; offset++) {
+    const completed = await appointment(-offset-10,{paid:false,state:"completed"});
+    await db.query("insert into booking_engine.v1_completion(booking_id,reported_at,finalized_at) values($1,now()+interval '1 second',now()+interval '1 second')",[completed.id]);
+    if (offset<3) assert.equal(await restore(),false);
+  }
+  await db.query("update booking_engine.v1_no_shows set state='disputed' where booking_id=$1",[report.id]);
+  assert.equal(await restore(),false);
+  await db.query("update booking_engine.v1_no_shows set state='dismissed' where booking_id=$1",[report.id]);
+  assert.equal(await restore(),true);
+  assert.equal(await restore(),true);
+  assert.equal((await row("select count(*) total from trust_ops.audit where action='v1.reliability.restored' and subject=$1",[customer])).total,"1");
   const groupDay = new Date(Date.now()+8*86400e3).toISOString().slice(0,10);
   const groupCommand = async (command, payload) => (await row("select public.group_write($1,$2) response",
     [command,{...payload,operation:randomUUID()}])).response;
@@ -217,8 +320,28 @@ try {
   await groupCommand("accept",{id:group.id,quote:groupQuote.quote});
   for (const [index, place] of places.entries()) {
     await db.query("select public.group_payment_attest($1,$2,$3)",[group.id,place.id,index===0?"self":"guardian"]);
-    await db.query("select public.group_payment_consent($1,$2,$3)",[group.id,groupQuote.quote,place.id]);
   }
+  const consent = place => row("select public.group_payment_consent($1,$2,$3)",[group.id,groupQuote.quote,place]);
+  await asUser(null);
+  await db.query("insert into booking_engine.v1_request_only values($1,now())",[customer]);
+  await asUser(customer);
+  await reject(() => consent(places[0].id),"42501");
+  await reject(() => row("select public.favored_v1_group_participation($1,$2,'Fixture review')",[group.id,places[0].id]),"42501");
+  await asUser(professional);
+  await row("select public.favored_v1_group_participation($1,$2,'Fixture review')",[group.id,places[0].id]);
+  await asUser(customer);
+  await consent(places[0].id);
+  await reject(() => consent(places[1].id),"42501");
+  await asUser(null);
+  await db.query("insert into booking_engine.v1_customer_blocks(business_id,customer_id,blocked_by) values($1,$2,$3)",[business,customer,professional]);
+  await asUser(professional);
+  await reject(() => row("select public.favored_v1_group_participation($1,$2,'Fixture review')",[group.id,places[1].id]),"22023");
+  await asUser(null);
+  await db.query("delete from booking_engine.v1_customer_blocks where business_id=$1 and customer_id=$2",[business,customer]);
+  await asUser(professional);
+  await row("select public.favored_v1_group_participation($1,$2,'Fixture review')",[group.id,places[1].id]);
+  await asUser(customer);
+  await consent(places[1].id);
   const {response: groupCheckout}=await row("select public.group_payment_prepare($1,'deposit') response",[group.id]);
   const provider=groupCheckout.id.replaceAll("-","");
   await asUser(null);
@@ -238,7 +361,86 @@ try {
   await asUser(null);
   assert.equal((await row("select group_pay.direct_refund_approved($1) as ready",[groupRefund.id])).ready,true);
   assert.equal((await row("select count(*) total from group_pay.refunds where charge_id=$1",[`ch_${provider}`])).total,"0");
-  console.log("Pass 2 SQL regression passed: entity publication, verified service and expiry, adult eligibility, cancellation and fee cents, idempotency, dispute scope, first free reschedule, consented recovery, no-show restrictions, studio blocks, credential reminders, shared group refund allocation, cash completion, loyalty and deletion intake.");
+  // The second seat uses the same charge but a later cancellation after its
+  // own deadline. The first seat's captured price and pending refund stay frozen.
+  await db.query("update group_pay.v1_place_terms set deadline=now()-interval '1 minute',forfeiture_cents=3000 where quote_id=$1 and guest_id=$2",
+    [groupQuote.quote,places[0].id]);
+  await asUser(customer);
+  await db.query("select public.group_cancel_represented_place($1,$2)",[group.id,places[0].id]);
+  await asUser(null);
+  const reservations = (await db.query(`select b.guest_id,b.payer_id,b.fee_refund,b.principal_refund,j.cents
+    from group_pay.v1_place_refund_basis b join group_pay.refund_jobs j on j.id=b.job_id
+    where b.charge_id=$1`,[`ch_${provider}`])).rows;
+  const second = reservations.find(item=>item.guest_id===places[0].id);
+  assert.equal(reservations.length,2);
+  assert.equal(second.payer_id,customer);
+  assert.equal(second.fee_refund,0);
+  assert.ok(reservations.reduce((sum,value)=>sum+value.cents,0)<=groupCheckout.cents);
+  assert.equal(reservations.find(item=>item.guest_id===places[1].id).cents,groupRefund.cents);
+  const privacy = (id,command) => row("select public.favored_v1_privacy_request($1,$2,'Synthetic review') data",[id,command]);
+  const setAal = aal => db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({ aal })]);
+  await asUser(owner);
+  await reject(() => privacy(customer,"review"),"42501");
+  await setAal("aal2");
+  assert.equal((await privacy(customer,"review")).data.blockers.open_cases,true);
+  await privacy(customer,"confirm-identity");
+  await reject(() => privacy(customer,"minimize-preferences"),"22023");
+  await asUser(null);
+  await db.query("update favored_legal.deletion_requests set recovery_until=now()-interval '1 second' where account_id=$1",[customer]);
+  await asUser(owner);
+  await reject(() => privacy(customer,"minimize-preferences"),"22023");
+  await asUser(reviewer);
+  await reject(() => privacy(customer,"review"),"42501");
+  await asUser(outsider);
+  await db.query("select public.favored_request_account_deletion()");
+  assert.equal((await privacy(outsider,"withdraw")).data.status,"withdrawn");
+  await db.query("select public.favored_request_account_deletion()");
+  assert.equal((await privacy(outsider,"own-status")).data.status,"open");
+  await asUser(owner);
+  await privacy(outsider,"confirm-identity");
+  await asUser(null);
+  await db.query("update favored_legal.deletion_requests set recovery_until=now()-interval '1 second' where account_id=$1",[outsider]);
+  await db.query("insert into platform_ops.customer_favorites(customer_id,business_id) values($1,$2)",[outsider,business]);
+  await db.query("insert into platform_ops.notification_preferences(user_id,phone_e164,visit_followups) values($1,'+15555550123',true)",[outsider]);
+  await asUser(owner);
+  await privacy(outsider,"minimize-preferences");
+  await reject(() => privacy(outsider,"minimize-preferences"),"22023");
+  await asUser(null);
+  assert.deepEqual(await row("select phone_e164,visit_followups from platform_ops.notification_preferences where user_id=$1",[outsider]),
+    {phone_e164:null,visit_followups:false});
+  assert.equal((await row("select count(*) total from platform_ops.customer_favorites where customer_id=$1",[outsider])).total,"0");
+  assert.equal((await row("select count(*) total from auth.users where id=$1",[outsider])).total,"1");
+
+  const media = await appointment(-100,{paid:false,state:"completed"});
+  await db.query(`insert into booking_engine.v1_completion(booking_id,reported_at,finalized_at)
+    values($1,now()-interval '100 days',now()-interval '99 days')`,[media.id]);
+  const photo = randomUUID();
+  await db.query("insert into trust_ops.messages(id,booking_id,author_id,author_role,body,attachment) values($1,$2,$3,'customer','Fixture photo',$1)",
+    [photo,media.id,customer]);
+  await db.query("insert into trust_ops.attachments(id,content_type,content,retention_until) values($1,'image/png',decode(repeat('01',12),'hex'),now()-interval '1 day')",[photo]);
+  const eligible = async () => !!await row("select 1 from favored_legal.reference_retention_preview(100) where attachment_id=$1",[photo]);
+  assert.equal(await eligible(),true);
+  const hold = (await row("insert into favored_legal.holds(booking_id,reason,placed_by) values($1,'Fixture hold',$2) returning id",[media.id,owner])).id;
+  assert.equal(await eligible(),false);
+  await db.query("update favored_legal.holds set released_at=now(),released_by=$2 where id=$1",[hold,owner]);
+  const mediaIssue = randomUUID();
+  await db.query("insert into trust_ops.cases(id,booking_id,business_id,opened_by,kind) values($1,$2,$3,$4,'dispute')",
+    [mediaIssue,media.id,business,customer]);
+  assert.equal(await eligible(),false);
+  await db.query("update trust_ops.cases set status='resolved' where id=$1",[mediaIssue]);
+  assert.equal(await eligible(),true);
+  assert.equal((await row("select has_function_privilege('beauty_sandbox_worker','platform_ops.purge_expired_attachments()','execute') can")).can,false);
+  for (const role of ["anon","authenticated","beauty_sandbox_worker","beauty_notification_worker","service_role"]) {
+    assert.deepEqual(await row(`select has_table_privilege($1,'platform_ops.reward_redemptions','insert,update,delete') write,
+      has_function_privilege($1,'platform_ops.reserve_fixture_reward(uuid,uuid,uuid,uuid,text,text)','execute') reserve`, [role]),
+    { write:false, reserve:false });
+  }
+  await asUser(owner);
+  assert.ok((await row("select public.favored_v1_retention_preview() result")).result.eligible_batch>=1);
+  await setAal("aal1");
+  await reject(() => row("select public.favored_v1_retention_preview()"),"42501");
+  if (saveRestoreFixture) await db.query("commit");
+  console.log("Pass 2 SQL regression passed: entity publication, verified service and expiry, adult eligibility, cancellation and fee cents, idempotency, dispute scope, first free reschedule, consented recovery, no-show restrictions, studio blocks, credential reminders, shared group refund allocation, cash completion, loyalty, deletion intake, scoped guardian requests, dispute escalation, refund reconciliation, reliability restoration, group consent review, MFA privacy handling, and held-media retention preview.");
 } finally {
   await db.query("rollback");
   await db.end();

@@ -56,7 +56,8 @@ export type Seller = {
 
 export type Job = {
   id: string; operation: "expire" | "refund" | "transfer" | "reversal" | "payout"; operation_key: string;
-  input: { charge?: string; session?: string; transfer?: string; amount?: number; account?: string; reason?: string };
+  input: { charge?: string; session?: string; transfer?: string; amount?: number; account?: string; reason?: string;
+    v1_basis?: { principal: number; fee: number; refunded_before: number; fee_before: number; fee_ref: string | null } };
   started_at: Date | null; attempts: number; status: string; result_id: string | null;
 };
 

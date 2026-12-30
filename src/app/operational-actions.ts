@@ -51,6 +51,7 @@ export async function requestAccountDeletion(_: ActionState, form: FormData): Pr
   if (form.get("confirm") !== "on") return { message: "Confirm you want to request account deletion." };
   const { client } = await requireIdentity();
   const { error } = await client.rpc("favored_request_account_deletion", {});
+  if (!error) revalidatePath("/account");
   return error ? { message: "Your request could not be recorded. Try again or contact Favored Help." }
     : { ok: true, message: "Deletion request recorded for review. You can still access appointments and receipts." };
 }
@@ -116,4 +117,54 @@ export async function writeDispute(
   revalidatePath(`/bookings/${id}`);
   revalidatePath(`/pro/calendar/${id}`);
   return { ok: true, message: "Case information recorded." };
+}
+
+export async function authorizeCancellationRefund(id: string, charge: string, operation: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const { client } = await requireIdentity();
+  const reason = String(form.get("reason") ?? "").trim();
+  if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(operation).success || !/^ch_[a-zA-Z0-9]{1,100}$/.test(charge) ||
+      !reason || reason.length > 2000) return { message: "Enter a reason to authorize this refund." };
+  const { error } = await client.rpc("favored_v1_refund", { wanted: id, charge_ref: charge, operation, reason });
+  if (error) return { message: "Finance could not authorize this refund. Check any pending payment or fee reconciliation." };
+  revalidatePath(`/admin/cases/${id}`);
+  revalidatePath(`/support/${id}`);
+  return { ok: true, message: "Refund authorized. Provider settlement is pending." };
+}
+
+export async function approveGroupParticipation(event: string, place: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const reason = z.string().trim().min(1).max(500).safeParse(form.get("reason"));
+  if (!reason.success || ![event, place].every(id => z.uuid().safeParse(id).success)) {
+    return { message: "Enter a reason for the approval." };
+  }
+  const { client } = await requireIdentity();
+  const { error } = await client.rpc("favored_v1_group_participation", { wanted: event, place, reason: reason.data });
+  if (error) return { message: "This participant is unavailable for approval. Review the current quote and claimed place." };
+  revalidatePath(`/pro/groups/${event}`);
+  return { ok: true, message: "Participation approved for this place and quote." };
+}
+
+export async function withdrawAccountDeletion(_: ActionState): Promise<ActionState> {
+  const { client, userId } = await requireIdentity();
+  const { error } = await client.rpc("favored_v1_privacy_request", { wanted: userId, command: "withdraw" });
+  if (error) return { message: "The request could not be withdrawn. Contact Favored privacy support for review." };
+  revalidatePath("/account");
+  return { ok: true, message: "Deletion request withdrawn." };
+}
+
+export async function reviewAccountDeletion(id: string, command: "confirm-identity" | "minimize-preferences", _: ActionState, form: FormData): Promise<ActionState> {
+  const reason = z.string().trim().min(1).max(1000).safeParse(form.get("reason"));
+  if (!z.uuid().safeParse(id).success || !reason.success) return { message: "Record the review reason." };
+  const { client } = await requireIdentity();
+  const { error } = await client.rpc("favored_v1_privacy_request", { wanted: id, command, reason: reason.data });
+  if (error) return { message: error.code === "42501" ? "Sign in as a legal reviewer with multifactor authentication." :
+    "Review the outstanding obligations and recovery date before proceeding." };
+  revalidatePath("/admin/governance");
+  return { ok: true, message: "Privacy review recorded." };
+}
+
+export async function previewReferenceRetention(): Promise<ActionState> {
+  const { client } = await requireIdentity();
+  const { data, error } = await client.rpc("favored_v1_retention_preview");
+  return error ? { message: "Sign in as a legal reviewer with multifactor authentication." }
+    : { ok: true, message: `${data.eligible_batch} eligible reference photos in this preview batch.` };
 }
