@@ -2,6 +2,7 @@ import type Stripe from "stripe";
 import type { Client } from "pg";
 import { assertTestObject, type SandboxConfig } from "./config.ts";
 import { hostedOnboardingUrl, onboardingCallbacks, outstandingVerification } from "./connect.ts";
+import { merchantForOnboarding } from "./merchant-enrollment.ts";
 import { one } from "./store.ts";
 
 export async function directAccountForBooking(db: Client, config: SandboxConfig, booking: string, business: string) {
@@ -9,6 +10,7 @@ export async function directAccountForBooking(db: Client, config: SandboxConfig,
     "select merchant_account_id from stripe_sandbox.payment_routes where booking_id=$1 and business_id=$2",
     [booking, business]);
   if (route) return route.merchant_account_id;
+  if (config.hostedBusiness) return (await merchantForOnboarding(db, config, business))?.account_id ?? null;
   if (!config.direct?.businesses.includes(business)) return null;
   const merchant = await one<{ account_id: string }>(db,
     "select account_id from stripe_sandbox.merchant_accounts where business_id=$1 and account_id=$2",

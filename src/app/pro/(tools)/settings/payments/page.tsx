@@ -5,7 +5,7 @@ import { SandboxConnectPanel } from "@/components/sandbox-connect-panel";
 import { getOwnBusiness } from "@/lib/session";
 import { inspectConnectedAccount, type ConnectedReadiness } from "@/lib/stripe-sandbox/connect";
 import { inspectSandboxMerchant } from "@/lib/stripe-sandbox/merchant";
-import { sandboxConfig, stripeClient } from "@/lib/stripe-sandbox/config";
+import { canEnrollSandboxMerchant, sandboxConfig, stripeClient } from "@/lib/stripe-sandbox/config";
 import { merchantForOnboarding } from "@/lib/stripe-sandbox/merchant-enrollment";
 import { startSandboxMerchantSetup, setSandboxMerchantDailyPayouts } from "@/app/stripe-sandbox-actions";
 import { one, sandboxDb, type Seller } from "@/lib/stripe-sandbox/store";
@@ -26,7 +26,7 @@ export default async function PaymentSettings({ searchParams }: { searchParams: 
     const config = sandboxConfig();
     enabled = !!config;
     legacySelfOnboarding = config?.legacySelfOnboarding ?? false;
-    merchantSelfOnboarding = config?.merchantSelfOnboarding ?? false;
+    merchantSelfOnboarding = !!config && canEnrollSandboxMerchant(config, business.id);
     if (config) seller = await sandboxDb(config, db => one<Seller>(db,
       "select * from stripe_sandbox.sellers where business_id=$1", [business.id]));
     if (config && seller) {
@@ -62,7 +62,7 @@ export default async function PaymentSettings({ searchParams }: { searchParams: 
     {directEnrollment && !merchant && !error && <p role="status">Ask Favored support to link your existing Stripe-managed sandbox merchant.</p>}
     {canOnboard && merchantSelfOnboarding && !directEnrollment && !merchant && !error && <section className="fv-card fv-stack">
       <h2>Stripe-managed sandbox payments</h2>
-      <form action={startSandboxMerchantSetup}><button type="submit" className="fv-action fv-action--secondary">Set up Stripe sandbox payments</button></form>
+      <form action={startSandboxMerchantSetup}><button type="submit" className="fv-action fv-action--secondary">Connect Stripe</button></form>
     </section>}
     {merchant && <section className="fv-card fv-stack">
       <h2>Direct-charge sandbox merchant</h2>

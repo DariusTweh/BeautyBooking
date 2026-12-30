@@ -1,3 +1,4 @@
+import { merchantForOnboarding } from "./merchant-enrollment";
 import type { Tables } from "../database.types";
 import { sandboxConfig } from "./config";
 import { sandboxDb } from "./store";
@@ -24,10 +25,15 @@ export async function loadBookingPayments(bookings: readonly (Booking & { quote?
     booking_id: booking.id, business_id: booking.business_id, customer_id: booking.customer_id,
     quote_id: booking.quote?.id ?? null,
   }));
-  const rows = await sandboxDb(config, async db => (await db.query<PaymentRow>(`
-    select input.booking_id, coalesce(seller.active and seller.paused_reason is null,false) enrolled,
+  const rows = await sandboxDb(config, async db => {
+    const hostedMerchant = config.hostedBusiness
+      ? await merchantForOnboarding(db, config, config.hostedBusiness)
+      : undefined;
+    return (await db.query<PaymentRow>(`
+    select input.booking_id, (case when $3::uuid is not null then coalesce(input.business_id=$3 and $2::text is not null,false)
+        else coalesce(seller.active and seller.paused_reason is null,false) end) enrolled,
       snapshot.id is not null frozen, trust_ops.financial_hold(input.booking_id) financial_hold,
-      snapshot.quote_id, snapshot.labor+snapshot.materials service, coalesce(snapshot.deposit,stripe_sandbox.preview_policy_deposit(input.booking_id,input.quote_id,input.customer_id,$2)) deposit, snapshot.protection,
+      snapshot.quote_id, snapshot.labor+snapshot.materials service, coalesce(snapshot.deposit,stripe_sandbox.preview_policy_deposit(input.booking_id,input.quote_id,input.customer_id,case when $3::uuid is null or input.business_id=$3 then $2 end)) deposit, snapshot.protection,
       coalesce(charges.history,'[]'::jsonb) history, coalesce(attempts.open_phases,'{}') open_phases,
       coalesce(attempts.review,false) review
     from jsonb_to_recordset($1::jsonb) input(booking_id uuid,business_id uuid,customer_id uuid,quote_id uuid)
@@ -60,7 +66,8 @@ export async function loadBookingPayments(bookings: readonly (Booking & { quote?
       from stripe_sandbox.charges c join stripe_sandbox.checkouts ck on ck.id=c.checkout_id
       join stripe_sandbox.snapshots s on s.id=ck.snapshot_id
       where s.booking_id=input.booking_id and s.business_id=input.business_id and s.customer_id=input.customer_id
-    ) charges on true`, [JSON.stringify(inputs),config.direct?.account??null])).rows);
+    ) charges on true`, [JSON.stringify(inputs), hostedMerchant?.account_id ?? config.direct?.account ?? null, config.hostedBusiness ?? null])).rows;
+  });
   const payments = new Map<string, BookingPayment>();
   const byBooking = new Map(rows.map(row => [row.booking_id, row]));
   for (const booking of bookings) {

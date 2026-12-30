@@ -2,6 +2,7 @@ import type Stripe from "stripe";
 import type { Client } from "pg";
 import { assertTestObject, type SandboxConfig } from "./config.ts";
 import { directAccountForBooking, inspectSandboxMerchant } from "./merchant.ts";
+import { merchantForOnboarding } from "./merchant-enrollment.ts";
 import { checkoutSelect, one, type CheckoutRow } from "./store.ts";
 
 export function checkoutParameters(row: CheckoutRow, origin: string, now = Date.now()): Stripe.Checkout.SessionCreateParams {
@@ -42,7 +43,8 @@ export async function ensureCheckout(
     "select business_id from stripe_sandbox.checkout_context($1,$2)", [booking, actor]);
   if (!context) throw Object.assign(new Error("The booking is unavailable."), { code: "42501" });
   const merchant = await directAccountForBooking(db, config, booking, context.business_id);
-  if (config.hosted && (!merchant || merchant !== config.direct?.account || !config.direct.businesses.includes(context.business_id))) {
+  const approved = config.hosted ? await merchantForOnboarding(db, config, context.business_id) : undefined;
+  if (config.hosted && (!merchant || merchant !== approved?.account_id)) {
     throw new Error("Hosted Checkout requires the approved merchant and business.");
   }
   const prepared = await one<{ id: string }>(db,

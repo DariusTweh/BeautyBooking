@@ -11,15 +11,21 @@ const definition = z.object({
   STRIPE_SANDBOX_APP_ORIGIN: z.url(),
   STRIPE_SANDBOX_CONNECT_WEBHOOK_SECRET: z.literal("").or(z.string().regex(/^whsec_[A-Za-z0-9]+$/)).optional(),
   STRIPE_SANDBOX_DIRECT_ACCOUNT: z.literal("").or(z.string().regex(/^acct_[A-Za-z0-9]+$/)).optional(),
+  FAVORED_HOSTED_SANDBOX_BUSINESS: z.uuid().optional(),
   STRIPE_SANDBOX_DIRECT_BUSINESS: z.literal("").or(z.uuid()).optional(),
   STRIPE_SANDBOX_INSTANT_DAILY_CAP_CENTS: z.string().regex(/^\d{1,9}$/).default("0").transform(Number),
 });
 
 export function sandboxConfig(env: Readonly<Record<string, string | undefined>> = process.env) {
   if (env.STRIPE_SANDBOX_ENABLED !== "true") return null;
-  if (env.VERCEL_ENV === "production") throw new Error("Stripe sandbox is disabled on Vercel Production.");
+  const productionSandbox = env.VERCEL_ENV === "production" && env.FAVORED_HOSTED_SANDBOX_BUSINESS !== undefined;
+  if (env.VERCEL_ENV === "production" && !productionSandbox) throw new Error("Stripe sandbox is disabled on Vercel Production.");
   const deployment = runtimeEnv(env);
-  const hosted = deployment.F1_DEPLOYMENT_ENV === "staging";
+  const hosted = productionSandbox || deployment.F1_DEPLOYMENT_ENV === "staging";
+  if (productionSandbox && (deployment.F1_DEPLOYMENT_ENV !== "production" ||
+      env.LIVE_PAYMENTS_ENABLED !== "false" || env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") !== "https://yexvdwjftmwnykexmgda.supabase.co")) {
+    throw new Error("Hosted Favored sandbox requires the pinned project and explicit live-payment shutdown.");
+  }
   if (!hosted && deployment.F1_DEPLOYMENT_ENV !== "local") throw new Error("Stripe sandbox is only available in local or explicit staging mode.");
   if (hosted && env.STRIPE_SANDBOX_HOSTED_ENABLED !== "true") throw new Error("Hosted Stripe sandbox mode requires explicit staging enablement.");
   const parsed = definition.safeParse(env);
@@ -30,7 +36,7 @@ export function sandboxConfig(env: Readonly<Record<string, string | undefined>> 
   const loopback = ["127.0.0.1", "[::1]"].includes(database.hostname);
   const ca = input.STRIPE_SANDBOX_DATABASE_CA ?? deployment.F1_NOTIFICATION_DATABASE_CA;
   if (hosted) {
-    assertStagingDatabase(database, deployment.FAVORED_STAGING_SUPABASE_REF!, "beauty_sandbox_worker");
+    assertStagingDatabase(database, productionSandbox ? "yexvdwjftmwnykexmgda" : deployment.FAVORED_STAGING_SUPABASE_REF!, "beauty_sandbox_worker");
     if (!ca) throw new Error("The hosted sandbox database requires a trusted CA.");
   } else if (database.protocol !== "postgresql:" || database.username !== "beauty_sandbox_worker" ||
       !database.password || !loopback || database.search || database.hash) {
@@ -43,6 +49,9 @@ export function sandboxConfig(env: Readonly<Record<string, string | undefined>> 
   if (hosted && app.origin !== new URL(deployment.NEXT_PUBLIC_APP_ORIGIN).origin) {
     throw new Error("The hosted sandbox origin must match the staging app origin.");
   }
+  if (productionSandbox && app.origin !== "https://beauty-booking-staging-beta.vercel.app") {
+    throw new Error("Hosted Favored sandbox requires the deployed Favored origin.");
+  }
   const directEnabled = env.STRIPE_SANDBOX_DIRECT_ENABLED === "true";
   const merchantSelfOnboarding = env.STRIPE_SANDBOX_MERCHANT_SELF_ONBOARDING === "true";
   const { STRIPE_SANDBOX_DIRECT_ACCOUNT: merchant, STRIPE_SANDBOX_DIRECT_BUSINESS: business,
@@ -50,11 +59,15 @@ export function sandboxConfig(env: Readonly<Record<string, string | undefined>> 
   if (directEnabled && (!merchant || !business || !connectWebhookSecret || merchant === input.STRIPE_SANDBOX_PLATFORM_ACCOUNT)) {
     throw new Error("Direct-charge sandbox requires a dedicated merchant, business and Connect webhook secret.");
   }
-  if (merchantSelfOnboarding && (hosted || !connectWebhookSecret)) {
+  if (merchantSelfOnboarding && ((hosted && !productionSandbox) || !connectWebhookSecret)) {
     throw new Error("Merchant sandbox onboarding requires local mode and a Connect webhook secret.");
+  }
+  if (productionSandbox && (directEnabled || !merchantSelfOnboarding || !connectWebhookSecret)) {
+    throw new Error("Hosted Favored sandbox requires self-enrollment and a signed Connect destination.");
   }
   return {
     hosted,
+    hostedBusiness: productionSandbox ? input.FAVORED_HOSTED_SANDBOX_BUSINESS : undefined,
     direct: directEnabled && merchant && business ? { account: merchant, businesses: [business] } : null,
     legacySelfOnboarding: !hosted && env.STRIPE_SANDBOX_LEGACY_SELF_ONBOARDING === "true",
     merchantSelfOnboarding,
@@ -85,4 +98,8 @@ export async function assertSandboxPlatform(stripe: Stripe, config: SandboxConfi
 
 export function assertTestObject(object: { livemode: boolean }) {
   if (object.livemode !== false) throw new Error("A sandbox object was required.");
+}
+
+export function canEnrollSandboxMerchant(config: SandboxConfig, businessId: string) {
+  return config.merchantSelfOnboarding && (!config.hostedBusiness || config.hostedBusiness === businessId);
 }

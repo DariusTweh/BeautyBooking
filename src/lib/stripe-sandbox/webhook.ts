@@ -1,5 +1,6 @@
 import type Stripe from "stripe";
 import type { Client } from "pg";
+import { merchantForOnboarding } from "./merchant-enrollment.ts";
 import { assertTestObject, type SandboxConfig } from "./config.ts";
 
 const supported = new Set([
@@ -26,13 +27,17 @@ export function verifySandboxEvent(stripe: Stripe, raw: string | Buffer, signatu
   const event = stripe.webhooks.constructEvent(raw, signature, secret);
   assertTestObject(event);
   if (connect && (!event.account || event.account === config.platform)) throw new Error("A connected-account event is required.");
-  if (config.hosted && connect && event.account !== config.direct?.account) {
+  if (config.hosted && !config.hostedBusiness && connect && event.account !== config.direct?.account) {
     throw new Error("The connected event does not belong to the approved staging merchant.");
   }
   return event;
 }
 
-export async function storeSandboxEvent(db: Client, event: Stripe.Event, platform: string, connect = false) {
+export async function storeSandboxEvent(db: Client, event: Stripe.Event, platform: string, connect = false, config?: SandboxConfig) {
+  if (connect && config?.hostedBusiness) {
+    const merchant = await merchantForOnboarding(db, config, config.hostedBusiness);
+    if (!merchant || event.account !== merchant.account_id) return;
+  }
   if (!supported.has(event.type)) return;
   const connected = event.account;
   if (connected && connected !== platform) {

@@ -1,6 +1,6 @@
 import type Stripe from "stripe";
 import type { Client } from "pg";
-import { assertTestObject, type SandboxConfig } from "./config.ts";
+import { assertTestObject, canEnrollSandboxMerchant, type SandboxConfig } from "./config.ts";
 import { atomic, one } from "./store.ts";
 
 export async function merchantForOnboarding(db: Client, config: SandboxConfig, businessId: string) {
@@ -9,7 +9,13 @@ export async function merchantForOnboarding(db: Client, config: SandboxConfig, b
       "select account_id from stripe_sandbox.merchant_accounts where business_id=$1 and account_id=$2",
       [businessId, config.direct.account]);
   }
-  if (!config.merchantSelfOnboarding) return;
+  if (!canEnrollSandboxMerchant(config, businessId)) return;
+  if (config.hostedBusiness) {
+    return one<{ account_id: string }>(db, `select m.account_id
+      from stripe_sandbox.merchant_accounts m join stripe_sandbox.merchant_enrollments e
+        on e.business_id=m.business_id and e.account_id=m.account_id
+      where m.business_id=$1 and e.platform_id=$2`, [businessId, config.platform]);
+  }
   const matches = await db.query<{ account_id: string }>(
     "select account_id from stripe_sandbox.merchant_accounts where business_id=$1 order by account_id limit 2", [businessId]);
   if (matches.rows.length > 1) throw new Error("Payment support must select the original merchant for this business.");
@@ -17,7 +23,7 @@ export async function merchantForOnboarding(db: Client, config: SandboxConfig, b
 }
 
 export async function enrollSandboxMerchant(db: Client, stripe: Stripe, config: SandboxConfig, businessId: string) {
-  if (!config.merchantSelfOnboarding) throw new Error("Sandbox merchant enrollment is disabled.");
+  if (!canEnrollSandboxMerchant(config, businessId)) throw new Error("Sandbox merchant enrollment is disabled.");
   await db.query("select pg_advisory_lock(hashtextextended($1,0))", [`merchant-enrollment:${businessId}`]);
   try {
     const linked = await merchantForOnboarding(db, config, businessId);

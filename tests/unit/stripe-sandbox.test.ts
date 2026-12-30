@@ -158,3 +158,35 @@ test("the local direct pilot requires a separate merchant and scopes connected s
   const platformHeader = stripe.webhooks.generateTestHeaderString({ payload: platform, secret: settings.connectWebhookSecret! });
   assert.throws(() => verifySandboxEvent(stripe, platform, platformHeader, settings, true));
 });
+
+test("Favored production sandbox requires its dedicated business, origin, test credentials and Connect signing secret", () => {
+  const origin = "https://beauty-booking-staging-beta.vercel.app";
+  const business = "f0000000-1000-4000-8000-000000000000";
+  const production = {
+    ...env,
+    VERCEL_ENV: "production",
+    F1_DEPLOYMENT_ENV: "production",
+    LIVE_PAYMENTS_ENABLED: "false",
+    FAVORED_HOSTED_SANDBOX_BUSINESS: business,
+    NEXT_PUBLIC_SUPABASE_URL: "https://yexvdwjftmwnykexmgda.supabase.co",
+    NEXT_PUBLIC_APP_ORIGIN: origin,
+    STRIPE_SANDBOX_APP_ORIGIN: origin,
+    STRIPE_SANDBOX_HOSTED_ENABLED: "true",
+    STRIPE_SANDBOX_LEGACY_SELF_ONBOARDING: "true",
+    STRIPE_SANDBOX_MERCHANT_SELF_ONBOARDING: "true",
+    STRIPE_SANDBOX_CONNECT_WEBHOOK_SECRET: "whsec_connectFixture",
+    STRIPE_SANDBOX_DATABASE_URL: "postgresql://beauty_sandbox_worker.yexvdwjftmwnykexmgda:fixture@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=verify-full",
+    STRIPE_SANDBOX_DATABASE_CA: "-----BEGIN CERTIFICATE-----\nfixture",
+  };
+  assert.equal(sandboxConfig(production)?.hostedBusiness, business);
+  assert.equal(sandboxConfig(production)?.legacySelfOnboarding, false);
+  assert.equal(sandboxConfig(production)?.direct, null);
+  for (const override of [
+    { FAVORED_HOSTED_SANDBOX_BUSINESS: undefined },
+    { STRIPE_SANDBOX_CONNECT_WEBHOOK_SECRET: "" },
+    { LIVE_PAYMENTS_ENABLED: "true" },
+    { STRIPE_SANDBOX_SECRET_KEY: "sk_live_fixture" },
+    { STRIPE_SANDBOX_APP_ORIGIN: "https://untrusted.example" },
+    { STRIPE_SANDBOX_DATABASE_URL: env.STRIPE_SANDBOX_DATABASE_URL },
+  ]) assert.throws(() => sandboxConfig({ ...production, ...override }));
+});

@@ -38,7 +38,7 @@ export async function receiveSandboxWebhook(request: Request, connect = false) {
   }
   try {
     const platform = config.platform;
-    await sandboxDb(config, (db) => storeSandboxEvent(db, event, platform, connect));
+    await sandboxDb(config, (db) => storeSandboxEvent(db, event, platform, connect, payments));
     if (payments.connectWebhookSecret && (connect || event.type.startsWith("application_fee."))) {
       after(async () => {
         try {
