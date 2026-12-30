@@ -15,6 +15,7 @@ export function checkoutParameters(row: CheckoutRow, origin: string, now = Date.
     mode: "payment",
     currency: "usd",
     allowed_payment_method_types: ["card"],
+    wallet_options: { link: { display: "never" } },
     line_items: row.phase === "deposit" ? [
       ...(row.deposit ? [item("Sandbox appointment deposit", row.deposit)] : []),
       item(row.merchant_account_id ? "Sandbox booking fee" : "Sandbox booking protection fee", row.protection),
