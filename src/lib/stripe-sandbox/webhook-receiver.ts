@@ -8,7 +8,8 @@ export async function receiveSandboxWebhook(request: Request, connect = false) {
   let config: ReturnType<typeof sandboxConfig>;
   try {
     config = sandboxConfig();
-  } catch {
+  } catch (error) {
+    console.error("Stripe sandbox webhook configuration failed", error instanceof Error ? error.message : "Unknown configuration error");
     return new Response(null, { status: 503 });
   }
   if (!config || (connect && !config.connectWebhookSecret)) return new Response(null, { status: 404 });
@@ -49,7 +50,8 @@ export async function receiveSandboxWebhook(request: Request, connect = false) {
       });
     }
     return new Response(null, { status: 204 });
-  } catch {
+  } catch (error) {
+    console.error("Stripe sandbox webhook persistence failed", (error as { code?: string }).code ?? "unknown");
     return new Response(null, { status: 503 });
   }
 }

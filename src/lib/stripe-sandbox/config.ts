@@ -18,7 +18,8 @@ const definition = z.object({
 
 export function sandboxConfig(env: Readonly<Record<string, string | undefined>> = process.env) {
   if (env.STRIPE_SANDBOX_ENABLED !== "true") return null;
-  const productionSandbox = env.VERCEL_ENV === "production" && env.FAVORED_HOSTED_SANDBOX_BUSINESS !== undefined;
+  const productionSandbox = (env.VERCEL_ENV === "production" || !env.VERCEL_ENV) &&
+    env.F1_DEPLOYMENT_ENV === "production" && env.FAVORED_HOSTED_SANDBOX_BUSINESS !== undefined;
   if (env.VERCEL_ENV === "production" && !productionSandbox) throw new Error("Stripe sandbox is disabled on Vercel Production.");
   const deployment = runtimeEnv(env);
   const hosted = productionSandbox || deployment.F1_DEPLOYMENT_ENV === "staging";
@@ -29,7 +30,10 @@ export function sandboxConfig(env: Readonly<Record<string, string | undefined>> 
   if (!hosted && deployment.F1_DEPLOYMENT_ENV !== "local") throw new Error("Stripe sandbox is only available in local or explicit staging mode.");
   if (hosted && env.STRIPE_SANDBOX_HOSTED_ENABLED !== "true") throw new Error("Hosted Stripe sandbox mode requires explicit staging enablement.");
   const parsed = definition.safeParse(env);
-  if (!parsed.success) throw new Error("Stripe sandbox configuration is incomplete or invalid.");
+  if (!parsed.success) {
+    const variables = [...new Set(parsed.error.issues.map(issue => String(issue.path[0])))];
+    throw new Error(`Invalid Stripe sandbox configuration: ${variables.join(", ")}.`);
+  }
   const input = parsed.data;
   const database = new URL(input.STRIPE_SANDBOX_DATABASE_URL);
   const app = new URL(input.STRIPE_SANDBOX_APP_ORIGIN);
