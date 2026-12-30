@@ -22,7 +22,7 @@ export default function Layout({ children }: Readonly<{ children: React.ReactNod
             <Brand />
             <nav aria-label="Main navigation">
               <Link href="/find">Find by name</Link>
-              <Link href="/pro">For professionals</Link>
+              <Link href="/sign-in?intent=stylist">For professionals</Link>
               <Link className="header-account" href="/account">Account</Link>
             </nav>
           </div>

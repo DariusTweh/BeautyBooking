@@ -12,6 +12,10 @@ export async function changeSchedule(_: ActionState, form: FormData): Promise<Ac
   const parsed = parseSchedule(form);
   if (!parsed.success) return invalid(parsed.error);
   const data = parsed.data;
+  if (data.operation === "settings" && form.get("terms_reviewed") !== "on") return {
+    message: "Review your client terms before saving.",
+    fields: { terms_reviewed: ["Confirm that you reviewed the terms."] },
+  };
   const window = "opens" in data ? scheduleWindow(data) : { opens: 0, closes: 0 };
   if (!window) return { message: "Closing must follow opening. Select ‘Closes next day’ for an overnight window." };
   const { error } = await client.rpc("booking_schedule_change", {
@@ -22,7 +26,8 @@ export async function changeSchedule(_: ActionState, form: FormData): Promise<Ac
   });
   if (error) return { message: "Couldn't save this availability change." };
   revalidatePath("/pro/calendar", "layout");
-  return { ok: true, message: "Availability saved." };
+  revalidatePath("/pro");
+  return { ok: true, message: data.operation === "settings" ? "Booking policies saved for new quotes." : "Availability saved." };
 }
 
 export type InviteState = ActionState & { path?: string };

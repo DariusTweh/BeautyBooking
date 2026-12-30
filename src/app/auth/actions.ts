@@ -14,15 +14,22 @@ export async function signIn(_: ActionState, form: FormData): Promise<ActionStat
   if (error) return { message: error.code === "email_not_confirmed"
     ? "Confirm your email before signing in."
     : "Sign-in failed. Check your email and password, then try again." };
-  redirect((await consumeBookingContinuation()) ?? "/account");
+  redirect((await consumeBookingContinuation()) ?? (form.get("intent") === "stylist" ? "/pro/setup" : "/account"));
 }
 
 export async function signUp(_: ActionState, form: FormData): Promise<ActionState> {
   const input = registration.safeParse(Object.fromEntries(form));
   if (!input.success) return invalid(input.error);
   const client = await sessionClient();
-  const { error } = await client.auth.signUp(input.data);
+  const stylist = form.get("intent") === "stylist";
+  const { data, error } = await client.auth.signUp({
+    ...input.data,
+    // This metadata is a navigation preference for email confirmation on another device.
+    // Access to professional records still comes from the session and business ownership.
+    ...(stylist && { options: { data: { signup_intent: "stylist" } } }),
+  });
   if (error) return { message: "Couldn't create an account. Try again in a moment." };
+  if (stylist && data.session) redirect((await consumeBookingContinuation()) ?? "/pro/setup");
   return { ok: true, message: "Check your email for a confirmation link. If you already have an account, sign in." };
 }
 

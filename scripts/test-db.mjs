@@ -133,6 +133,46 @@ dbTest("a customer can become an owner with the same identity and a draft", asyn
   assert.equal((await db.query("select * from public.exact_name_lookup($1)", ["Ola Rivera"])).rowCount, 1);
 });
 
+dbTest("stylist setup details are valid and remain owner scoped in a draft", async (db) => {
+  await createCustomers(db);
+  await as(db, customer);
+  const { rows: [draft] } = await db.query(createBusiness, ["stylist-draft", "Stylist draft", "UTC"]);
+  await db.query("update public.businesses set work_location_type = 'mobile', specialty = 'braiding' where id = $1", [draft.id]);
+  await rejects(db, "update public.businesses set work_location_type = 'unknown' where id = $1", [draft.id], "23514");
+  assert.deepEqual((await db.query(
+    "select work_location_type, specialty, status from public.businesses where id = $1", [draft.id],
+  )).rows, [{ work_location_type: "mobile", specialty: "braiding", status: "draft" }]);
+
+  await as(db, otherCustomer);
+  assert.equal((await db.query("select specialty from public.businesses where id = $1", [draft.id])).rowCount, 0);
+  assert.equal((await db.query("update public.businesses set specialty = 'other' where id = $1", [draft.id])).rowCount, 0);
+  assert.equal((await db.query("select * from public.public_profile('stylist-draft')")).rowCount, 0);
+  await as(db, null);
+  await rejects(db, "select specialty from public.businesses where id = $1", [draft.id], "42501");
+});
+
+dbTest("commercial salon addresses appear only for published public salons that opt in", async (db) => {
+  await createCustomers(db);
+  await as(db, customer);
+  const { rows: [draft] } = await db.query(createBusiness, ["salon-visibility", "Salon visibility", "UTC"]);
+  const lookup = "select public.public_salon_location('salon-visibility') as address";
+  await rejects(db, "update public.businesses set public_salon_address = 'Commercial salon'", [], "23514");
+  await db.query("update public.businesses set work_location_type = 'salon', public_salon_address = 'Commercial salon'");
+  await db.query("select public.set_business_address($1, 'Private appointment address')", [draft.id]);
+  await as(db, null);
+  assert.equal((await db.query(lookup)).rows[0].address, null);
+  await as(db, customer);
+  await db.query("update public.businesses set status = 'published'");
+  await as(db, null);
+  assert.equal((await db.query(lookup)).rows[0].address, "Commercial salon");
+  await as(db, otherCustomer);
+  assert.equal((await db.query("update public.businesses set public_salon_address = null")).rowCount, 0);
+  await as(db, customer);
+  await db.query("update public.businesses set public_salon_address = null");
+  await as(db, null);
+  assert.equal((await db.query(lookup)).rows[0].address, null);
+});
+
 dbTest("slug uniqueness, valid timezone and one business per owner are database constraints", async (db) => {
   await createCustomers(db);
   await as(db, customer);

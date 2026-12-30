@@ -89,13 +89,13 @@ async function Offer({ detail, search }: { detail: Detail; search: { date?: stri
     <p className="muted small">Times in {owner.timezone.replaceAll("_", " ")} · {duration(quoteDuration)}.</p>
     {!reschedule && <p className="small">{settings.data?.cancellation_terms ?? schedulingTerms}</p>}
     {slots.length > 0 ? <QuoteOfferForm request={request} quote={reschedule ? accepted : pending}
-      reschedule={reschedule} duration={quoteDuration} slots={slots} timezone={owner.timezone} operationId={randomUUID()} />
+      reschedule={reschedule} mobile={owner.work_location_type === "mobile"} duration={quoteDuration} slots={slots} timezone={owner.timezone} operationId={randomUUID()} />
       : <p role="status">No available times on this date for the selected duration.</p>}
   </section>;
 }
 
-export async function BookingDetail({ id, professional, search }: {
-  id: string; professional: boolean; search?: { date?: string; duration?: string };
+export async function BookingDetail({ id, professional, search, verifyingPayment }: {
+  id: string; professional: boolean; verifyingPayment?: boolean; search?: { date?: string; duration?: string };
 }) {
   const detail = await bookingDetails(id, professional);
   const { request, confirmed, accepted, pending, quotes, events, address } = detail;
@@ -144,7 +144,7 @@ export async function BookingDetail({ id, professional, search }: {
       </>}
     </section>}
     {sandboxError && <section className="panel stack"><h2>Payment status unavailable</h2><p role="status">We could not load the sandbox payment state. Refresh this booking; if the problem continues, support should verify the hosted payment migration and worker connection.</p></section>}
-    {sandbox && <SandboxBookingPanel request={request} offer={currentOffer} accepted={accepted} state={sandbox} professional={professional} />}
+    {sandbox && <SandboxBookingPanel request={request} offer={currentOffer} accepted={accepted} state={sandbox} professional={professional} verifyingPayment={verifyingPayment} />}
     {professional && active && future && <Offer detail={detail} search={search ?? {}} />}
     {(active || status === "in_progress" || (pending && !currentOffer) || (status === "expired" && request.status !== "expired")) &&
       <section className="panel stack">

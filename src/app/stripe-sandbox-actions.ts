@@ -57,7 +57,9 @@ export async function openSandboxRecoveryCheckout(booking: string, quote: string
     const stripe = stripeClient(config);
     await assertSandboxPlatform(stripe, config);
     destination = await sandboxDb(config, db => ensureRecoveryCheckout(db, stripe, config, userId, booking, quote));
-  } catch {
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+    console.error("[sandbox-recovery-checkout]", typeof code === "string" && /^[a-z0-9_]{1,90}$/i.test(code) ? code : "checkout failed");
     return { message: "Recovery Checkout could not open. Refresh the booking and try again." };
   }
   redirect(destination);
@@ -127,8 +129,9 @@ async function ensureSellerForOwner() {
   if (existing) return { business, config, stripe, accountId: existing.account_id };
   const recovered = await findSandboxConnectedAccount(stripe, config, business.id, typeof email === "string" ? email : undefined);
   if (recovered) return { business, config, stripe, accountId: recovered };
+  if (typeof email !== "string" || !email) throw new Error("A contact email is required for Stripe sandbox onboarding.");
   const created = await createSandboxConnectedAccount(stripe, config, {
-    businessId: business.id, displayName: business.name, email: typeof email === "string" ? email : undefined,
+    businessId: business.id, displayName: business.name, email,
   });
   await upsertSeller(config, business.id, created.id, false, "Complete Stripe sandbox onboarding, then refresh readiness.");
   return { business, config, stripe, accountId: created.id };
@@ -148,7 +151,9 @@ export async function startSandboxConnect(form: FormData) {
     } else {
       destination = await createSandboxOnboardingLink(stripe, accountId, config.origin);
     }
-  } catch {
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+    console.error("[sandbox-connect-start]", typeof code === "string" && /^[a-z0-9_]{1,90}$/i.test(code) ? code : "onboarding failed");
     redirect("/pro/earnings?connect=unavailable");
   }
   redirect(destination!);

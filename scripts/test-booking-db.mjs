@@ -105,6 +105,38 @@ dbTest("anonymous public availability reveals times only and requires a verified
   await denied(db, requestSql, requestArgs(f), "42501");
 });
 
+dbTest("only the stylist can check example slots for an active service in a draft", async (db) => {
+  const f = await fixture(db);
+  await db.query("update public.businesses set status = 'draft' where id = $1", [f.business]);
+  const exampleSlots = "select starts_at from public.stylist_example_slots($1, $2)";
+  await as(db, null);
+  await denied(db, exampleSlots, [f.service, f.day], "42501");
+  await as(db, f.customer);
+  assert.equal((await db.query(exampleSlots, [f.service, f.day])).rowCount, 0);
+  await as(db, f.owner);
+  assert.equal((await db.query(exampleSlots, [f.service, f.day])).rowCount, 8);
+  assert.equal((await db.query(slotSql, [f.slug, f.service, f.day, false])).rowCount, 0);
+});
+
+dbTest("mobile quotes cannot attach a studio address and can retain a confirmed address on a reschedule", async (db) => {
+  const f = await fixture(db);
+  await db.query("update public.businesses set work_location_type = 'at_home' where id = $1", [f.business]);
+  await as(db, f.owner);
+  await db.query("select public.set_business_address($1, 'Private studio location')", [f.business]);
+  const confirmed = await book(db, f, { share: true });
+  await as(db, f.owner);
+  await db.query("update public.businesses set work_location_type = 'mobile' where id = $1", [f.business]);
+  const alternate = await first(db, offerSql, offerArgs(confirmed.id, f.adjacent));
+  assert.ok(alternate.id);
+
+  await as(db, f.other);
+  const request = await first(db, requestSql, requestArgs(f, { starts: new Date(+f.adjacent + 90 * 60000) }));
+  await as(db, f.owner);
+  const args = offerArgs(request.id, new Date(+f.adjacent + 90 * 60000), { share: true });
+  await denied(db, offerSql, args, "22023");
+  assert.ok((await first(db, offerSql, [...args.slice(0, -1), false])).id);
+});
+
 dbTest("owner-only hours and exceptions override weekly hours across midnight and enforce buffers", async (db) => {
   const f = await fixture(db, { open: false });
   const weekday = f.starts.getUTCDay();

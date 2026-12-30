@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { DeleteServiceForm, ServiceForm } from "@/components/pro-forms";
+import { DeleteServiceForm, NewServiceForm, ServiceForm } from "@/components/pro-forms";
 import { duration, money } from "@/lib/format";
 import { getOwnBusiness, requireIdentity } from "@/lib/session";
 
@@ -39,7 +39,8 @@ export default async function Services() {
           </article>
         ))}
       </section>
-      <section className="panel stack"><h2>Add a service</h2><ServiceForm /></section>
+      <section className="panel stack"><h2>Add a service</h2><NewServiceForm specialty={business.specialty} /></section>
+      <Link href="/pro/calendar/availability" className="button secondary">Continue to availability</Link>
     </>
   );
 }

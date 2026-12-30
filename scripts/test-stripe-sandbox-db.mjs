@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import Stripe from "stripe";
-import { ensureCheckout } from "../src/lib/stripe-sandbox/checkout.ts";
+import { ensureCheckout, ensureRecoveryCheckout } from "../src/lib/stripe-sandbox/checkout.ts";
 import { acceptInstant, eligibleLots, quoteInstant, standardPayout } from "../src/lib/stripe-sandbox/payouts.ts";
 import { handleInbox } from "../src/lib/stripe-sandbox/provider-sync.ts";
 import { one } from "../src/lib/stripe-sandbox/store.ts";
@@ -16,7 +16,7 @@ function mockStripe(config) {
     transfers: new Map(), refunds: new Map(), payouts: new Map(), reversals: [] };
   const once = new Map();
   const create = (options, run) => {
-    assert.match(options.idempotencyKey, /^sandbox-(checkout|job):/);
+    assert.match(options.idempotencyKey, /^sandbox-(checkout|recovery|job):/);
     if (!once.has(options.idempotencyKey)) once.set(options.idempotencyKey, run());
     return once.get(options.idempotencyKey);
   };
@@ -216,6 +216,35 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
         { gross: 5299, disposition: "accepted" });
       assert.deepEqual(await one(db, "select gross,fee,net from stripe_sandbox.cash where transaction_id=$1", [deposit.balance_transaction]),
         { gross: "5299", fee: "184", net: "5115" });
+    });
+
+    await t.test("recovery collects one deposit against the confirmed quote without changing the appointment", async () => {
+      const item = await booking(5);
+      await actor(customer);
+      await db.query("select public.booking_quote_accept($1,$2)", [item.id, item.quote]);
+      const appointment = () => one(db, "select active_quote_id,starts_at,ends_at from public.bookings where id=$1", [item.id]);
+      const before = await appointment();
+      assert.equal(before.active_quote_id, item.quote);
+      await worker();
+      const recover = (user = customer, quote = item.quote) => ensureRecoveryCheckout(db, fake.api, config, user, item.id, quote);
+      await deny(() => recover(owner), { code: "42501" });
+      await deny(() => recover(customer, randomUUID()), { code: "42501" });
+      const abandoned = await one(db, "select stripe_sandbox.recover_confirmed_checkout($1,$2,$3) as id", [customer, item.id, item.quote]);
+      await admin();
+      await db.query("update stripe_sandbox.checkouts set expires_at=now()-interval '1 second' where id=$1", [abandoned.id]);
+      await worker();
+      const url = await recover();
+      assert.equal(await recover(), url);
+      assert.equal((await one(db, "select status from stripe_sandbox.checkouts where id=$1", [abandoned.id])).status, "expired");
+      const charge = fake.capture(url);
+      await event("checkout.session.completed", url.split("/").at(-1));
+      assert.equal(await status(item.id), "confirmed");
+      assert.deepEqual(await one(db, "select gross,disposition from stripe_sandbox.charges where id=$1", [charge.id]),
+        { gross: 5299, disposition: "accepted" });
+      await deny(() => recover(), { code: "42501" });
+      await actor(customer);
+      assert.deepEqual(await appointment(), before);
+      await worker();
     });
 
     await t.test("a captured expired hold is refunded once and remains unconfirmed", async () => {

@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+const sender = z.string().trim().refine(value => {
+  if (/[\r\n]/.test(value)) return false;
+  const address = /^[^<>]+<([^<>]+)>$/.exec(value)?.[1] ?? value;
+  return z.email().safeParse(address.trim()).success;
+});
+
 const definition = z.object({
   F1_DEPLOYMENT_ENV: z.enum(["local", "staging", "production"]).default("local"),
   NEXT_PUBLIC_APP_ORIGIN: z.url().default("http://127.0.0.1:3000/"),
@@ -13,7 +19,7 @@ const definition = z.object({
   STRIPE_SANDBOX_HOSTED_ENABLED: z.enum(["true", "false"]).default("false"),
   STRIPE_SANDBOX_DATABASE_CA: z.string().startsWith("-----BEGIN CERTIFICATE-----").optional(),
   RESEND_API_KEY: z.string().startsWith("re_").optional(),
-  EMAIL_FROM: z.string().email().optional(),
+  EMAIL_FROM: sender.optional(),
   EMAIL_REPLY_TO: z.string().email().optional(),
   UPSTASH_REDIS_REST_URL: z.url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
@@ -34,7 +40,10 @@ export type RuntimeEnv = z.infer<typeof definition>;
 
 export function runtimeEnv(env: Readonly<Record<string, string | undefined>> = process.env): RuntimeEnv {
   const parsed = definition.safeParse(env);
-  if (!parsed.success) throw new Error("Invalid deployment configuration. Check the F1 environment variables.");
+  if (!parsed.success) {
+    const variables = [...new Set(parsed.error.issues.map(issue => String(issue.path[0])))];
+    throw new Error(`Invalid deployment configuration: ${variables.join(", ")}.`);
+  }
   const value = parsed.data;
   if (value.LIVE_PAYMENTS_ENABLED === "true") {
     throw new Error("Live payment collection is disabled during Pass F1.");

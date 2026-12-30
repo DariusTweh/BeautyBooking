@@ -189,7 +189,7 @@ test("hosted-style sandbox payment UI exposes the quote breakdown and checkout e
     await expect(customer.getByText("Payment breakdown before confirmation")).toBeVisible();
     await expect(customer.getByText("Deposit due now", { exact: false })).toBeVisible();
     await expect(customer.getByText("One booking protection fee", { exact: false })).toBeVisible();
-    await expect(customer.getByRole("button", { name: "Open sandbox deposit checkout" })).toBeVisible();
+    await expect(customer.getByRole("button", { name: "Accept quote and pay deposit" })).toBeVisible();
     expect(await customer.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   } finally {
     await customerContext.close();

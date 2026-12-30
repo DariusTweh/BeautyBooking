@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { StylistChecklist } from "@/components/stylist-checklist";
 import { getOwnBusiness } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Professional workspace" };
@@ -15,6 +16,7 @@ export default async function Pro() {
         <h1>{business?.name ?? "Your pro workspace"}</h1>
         {business && <p className="muted">{business.professional_name} · {business.city}, {business.region}</p>}
       </div>
+      {business && business.status !== "suspended" && <StylistChecklist business={business} />}
       <section className="panel stack">
         <h2>{business ? "Booking profile" : "Create your booking profile"}</h2>
         {business ? (
@@ -28,8 +30,11 @@ export default async function Pro() {
           </>
         ) : (
           <>
-            <p>Start with your name, service area and a booking link. Your profile starts as a draft.</p>
-            <Link href="/pro/settings" className="button">Set up profile</Link>
+            <p>Start with what you offer and where you work. Your profile starts as a private draft.</p>
+            <div className="actions">
+              <Link href="/pro/setup" className="button">Start stylist setup</Link>
+              <Link href="/pro/settings" className="button secondary">Set up profile</Link>
+            </div>
           </>
         )}
       </section>

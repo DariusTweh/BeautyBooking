@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { continueAfterSignIn } from "@/app/auth/actions";
 import { addDays, localDate, slotTime } from "@/lib/booking-format";
 import { bookingDate } from "@/lib/booking-validation";
+import { publicSalonLocation } from "@/lib/directory";
 import { duration, money } from "@/lib/format";
 import { getIdentity } from "@/lib/session";
 import { publicClient } from "@/lib/supabase";
@@ -32,9 +33,12 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
   const selectedDate = bookingDate.safeParse(search.date);
   const defaultDay = profile.is_demo ? addDays(today, 1) : today;
   const day = selectedDate.success && selectedDate.data >= today && selectedDate.data <= latest ? selectedDate.data : defaultDay;
-  const result = service ? await client.rpc("booking_slots", {
-    wanted_slug: slug, wanted_service: service.service_id, local_day: day, private_link: privateLink,
-  }) : null;
+  const [result, salonAddress] = await Promise.all([
+    service ? client.rpc("booking_slots", {
+      wanted_slug: slug, wanted_service: service.service_id, local_day: day, private_link: privateLink,
+    }) : null,
+    privateLink ? null : publicSalonLocation(slug),
+  ]);
   if (result?.error) throw new Error("Couldn't load appointment times.");
   const slots = result?.data ?? [];
   const continuation = service ? `${path}?service=${service.service_id}&date=${day}` : path;
@@ -45,6 +49,7 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
       {profile.is_demo && <p className="eyebrow">Fictional demo</p>}
       <h1>Booking with {profile.professional_name}</h1>
       <p className="profile-byline">{profile.name} · {profile.city}, {profile.region}</p>
+      {salonAddress && <p className="profile-byline">{salonAddress}</p>}
       {services.length>0 && <Link href={`/groups/new/${slug}${privateLink ? "?private=1" : ""}`} className="button secondary">Request a group booking</Link>}
     </section>
     <section className="panel stack" aria-labelledby="request-title">

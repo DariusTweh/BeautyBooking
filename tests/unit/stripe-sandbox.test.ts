@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import Stripe from "stripe";
 import { sandboxConfig } from "../../src/lib/stripe-sandbox/config.ts";
+import { inspectConnectedAccount } from "../../src/lib/stripe-sandbox/connect.ts";
 import { checkoutParameters } from "../../src/lib/stripe-sandbox/checkout.ts";
 import { verifySandboxEvent } from "../../src/lib/stripe-sandbox/webhook.ts";
 import { allocatePayout, verifiedInstantPricing } from "../../src/lib/stripe-sandbox/payouts.ts";
@@ -49,6 +50,34 @@ test("hosted sandbox requires explicit staging, restricted TLS database and HTTP
     STRIPE_SANDBOX_APP_ORIGIN: "https://beauty-booking-staging-preview.vercel.app",
     NEXT_PUBLIC_APP_ORIGIN: "https://beauty-booking-staging-preview.vercel.app",
   }));
+});
+
+test("sandbox Connect readiness allows future requirements and blocks current or past-due requirements", async () => {
+  const account = {
+    id: "acct_connected",
+    livemode: false,
+    identity: { country: "US" },
+    defaults: { currency: "usd" },
+    configuration: { recipient: { capabilities: { stripe_balance: {
+      stripe_transfers: { status: "active" },
+      payouts: { status: "active" },
+    } } } },
+    requirements: { entries: [{ minimum_deadline: { status: "eventually_due" } }] },
+  };
+  const stripe = {
+    accounts: { retrieve: async () => ({ id: config.platform }) },
+    balance: { retrieve: async () => ({ livemode: false }) },
+    v2: { core: { accounts: { retrieve: async () => account } } },
+  } as unknown as Stripe;
+
+  assert.equal((await inspectConnectedAccount(stripe, config, account.id)).ready, true);
+  for (const status of ["currently_due", "past_due"]) {
+    account.requirements.entries[0].minimum_deadline.status = status;
+    assert.equal((await inspectConnectedAccount(stripe, config, account.id)).ready, false);
+  }
+  account.requirements.entries[0].minimum_deadline.status = "eventually_due";
+  account.configuration.recipient.capabilities.stripe_balance.payouts.status = "restricted";
+  assert.equal((await inspectConnectedAccount(stripe, config, account.id)).ready, false);
 });
 
 test("strictly signed raw test events pass; stale, altered, unsigned and live events fail", () => {

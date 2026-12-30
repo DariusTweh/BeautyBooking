@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
-import { publicProfile, publicServices } from "@/lib/directory";
+import { publicProfile, publicSalonLocation, publicServices } from "@/lib/directory";
 import { duration, money } from "@/lib/format";
 import { getIdentity } from "@/lib/session";
 import { publicTrust } from "@/lib/trust";
@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function Profile({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const profile = await publicProfile(slug);
-  const [services, trust, identity] = await Promise.all([publicServices(slug),publicTrust(slug),getIdentity()]);
+  const [services, trust, identity, salonAddress] = await Promise.all([publicServices(slug), publicTrust(slug), getIdentity(), publicSalonLocation(slug)]);
 
   return (
     <div className="wrap narrow page-space stack">
@@ -24,6 +24,7 @@ export default async function Profile({ params }: { params: Promise<{ slug: stri
         {profile.is_demo && <p className="eyebrow">Fictional demo</p>}
         <h1>{profile.name}</h1>
         <p className="profile-byline">{profile.professional_name} · {profile.city}, {profile.region}</p>
+        {salonAddress && <p className="profile-byline">{salonAddress}</p>}
         {profile.bio && <p className="profile-bio">{profile.bio}</p>}
         <Link className="button" href={`/book/${profile.slug}`}>Open booking page <span aria-hidden="true">↗</span></Link>
       </section>
