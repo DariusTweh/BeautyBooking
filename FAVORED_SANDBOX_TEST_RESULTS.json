@@ -46,6 +46,19 @@
       "check": "Local unit test suite",
       "classification": "LOCAL UNIT TEST VERIFIED",
       "passed": 59
+    },
+    {
+      "check": "Signed-in professional Services and booking preview selector",
+      "classification": "HOSTED BROWSER VERIFIED",
+      "viewport": "desktop"
+    },
+    {
+      "check": "Repeat import row counts",
+      "classification": "HOSTED DATABASE VERIFIED",
+      "services": 81,
+      "addons": 33,
+      "transaction": "rolled back"
     }
-  ]
+  ],
+  "deployed_commit": "18cb3dc7fc32161dfd4ae1754a93b6609d7e5ffb"
 }
