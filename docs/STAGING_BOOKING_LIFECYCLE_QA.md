@@ -42,3 +42,11 @@ credential. Keep the scheduled workflows as recovery. Do not publish to producti
 Record the Stripe delivery status and body, booking and charge IDs, Resend
 submission timestamps, and transfer and payout state. A local test or scheduled
 recovery run is insufficient evidence for the normal hosted path.
+
+## Pass 2.1 regression
+
+Run the unit suite, the consolidated database suite and Playwright against a fresh build. The Stripe mock suite clones the local schema into an empty database with synthetic fixtures. Treasury data on the developer stack no longer affects the result. The Pass 2.1 operational suite also uses that database so temporary agreement fixtures in browser tests cannot affect it. Operational tests select fixture records by ID and roll their writes back.
+
+The guardian browser case captures intake and the customer and professional appointment screens at 1440, 768 and 390 px. Keep both payment suites gated on authorized sandbox configuration. Keep reward preview disabled during ordinary local acceptance.
+
+Follow the [staging supplement](launch-readiness/14_PHASE_5_STAGING.md#pass-21-acceptance-and-restore-supplement) for provider and recovery evidence and the [Pass 2.1 report](legal/LEGAL_OPERATIONAL_PASS_2_1_REPORT.md) for the local results.
