@@ -9,6 +9,7 @@ import {
 import { atomic, one, safeProviderFailure, type Inbox, type Job } from "./store.ts";
 import { syncGroupEvent } from "./group-sync.ts";
 import { expireGroupSessions, refreshGroupFunds, refundLateGroupCaptures, releaseCompletedGroupGuests } from "./group-release.ts";
+import {settleSandboxReward,reconcileRewardUnwind} from './reward-settlement.ts';
 
 export function releaseAmounts(service: number, gross: number, processing: number, uncollectedCommission: number) {
   if (![service, gross, processing, uncollectedCommission].every(Number.isSafeInteger) ||
@@ -391,6 +392,15 @@ export async function runSandboxTick(db: Client, stripe: Stripe, config: Sandbox
         [event.id, safeProviderFailure(error)]);
       }
     }
+    const rewards=await db.query<{id:string;state:string}>("select id,state from platform_ops.reward_settlements where state in ('captured','settled','review') order by created_at limit 50");
+    for(const reward of rewards.rows) {
+      try {
+        if(reward.state==='captured') await settleSandboxReward(db,stripe,config,reward.id);
+        else await reconcileRewardUnwind(db,stripe,config,reward.id);
+      } catch(error) { console.warn('Reward settlement deferred',safeProviderFailure(error)); }
+    }
+    await db.query(`select platform_ops.release_abandoned_reward(d.id) from platform_ops.reward_settlements d
+      join stripe_sandbox.checkouts k on k.id=d.checkout_id where d.state='reserved' and k.status='expired'`);
     if (directEventsOnly) return { busy: false, inbox, submitted };
     await queueCheckoutExpiryAndRefunds(db);
     await db.query("select group_pay.expire_deadlines()");

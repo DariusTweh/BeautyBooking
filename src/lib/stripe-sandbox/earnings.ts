@@ -66,7 +66,7 @@ export async function loadDirectEarnings(config: SandboxConfig, businessId: stri
       select account_id from stripe_sandbox.merchant_accounts where business_id=$1 order by account_id`, [businessId])).rows;
     const directTotals = await one<{ service: number; processing: number; net: number; counted: number; settled: number }>(db, `
       with captures as (
-        select c.gross,case when c.phase='deposit' then s.protection else 0 end as application_fee,
+        select c.gross,case when c.phase='deposit' and not exists(select from platform_ops.reward_settlements d where d.checkout_id=c.checkout_id) then s.protection else 0 end as application_fee,
           x.fee as total_fee,x.net,x.transaction_id
         from stripe_sandbox.charges c join stripe_sandbox.payment_routes r on r.booking_id=c.booking_id
         join stripe_sandbox.checkouts ck on ck.id=c.checkout_id join stripe_sandbox.snapshots s on s.id=ck.snapshot_id

@@ -1,100 +1,105 @@
 # Favored completion and loyalty acceptance report
 
-## Release
+## December 31, 2026 execution
 
-| Item | Result |
+Continued from `83e9cbb` (the report follow-up to `e6d67ca`). Candidate B received actual sandbox payment, supplement, full refund and reversal verification in this pass. Commercial redemption and live payments remain disabled.
+
+This report records newly executed evidence. Earlier database regression results remain in Git history and are not counted as new tests.
+
+## Controlled hosted lifecycle acceptance
+
+Target: hosted Supabase `yexvdwjftmwnykexmgda`; Demo Test business `70a941d1-d0ed-4975-9ada-1c7b7e642a66`; professional `59915b6e-b6f2-41a3-9ca5-541aa3f458f5`; designated customer `5cfbedc5-0df5-4d68-a5bf-600840406d7b`.
+
+An operator-only private-schema harness designates individual synthetic requests and records their original and synthetic service windows. It changes only synthetic booking/reservation schedule fields, then invokes the existing professional start/complete functions. Original quotes, Stripe timestamps, confirmation timestamps, booking-event timestamps and qualification audit timestamps retain actual values. This is **controlled hosted synthetic lifecycle testing**, not naturally elapsed service or a professional browser walkthrough.
+
+Each request and quote was created through the existing booking functions. Actual Stripe Checkout collected a $5 deposit plus the normal $2.99 application fee. The first three quotes were $10 services with $5 balances; replacements used $5 quotes with no remaining balance. Cash and Zelle payments used the invoice report/customer-confirmation functions. The final three qualifying appointments were fully electronically paid.
+
+| Progress | Appointment | Actual deposit charge | Balance treatment |
+| --- | --- | --- | --- |
+| 1/5 | `895f972f-1844-49a2-8ca0-58a7d01c1919` | `ch_3UsjLXPVE00Wpbwl2iogOQcA` | $5 cash, customer confirmed |
+| 2/5 | `86caab5d-1516-4186-b2f3-ec58cf2f472c` | `ch_3UsjRBPVE00Wpbwl1n9MTgZd` | $5 Zelle, customer confirmed after accepted method change |
+| 3/5 | `99ba7406-b411-41c1-aced-c57b8ec770c2` | `ch_3UsjSUPVE00Wpbwl0AKWsj18` | $5 cash, customer confirmed |
+| 4/5 | `80676f43-880a-488a-8808-87ac5b05051f` | `ch_3UsjX8PVE00Wpbwl0wdv3lKs` | Fully electronic $5 service |
+| 5/5 | `60c04ccc-b91f-4036-9322-b7e2f03f6c82` | `ch_3UsjXpPVE00Wpbwl3gWkKorg` | Fully electronic $5 service |
+| Sixth | `732c266b-3673-496e-af48-6ea493ccf313` | `ch_3UsjgaPVE00Wpbwl3gPOU7hJ` | Fully electronic $5 service |
+
+All six have one completion record, customer confirmation, finalization and exactly one qualifying progress row. The entitlement's existing primary key is the customer UUID above; there is exactly **one** authoritative $5 welcome reward row. No entitlement was inserted manually. The sixth service-performance transition left progress at five until customer confirmation, then produced six qualification rows with still one entitlement. Repeated customer confirmation is now idempotent and was executed.
+
+Acceptance exposed a trigger-order bug: the status trigger could enter legacy qualification before the V1 completion event inserted its record. The additive guard now prevents that fallback for V1 terms. Qualification timestamps that were initially null were populated through the qualification engine at actual reevaluation time; no historical audit time was invented.
+
+Three other synthetic captures arrived after their original quote deadlines. The safeguards correctly classified them `refund_due`, prevented qualification and required replacement appointments. Their original captures were fully refunded:
+- `ch_3UsjTlPVE00Wpbwl0AK2Fe0m` → `re_3UsjTlPVE00Wpbwl0VFWQaxu`, $7.99, succeeded.
+- `ch_3UsjUPPVE00Wpbwl0RwUeC2J` → `re_3UsjUPPVE00Wpbwl0IHPpw1P`, $7.99, succeeded.
+- `ch_3UsjV1PVE00Wpbwl1CehP4Ui` → `re_3UsjV1PVE00Wpbwl1DEJxVhh`, $7.99, succeeded.
+
+## Actual Candidate B settlement
+
+Platform funding was already available: $25.00 USD, sandbox `livemode=false`. No additional top-up was created. Existing top-up `tu_1UscHCBVjclNS2jyyL497baa` had succeeded with `txn_1UscIABVjclNS2jy5GE9lujk`.
+
+The initial actual transfer failed because Accounts v2 had only the merchant configuration. The recipient configuration and requested `stripe_balance.stripe_transfers` capability were added to the **same sandbox account**, became active, and allowed the supplement. Dashboard remained `full`; fee collector, loss collector and requirements collector remained `stripe`; application controller remained `self`. No payout settings or controller settings changed. A fresh stable transfer idempotency key was used only after confirming the failed request had created no transfer.
+
+| Record | Actual provider/database reference |
 | --- | --- |
-| Starting commit | `18c00957db22ebd74c375a5d5eaa843c5187fce2` |
-| Final commit | `e46c89e` |
-| Application change | `20261231010000_completion_loyalty_acceptance.sql` plus Favored completion and rewards copy |
-| Hosted baseline | [beauty-booking-staging-beta.vercel.app](https://beauty-booking-staging-beta.vercel.app) |
-| Vercel deployment | `dpl_Dv2KjX7mYEh4cop3SQUu4DkLM4X2` · `READY` · production |
-| Hosted database | Supabase project `yexvdwjftmwnykexmgda` |
-| Demo Test merchant | `acct_1UsRAIPVE00Wpbwl` |
+| Rewarded future appointment | `c5a516c7-4b96-4d57-8526-2a8f4b7daaa0` |
+| Quote | `e3dd9de6-0778-4e00-8c34-cf92abade42f` |
+| Entitlement | Customer primary key `5cfbedc5-0df5-4d68-a5bf-600840406d7b` |
+| Settlement/redemption | `40f85f61-fe07-41b3-955d-cdfc0e9cdcd4` |
+| Checkout attempt | `9724d932-4b05-4e98-9fc5-2c945910703f` |
+| Checkout session | `cs_test_a0vHn73wl2OBMHEoasLQrq4MmwvGUgYPZZCpCtmQN7bJV2usldNGHJYuh8` |
+| PaymentIntent | `pi_3UsjcIPVE00Wpbwl0DgDR0AM` |
+| Customer charge | `ch_3UsjcIPVE00Wpbwl0yBlFssH` |
+| Customer charge balance transaction | `txn_3UsjcIPVE00Wpbwl0tz3rDDr` |
+| Supplement transfer | `tr_1UsjeIBVjclNS2jytX1Z5Ewq` |
+| Platform debit | `txn_1UsjeIBVjclNS2jyx8YVCogj` |
+| Connected receipt | `py_1UsjeIPVE00WpbwlrMl8LV4v` |
+| Connected receipt balance transaction | `txn_1UsjeIPVE00WpbwlWSOnMq66` |
 
-## Newly executed acceptance evidence
+Stripe Checkout visibly collected **$47.99**, with **$0 application fee**, using Stripe's documented immediate-availability sandbox card. Stripe processing was **$1.69**, so the charge net was **$46.30**. The separate supplement credited **$2.01**, with **$0 transfer fee** observed. Professional principal was **$47.99 + $2.01 = $50.00** and net earnings before refund were **$48.31**. The $150 service retained a **$100 remaining balance** before the unwind. Platform available funds moved from **$25.00 to $22.99**.
 
-- `pg_dump` was present at `/opt/homebrew/opt/libpq/bin/pg_dump`; the failure was an omitted PATH entry, not a database defect. With that path restored, the complete `npm run test:db` suite passed: foundation 12, booking 14, payments 5, isolated Stripe worker 14, Favored Pass 2 1, trust 6, group 9, group-pay 24, group-policy 7 and F2 hardening completed successfully.
-- The local isolated Favored fixture now verifies the expanded lifecycle read, deposit charge evidence, qualification timestamp and invalidation reason. This is local integration evidence and is not being represented as a hosted browser completion.
-- The authoritative platform Stripe balance is sandbox `livemode=false`, USD, available `$25.00`, pending `$641.91`. The Demo Test connected-account balance remains sandbox `livemode=false`, USD, available `$0.00`, pending `$512.08`. The connected balance includes the previously verified direct charges and is not available funding.
-- Demo Test account inspection returned `type=standard`, controller `type=application`, Full Dashboard, `fees.payer=account`, `losses.payments=stripe`, `charges_enabled=true`, `payouts_enabled=true`, and active `card_payments` and `transfers` capabilities. No controller or merchant settings were changed.
-- A non-mutating Candidate B transfer probe (`amount=201`, `currency=usd`, destination `acct_1UsRAIPVE00Wpbwl`) produced a valid Stripe API request in sandbox dry-run mode. No transfer was created. `stripe transfers list --destination acct_1UsRAIPVE00Wpbwl` remains empty.
-- The queued `$32.99` refund is still job `d57f657e-955f-4ad8-994e-ac0b5d516812`, charge `ch_3UsVaAPVE00Wpbwl2v2VgkHx`, status `queued`, provider result `null`, and last error `SandboxMerchantRefundUnfunded`. Stripe currently reports merchant available balance `$0.00`, so the worker was not forced to retry.
+Checkout and PaymentIntent metadata bind the settlement to the durable attempt; transfer metadata additionally binds appointment, charge and entitlement customer. This was one connected direct charge plus one platform-funded supplement, not a destination charge.
 
-### Authorized sandbox funding execution
+## Signed events and authoritative reconciliation
 
-- Before each financial operation, Stripe CLI reported the platform context as `acct_1PPZAoBVjclNS2jy` in sandbox with `livemode=false`.
-- The documented synthetic US bank account was used to create and confirm SetupIntent `seti_1UscFcBVjclNS2jyTpvar9eA`. Stripe returned `status=succeeded`, `livemode=false`, inbound flow, and PaymentMethod `pm_1UscFcBVjclNS2jy8sJcgYGu`; no live or real bank details were used.
-- The authorized `$25.00` platform top-up was then created as `tu_1UscHCBVjclNS2jyyL497baa` (`amount=2500`, `currency=usd`, `livemode=false`, PaymentMethod `pm_1UscFcBVjclNS2jy8sJcgYGu`). Stripe returned `status=pending`, `balance_transaction=null`, and `expected_availability_date=1798696310` (`2026-12-30 21:51:50 PST`). A follow-up retrieve returned the same pending state and the platform balance remained `$0.00` available. This is an actual provider operation, not a dry run.
-- A later authoritative retrieve changed that top-up to `status=succeeded` with platform balance transaction `txn_1UscIABVjclNS2jy5GE9lujk`; the current available balance is `$25.00`. No second top-up was created.
-- `stripe transfers list --destination acct_1UsRAIPVE00Wpbwl` remains empty. The approved Candidate B `$2.01` supplemental transfer was **not** executed because the hosted database has no earned reward entitlement (`platform_ops.welcome_rewards=0`, qualifying progress rows `=0`), so there is no legitimate rewarded appointment/payment/entitlement to bind it to. No orphan charge or unrelated transfer was created. Reward redemption remains disabled. The existing `$32.99` merchant refund was also not funded or retried from the platform balance.
+The existing signed webhook receiver populated the provider inbox. The updated provider reconciler retrieved authoritative Stripe objects and reused the existing capture/cash functions. Operator execution of that same reconciler was needed before deployment because the old worker expected a $2.99 fee.
 
-### Hosted reward settlement preparation
+Observed signed events include:
+- Checkout completed: `evt_1UsjcJPVE00Wpbwl7G4lLPN2`.
+- Transfer created: `evt_1UsjeJBVjclNS2jyJo8otTjb`.
+- Transfer reversed: `evt_1UsjfRBVjclNS2jysY2C7Ej5`.
+- Refund created/updated: `evt_3UsjcIPVE00Wpbwl0qj1GUad`, `evt_3UsjcIPVE00Wpbwl0EkTuCNR`.
 
-- A valid synthetic Demo Test request was created for service price `$150.00`, deposit `$50.00`, and a Jan 7, 2027 appointment window: booking/request `fbd1f9ee-48c9-4f67-9055-1fdf43d7e0c5`; quote `a5895818-71e1-4c62-8f5e-5b9a17f54985`. It remains a future, unperformed appointment.
-- Reward settlement was intentionally stopped before Stripe Checkout because the hosted customer has no earned one-time $5 entitlement and the project has no hosted reward entitlement rows at all. Creating a `$47.99` charge or `$2.01` transfer without that authoritative entitlement would not prove Candidate B and would violate the original-charge/entitlement association requirement.
+Capture and unwind were replayed through the updated provider reconciler without another charge, transfer or entitlement. The new regular worker integration reconciles reward captures, settlement exceptions, full unwinds and signed Checkout expirations. Customer-facing reward submissions are still rejected.
 
-### Official sandbox funding findings
+## Actual refund and reversal
 
-Stripe's official sandbox guidance identifies two relevant mechanisms:
+The linked supplement was fully reversed:
+- Reversal `trr_1UsjfRBVjclNS2jy632uxHK3`, $2.01.
+- Platform return transaction `txn_1UsjfRBVjclNS2jyZcKAdwsN`, +$2.01.
+- Connected payment refund `pyr_1UsjfRPVE00WpbwlZnkairQB`.
 
-1. Successful test card payments simulate charges but do not move real funds. They increase the normal pending balance and settle on the provider's availability schedule; they are not an instant balance top-up.
-2. A platform sandbox can use the official Top-ups API with a SetupIntent and an inbound US bank-account PaymentMethod. Stripe documents test routing `110000000` with account `000123456789` for a successful top-up, plus failure fixtures. This pass completed that SetupIntent and the authorized top-up is now `succeeded` with a settled platform balance transaction.
+The original customer charge was fully refunded:
+- Refund `re_3UsjcIPVE00Wpbwl0I1hb7hq`, **$47.99, succeeded**.
+- Connected refund transaction `txn_3UsjcIPVE00Wpbwl0SBlcb0i`, -$47.99.
 
-The latest connected-account balance transactions show `available_on=1799193600`, which is **January 5, 2027 at 16:00 PST**. Until that availability time, the `$512.08` connected balance remains pending. The platform's `$641.91` pending balance has the same availability date in the inspected transactions. Stripe's direct-charge refund rules debit the connected account balance and leave card refunds pending when that balance is insufficient. The existing refund worker therefore remains the correct path and must not be funded from Favored's platform balance.
+Stripe's reversal balance transaction uses the original transfer as its source. The reconciler verifies that relationship and the actual reversal object. After both sides reconciled, settlement state became `reversed`, and the same entitlement returned to `earned`. No additional entitlement was issued. The invoice now credits zero deposit after the full unwind. Stripe's $1.69 processing cost remains a merchant processing cost; no platform transfer covered it.
 
-Official references used: [Stripe sandbox testing](https://docs.stripe.com/testing), [platform top-ups with a payment method](https://docs.stripe.com/connect/top-ups-with-payment-method), [Connect charges and refund behavior](https://docs.stripe.com/connect/charges), and [Connect testing](https://docs.stripe.com/connect/testing).
+The previously queued $32.99 refund was also processed by the existing worker:
+`d57f657e-955f-4ad8-994e-ac0b5d516812` → **`re_3UsVaAPVE00Wpbwl2zR4nCvH`, succeeded**, with `txn_3UsVaAPVE00Wpbwl2jeQ6Z9b`. The original charge and payer were preserved. No transfer funded that obligation; the only platform supplement was the linked $2.01 reward transfer and it was reversed.
 
-## Reused infrastructure
+## Safeguards exercised
 
-This pass keeps the existing `booking_engine.v1_completion` record, booking status transition, invoice projection, signed Stripe event inbox, direct Checkout, external payment records, payment state function, notification outbox, `platform_ops.welcome_reward_progress`, `platform_ops.welcome_rewards`, treasury earmarks and HQ reporting. The local reward redemption tables remain an isolated fixture and are not exposed to customers or Stripe workers.
+- **Concurrent hosted reservations:** two simultaneous requests against separate synthetic appointments produced exactly one reservation; the other failed with “Earned reward required.” Unique active-customer and active-booking indexes also enforce the invariant.
+- **Insufficient funding:** a controlled hosted reservation with zero eligible available cents failed before Checkout preparation.
+- **Transfer failure:** the actual capability rejection retained the captured reservation, recorded the error and did not mark the reward settled. Recovery created one transfer.
+- **Abandonment:** session `cs_test_a0AlJunGYHFWqpc7E3thqH0xBqHi1Pfe4fxUaDhsjbf171EXNlV5hePzvj` was created unpaid, actually expired in Stripe, and released settlement `c23c4da2-9a37-4585-a785-c4c7275801a8` after expiration reconciliation. No customer charge or supplement was created.
+- **Sixth appointment and repeat completion:** six qualifications, one entitlement, repeated confirmation succeeded without a second credit.
+- **Access controls:** ordinary authenticated users cannot execute the lifecycle harness or reserve settlement; the sandbox worker cannot invoke the harness or write the isolated fixture redemption ledger.
+- **Local tests:** 62 unit tests, typecheck and production build passed; changed-file ESLint and diff checks passed. The prior full database regression was not rerun or represented as newly executed.
 
-## Implemented changes
+## Remaining acceptance boundaries
 
-- Service performance is now recorded on the completion record with an immutable timestamp and a durable completion-summary notification key.
-- Completion finalization requires service performance, a settled invoice, no unresolved dispute and either customer confirmation or the approved 48-hour response window. The finalizer remains idempotent and records whether confirmation was customer-driven or automatic.
-- Completion reads expose the lifecycle state: appointment confirmed, service performed, financially settled, customer confirmation pending, completion finalized, completion disputed or loyalty qualified.
-- Qualification evidence stores the deposit charge reference, service-performance timestamp, qualification timestamp and invalidation reason while preserving the existing one-row-per-appointment source of truth.
-- Qualification keeps legacy appointments on their prior path and restricts new V1 credits to a captured Favored deposit and booking fee, performed and finalized service, settled invoice, no full deposit refund, no charge dispute, no financial hold and no unresolved relevant case. Group, manual and entirely off-platform appointments do not have the required direct route.
-- Reward progress remains one-time at five qualifying appointments. The sixth appointment cannot create another entitlement. Customer copy explains that cash and supported external balance payments still qualify.
-- Reward redemption remains disabled until a settlement mechanism receives owner approval and actual provider verification.
+The payment, full refund and full supplement reversal above are actual Stripe sandbox operations. Completion was exercised through controlled hosted service windows and authorized database functions; it was not a naturally elapsed browser service visit. Cash and external balances are synthetic reports, not provider money movement.
 
-## Verification
+A new mixed card/cash completion, partial reward refund policy, and staff-mediated dispute resolution were not executed in this pass. Partial refunds or disputes keep reward settlement in review; commercial activation remains blocked on those acceptance cases and broader rollout approval. This report does not claim them passed.
 
-| Scenario | Classification | Evidence |
-| --- | --- | --- |
-| Existing electronic, cash-only and mixed invoice settlement | Actual hosted browser and provider verified in the prior invoice acceptance report | Existing report remains authoritative; not unnecessarily repeated |
-| Service-performed completion gate | Local integration verified | `scripts/test-favored-pass2-db.mjs` exercises the completion transition, invoice settlement, customer confirmation and qualification gate |
-| Customer confirmation and summary state | Local integration verified | Completion read now returns lifecycle state and service-performance evidence; summary notification is idempotent |
-| 48-hour automatic completion | Local integration verified | `booking_engine.finalize_due_v1_completions()` is worker-only, clock-gated and idempotent |
-| Outstanding balance exclusion | Local integration verified | Finalization and qualification require `provider_verified`, `cash` or `external` paid state |
-| Dispute exclusion and reevaluation | Local integration verified | Existing dispute tests plus durable `invalidation_reason` evidence |
-| Five-appointment progression and one entitlement | Local integration verified | Existing reward regression covers five credits and no duplicate welcome reward |
-| Sixth appointment | Local integration verified | One customer-primary-key entitlement prevents another welcome reward |
-| Cancelled, no-show, group, manual and off-platform exclusions | Local integration verified; hosted browser not executed | Authoritative route, status and completion predicates fail closed |
-| Concurrent redemption and abandoned Checkout | Blocked | Customer-facing redemption remains disabled because provider supplemental funding is not approved |
-| Stripe supplemental funding | Blocked | `$25` is available, but no earned hosted reward entitlement exists to authorize and bind the `$2.01` transfer; no transfer was created |
-| Rewarded customer payment | Blocked | A synthetic quote exists, but Checkout was not opened because the authoritative hosted reward ledger has zero entitlements and zero qualifying progress rows |
-| Reward refund and restoration | Local integration verified for the existing fixture ledger | Actual provider reward settlement was not performed |
-| Previous `$32.99` electronic refund | Blocked | The Demo Test connected account still has `$0.00` available card funds, so the job remains queued with no Stripe refund reference |
-| Responsive customer/professional completion views | Implemented; prior Favored responsive review retained | Satoshi/Favored components reused; new copy is additive |
-
-## Settlement feasibility and owner decision
-
-The existing architecture uses direct charges on the professional connected account with Stripe collecting processing fees. This pass does not change controller settings, payout configuration, merchant enrollment or fee routing.
-
-Candidate A preserves the `$2.99` application fee on a rewarded `$47.99` charge and requires a separate `$5.00` Favored supplement. Candidate B waives the application fee and requires a `$2.01` supplement. Both preserve `$50.00` of professional deposit principal before ordinary processing fees only if the supplemental transfer is provider-supported and successfully funded. Neither candidate is activated. Owner approval and a provider-confirmed sandbox transfer with charge, fee, transfer, balance-transaction and connected-account evidence are required before redemption can be enabled.
-
-## Hosted completion status and remaining blockers
-
-The three prior invoice appointments remain historical invoice evidence only. They were not marked performed early. A new hosted professional session and a clock-valid appointment whose scheduled service window has elapsed were not available in this stopped pass, so electronic, cash-only, mixed, outstanding-balance and dispute completion scenarios are not claimed as newly hosted browser verification. The controlled local suite is the acceptance evidence for those gates.
-
-1. Candidate B and sandbox operations are approved, and the platform now has `$25.00` available. The next required prerequisite is five legitimate hosted qualifying appointments for the synthetic customer so `platform_ops.welcome_rewards` can issue the authoritative one-time entitlement.
-2. The synthetic Jan 7 appointment remains future and unperformed. Do not mark it performed early; hosted completion still requires an authorized professional session and elapsed window.
-3. After an earned entitlement exists, add the production-compatible settlement binding and execute exactly one idempotent `$47.99` Checkout plus `$2.01` transfer, capturing every provider and signed-event reference before redemption testing.
-4. Do not use the platform balance for the existing `$32.99` merchant refund.
-5. Reward redemption remains disabled.
-
-## Reproduction
-
-Run `PATH="/opt/homebrew/opt/libpq/bin:$PATH" npm run test:db`, `npm test`, `npm run typecheck`, `npm run build`, and changed-file ESLint. Inspect `public.favored_v1_completion(booking_id,'read')` for lifecycle state and `platform_ops.welcome_reward_progress` for deposit reference, qualification timestamp and invalidation reason. Do not call fixture reward reservation functions from hosted customer code.
+Temporary harness access expires and is explicitly disabled after execution; acceptance services are deactivated. No public testing endpoint was added. Original completion safeguards remain in force for ordinary appointments. Live payments and commercial reward redemption remain disabled.

@@ -64,7 +64,8 @@ export async function syncCapture(db: Client, stripe: Stripe, config: SandboxCon
   const [session, charge] = await Promise.all([stripe.checkout.sessions.retrieve(knownSession, {}, scope), stripe.charges.retrieve(chargeId, {}, scope)]);
   verifyCompletedCheckout(session, intent, charge, row);
   if (merchant) {
-    const expectedFee = row.phase === "deposit" ? row.protection : 0;
+    const expectedFee = row.phase === "deposit" && !row.reward_settlement_id ? row.protection : 0;
+    if (row.reward_settlement_id && (intent.metadata.reward_settlement!==row.reward_settlement_id || session.metadata?.reward_settlement!==row.reward_settlement_id)) throw new Error("Reward settlement identity disagrees.");
     if ((intent.application_fee_amount ?? 0) !== expectedFee ||
         (charge.application_fee_amount != null && charge.application_fee_amount !== expectedFee) ||
         charge.transfer || charge.transfer_data || intent.transfer_data) {
@@ -143,7 +144,7 @@ async function syncApplicationFee(db: Client, stripe: Stripe, config: SandboxCon
 
 export async function syncCharge(db: Client, stripe: Stripe, config: SandboxConfig, charge: Stripe.Charge, merchant?: string) {
   assertTestObject(charge);
-  const known = await one<{ phase: string }>(db, `select c.phase from stripe_sandbox.charges c
+  const known = await one<{ phase: string; rewarded: boolean }>(db, `select c.phase,exists(select from platform_ops.reward_settlements d where d.checkout_id=c.checkout_id) as rewarded from stripe_sandbox.charges c
     join stripe_sandbox.payment_routes r on r.booking_id=c.booking_id
     where c.id=$1 and r.merchant_account_id is not distinct from $2`, [charge.id, merchant ?? null]);
   if (!known) return;
@@ -152,7 +153,7 @@ export async function syncCharge(db: Client, stripe: Stripe, config: SandboxConf
     throw new Error("Captured charge and balance transaction disagree.");
   }
   if (cash && merchant) {
-    const expectedFee = known.phase === "deposit" ? 299 : 0;
+    const expectedFee = known.phase === "deposit" && !known.rewarded ? 299 : 0;
     const applicationFee = cash.fee_details?.filter(detail => detail.type === "application_fee")
       .reduce((total, detail) => total + detail.amount, 0);
     if (cash.fee < expectedFee || (applicationFee !== undefined && applicationFee !== expectedFee)) {

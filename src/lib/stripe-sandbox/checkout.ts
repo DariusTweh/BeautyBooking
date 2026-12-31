@@ -16,16 +16,16 @@ export function checkoutParameters(row: CheckoutRow, origin: string, now = Date.
     currency: "usd",
     allowed_payment_method_types: ["card"],
     wallet_options: { link: { display: "never" } },
-    line_items: row.phase === "deposit" ? [
+    line_items: row.reward_settlement_id ? [item("Sandbox rewarded appointment deposit · $5 welcome reward applied",row.amount)] : row.phase === "deposit" ? [
       ...(row.deposit ? [item("Sandbox appointment deposit", row.deposit)] : []),
       item(row.merchant_account_id ? "Sandbox booking fee" : "Sandbox booking protection fee", row.protection),
     ] : [item(row.invoice_revision ? "Reviewed Favored appointment invoice" : "Sandbox remaining service balance", row.amount)],
     client_reference_id: row.id,
-    metadata: { c2_attempt: row.id },
+    metadata: { c2_attempt: row.id, ...(row.reward_settlement_id ? {reward_settlement:row.reward_settlement_id} : {}) },
     ...(row.merchant_account_id ? { integration_identifier: "favored-direct-sandbox-kqpvhnzt" } : {}),
     payment_intent_data: {
-      metadata: { c2_attempt: row.id },
-      ...(row.merchant_account_id ? { ...(row.phase === "deposit" ? { application_fee_amount: row.protection } : {}) } :
+      metadata: { c2_attempt: row.id, ...(row.reward_settlement_id ? {reward_settlement:row.reward_settlement_id} : {}) },
+      ...(row.merchant_account_id ? { ...(row.phase === "deposit" ? { application_fee_amount: row.reward_settlement_id ? 0 : row.protection } : {}) } :
         { transfer_group: `sandbox_${row.booking_id}` }),
     },
     // A hosted Checkout Session has a 30-minute lower limit. The DB hold
