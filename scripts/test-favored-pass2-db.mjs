@@ -324,11 +324,20 @@ try {
   await asUser(null);
   await db.query("update booking_engine.v1_no_shows set challenge_until=now()-interval '1 second' where booking_id=any($1::uuid[])",
     [[noShowA.id,noShowB.id]]);
+  const pendingInstant = await appointment(5);
+  await db.query("update public.booking_requests set status='awaiting_confirmation',instant_checkout=true,pending_quote_id=$2 where id=$1",
+    [pendingInstant.id,pendingInstant.quote]);
+  await db.query(`update stripe_sandbox.checkouts c set status='open'
+    from stripe_sandbox.snapshots s where s.id=c.snapshot_id and s.booking_id=$1`,[pendingInstant.id]);
   await asUser(reviewer);
   await operation(noShowA.id,"confirm-no-show",{note:"Reviewed first report after the challenge window."});
   assert.equal((await row("select public.favored_v1_appointment($1,'read') result",[noShowA.id])).result.status,"no_show");
   await operation(noShowB.id,"confirm-no-show",{note:"Reviewed second report after the challenge window."});
   await asUser(null);
+  assert.equal((await row(`select c.expires_at<=clock_timestamp() expired from stripe_sandbox.checkouts c
+    join stripe_sandbox.snapshots s on s.id=c.snapshot_id where s.booking_id=$1`,[pendingInstant.id])).expired,true);
+  await reject(() => row("select stripe_sandbox.prepare_checkout($1,$2,$3,'deposit',$4)",
+    [customer,pendingInstant.id,pendingInstant.quote,merchant]),"42501");
   assert.equal((await row("select status from public.booking_reservations where request_id=$1",[noShowA.id])).status,"released");
   assert.equal((await row("select count(*)::int as n from platform_ops.notification_outbox where dedupe_key=$1",
     [`v1:reliability-notice:${noShowA.id}`])).n,1);
