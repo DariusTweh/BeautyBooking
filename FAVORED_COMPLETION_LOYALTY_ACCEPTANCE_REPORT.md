@@ -5,8 +5,10 @@
 | Item | Result |
 | --- | --- |
 | Starting commit | `53a2ff010a81edb21319fd7a398e37b79ab79104` |
+| Final commit | `18c00957db22ebd74c375a5d5eaa843c5187fce2` |
 | Application change | `20261231010000_completion_loyalty_acceptance.sql` plus Favored completion and rewards copy |
 | Hosted baseline | [beauty-booking-staging-beta.vercel.app](https://beauty-booking-staging-beta.vercel.app) |
+| Vercel deployment | `dpl_C54D5XLdQ1CxtN1amqQTG8473RkQ` · `READY` · production |
 | Hosted database | Supabase project `yexvdwjftmwnykexmgda` |
 | Demo Test merchant | `acct_1UsRAIPVE00Wpbwl` |
 
