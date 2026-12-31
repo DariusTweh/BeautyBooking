@@ -18,26 +18,82 @@ export async function reserveSandboxReward(db:Client,stripe:Stripe,config:Sandbo
   return result.id;
 }
 
-export async function reconcileRewardUnwind(db:Client,stripe:Stripe,config:SandboxConfig,id:string) {
-  const d=await one<{transfer_id:string;charge_id:string;merchant:string}>(db,'select * from platform_ops.reward_settlements where id=$1',[id]);
-  if(!d?.transfer_id) return;
-  await assertSandboxPlatform(stripe,config);
-  const transfer=await stripe.transfers.retrieve(d.transfer_id);assertTestObject(transfer);
-  if(transfer.amount_reversed!==201) return;
-  const reversals=await stripe.transfers.listReversals(transfer.id,{limit:100});
-  if(reversals.data.length!==1 || reversals.data[0].amount!==201) throw new Error('Reward reversal requires allocation review.');
-  const reversal=reversals.data[0];
-  const cash=await syncCash(db,stripe,config,reversal.balance_transaction);
-  const destination=providerId(reversal.destination_payment_refund);
-  if(destination) {
-    const returned=await stripe.refunds.retrieve(destination,{}, {stripeAccount:d.merchant});
-    await syncCash(db,stripe,config,returned.balance_transaction,d.merchant);
+export function rewardReversalTarget(supplement: number, charge: number, refunded: number) {
+  if (![supplement, charge, refunded].every(Number.isSafeInteger) || supplement < 0 || charge <= 0 ||
+      refunded < 0 || refunded > charge) throw new Error('Invalid reward refund amounts.');
+  return Number((2n * BigInt(supplement) * BigInt(refunded) + BigInt(charge)) / (2n * BigInt(charge)));
+}
+
+export async function reconcileRewardUnwind(db: Client, stripe: Stripe, config: SandboxConfig, id: string) {
+  const lock = `reward:${id}`;
+  const acquired = await one<{ok: boolean}>(db,'select pg_try_advisory_lock(hashtextextended($1,0)) as ok',[lock]);
+  if (!acquired?.ok) return;
+  try {
+    const settlement = await one<{
+      transfer_id: string | null; charge_id: string; merchant: string; state: string; supplement: number; customer_cents: number;
+    }>(db,'select * from platform_ops.reward_settlements where id=$1',[id]);
+    if (!settlement?.transfer_id || !['settled','review'].includes(settlement.state)) return;
+    await assertSandboxPlatform(stripe,config);
+    const merchantOptions = { stripeAccount: settlement.merchant };
+    const charge = await stripe.charges.retrieve(settlement.charge_id,{},merchantOptions);
+    assertTestObject(charge);
+    if (charge.amount_captured !== settlement.customer_cents || charge.currency !== 'usd' ||
+        (charge.application_fee_amount ?? 0) !== 0) throw new Error('Reward charge identity disagrees.');
+    if (!charge.amount_refunded && !charge.disputed) return;
+    if (charge.disputed) throw new Error('Reward charge dispute requires finance review.');
+
+    const refunds = await stripe.refunds.list({charge: charge.id,limit:100},merchantOptions);
+    const succeeded = refunds.data.filter(refund => refund.status === 'succeeded');
+    const refunded = succeeded.reduce((total,refund) => total + refund.amount,0);
+    if (refunds.has_more || succeeded.some(refund => !refund.balance_transaction) ||
+        refunded !== charge.amount_refunded) throw new Error('Reward customer refund reconciliation is pending.');
+    for (const refund of succeeded) {
+      await syncRefund(db,stripe,config,refund,settlement.merchant);
+    }
+
+    const transfer = await stripe.transfers.retrieve(settlement.transfer_id);
+    assertTestObject(transfer);
+    if (transfer.amount !== settlement.supplement || transfer.currency !== 'usd' ||
+        transfer.metadata.reward_settlement !== id || providerId(transfer.destination) !== settlement.merchant) {
+      throw new Error('Reward transfer identity disagrees.');
+    }
+    const target = rewardReversalTarget(transfer.amount,charge.amount_captured,refunded);
+    if (transfer.amount_reversed > target) throw new Error('Reward transfer exceeds the approved reversal allocation.');
+    if (transfer.amount_reversed < target) {
+      await assertSandboxPlatform(stripe,config);
+      await stripe.transfers.createReversal(transfer.id,{
+        amount:target-transfer.amount_reversed,
+        metadata:{reward_settlement:id,cumulative_customer_refund:String(refunded)},
+      },{idempotencyKey:`favored-reward-reversal:${id}:${transfer.amount_reversed}:${target}`});
+    }
+
+    const reversals = await stripe.transfers.listReversals(transfer.id,{limit:100});
+    if (reversals.has_more || reversals.data.reduce((total,reversal) => total + reversal.amount,0) !== target) {
+      throw new Error('Reward reversal reconciliation is pending.');
+    }
+    const platformTransactions: string[] = [];
+    for (const reversal of reversals.data) {
+      const cash = await syncCash(db,stripe,config,reversal.balance_transaction);
+      const destination = providerId(reversal.destination_payment_refund);
+      if (!cash || !destination) throw new Error('Reward reversal cash is pending.');
+      const returned = await stripe.refunds.retrieve(destination,{},merchantOptions);
+      const debit = await syncCash(db,stripe,config,returned.balance_transaction,settlement.merchant);
+      if (!debit || cash.amount !== reversal.amount || debit.amount !== -reversal.amount) {
+        throw new Error('Reward reversal balance entries disagree.');
+      }
+      platformTransactions.push(cash.id);
+    }
+    await db.query('select platform_ops.finish_cumulative_reward_unwind($1,$2,$3,$4,$5,$6,$7)',[
+      id,refunded,platformTransactions,config.platform,reversals.data[0]?.id ?? null,succeeded[0]?.id ?? null,
+      refunded === settlement.customer_cents && succeeded.every(refund => refund.metadata?.reward_settlement === id),
+    ]);
+  } catch (error) {
+    await db.query("update platform_ops.reward_settlements set state='review',last_error=$2,updated_at=clock_timestamp() where id=$1 and state in ('settled','review')",
+      [id,error instanceof Error ? error.message.slice(0,200) : 'RewardReversalReview']);
+    throw error;
+  } finally {
+    await db.query('select pg_advisory_unlock(hashtextextended($1,0))',[lock]);
   }
-  const refunds=await stripe.refunds.list({charge:d.charge_id,limit:100},{stripeAccount:d.merchant});
-  const refund=refunds.data.find(r=>r.metadata?.reward_settlement===id && r.amount===4799);
-  if(!cash || !refund) return;
-  await syncRefund(db,stripe,config,refund,d.merchant);
-  await db.query('select platform_ops.finish_reward_unwind($1,$2,$3,$4)',[id,reversal.id,cash.id,refund.id]);
 }
 
 // Internal worker entry point. Customer-facing redemption stays disabled.

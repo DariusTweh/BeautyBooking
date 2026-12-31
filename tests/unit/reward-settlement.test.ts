@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type {Client} from 'pg';
 import type Stripe from 'stripe';
 import type {SandboxConfig} from '../../src/lib/stripe-sandbox/config.ts';
-import {settleSandboxReward} from '../../src/lib/stripe-sandbox/reward-settlement.ts';
+import {rewardReversalTarget,settleSandboxReward} from '../../src/lib/stripe-sandbox/reward-settlement.ts';
 import {checkoutParameters} from '../../src/lib/stripe-sandbox/checkout.ts';
 import type {CheckoutRow} from '../../src/lib/stripe-sandbox/store.ts';
 
@@ -38,4 +38,13 @@ test('a repeated settled reward never creates a second transfer',async()=>{
   charges:{retrieve:async()=>({livemode:false,amount_captured:4799,application_fee_amount:0,amount_refunded:0})},
   transfers:{create:async()=>{dispatched++;}}} as unknown as Stripe;
  await settleSandboxReward(db,stripe,{platform:'acct_platform'} as SandboxConfig,'reward');assert.equal(dispatched,0);
+});
+test('partial refunds use a single cumulative rounding basis', () => {
+  const first = rewardReversalTarget(201,4799,1000);
+  const second = rewardReversalTarget(201,4799,1500);
+  const final = rewardReversalTarget(201,4799,4799);
+  assert.deepEqual([first,second-first,final-second],[42,21,138]);
+  assert.equal(4799-1000+201-first,3958);
+  assert.equal(rewardReversalTarget(201,4799,4798),201);
+  assert.throws(() => rewardReversalTarget(201,4799,4800),/Invalid reward refund amounts/);
 });
