@@ -464,6 +464,21 @@ try {
   assert.equal(await restore(),true);
   assert.equal(await restore(),true);
   assert.equal((await row("select count(*) total from trust_ops.audit where action='v1.reliability.restored' and subject=$1",[customer])).total,"1");
+  await db.query("insert into booking_engine.v1_request_only values($1,clock_timestamp())",[customer]);
+  const appeal = (command) => row("select public.favored_no_show_appeal($1,$2,'Synthetic appeal evidence') result",[noShowB.id,command]);
+  await asUser(customer);
+  await appeal("file");
+  await reject(() => appeal("reverse"),"42501");
+  assert.equal((await row("select public.favored_reliability_status() data")).data.open_review,true);
+  await asUser(outsider);
+  await reject(() => appeal("reverse"),"42501");
+  await asUser(reviewer);
+  await appeal("reverse");
+  await asUser(customer);
+  const recovered = (await row("select public.favored_reliability_status() data")).data;
+  assert.equal(recovered.since,null);
+  assert.equal(recovered.confirmed_no_shows,1);
+  await asUser(null);
   const groupDay = new Date(Date.now()+8*86400e3).toISOString().slice(0,10);
   const groupCommand = async (command, payload) => (await row("select public.group_write($1,$2) response",
     [command,{...payload,operation:randomUUID()}])).response;

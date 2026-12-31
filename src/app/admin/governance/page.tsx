@@ -24,17 +24,19 @@ export default async function GovernancePage({ searchParams }: { searchParams: P
   const params = await searchParams;
   const booking = rowId.safeParse(params.booking);
   const privacy = rowId.safeParse(params.privacy);
-  const [governance, noShows, selected, privacyReview] = await Promise.all([
+  const [governance, noShows, selected, privacyReview, appeals] = await Promise.all([
     client.rpc("favored_v1_governance", { command: "read" }),
     client.rpc("favored_v1_appointment", { command: "queue", wanted: "00000000-0000-0000-0000-000000000000" }),
     booking.success ? client.rpc("favored_v1_appointment", { command: "read", wanted: booking.data }) : null,
     privacy.success ? client.rpc("favored_v1_privacy_request", { command: "review", wanted: privacy.data }) : null,
+    client.rpc("favored_no_show_appeal", { wanted: "00000000-0000-0000-0000-000000000000", command: "queue" }),
   ]);
   if (governance.error && noShows.error) notFound();
   const view = policyObject(governance.data ?? undefined);
   const entities = Array.isArray(view.entities) ? view.entities.map(policyObject) : [];
   const reviews = Array.isArray(view.services) ? view.services.map(policyObject) : [];
   const queue = Array.isArray(noShows.data) ? noShows.data.map(policyObject) : [];
+  const appealQueue = Array.isArray(appeals.data) ? appeals.data.map(policyObject) : [];
   const deletions = Array.isArray(view.deletions) ? view.deletions.map(policyObject) : [];
   const holds = Array.isArray(view.holds) ? view.holds.map(policyObject) : [];
   const deletion = policyObject(privacyReview?.data);
@@ -131,6 +133,10 @@ export default async function GovernancePage({ searchParams }: { searchParams: P
         <Link href={`/admin/governance?booking=${item.booking_id}`}>Review appointment {String(item.booking_id)}</Link>
         <p>{String(item.state)} · Challenge deadline {String(item.challenge_until)}</p>
       </li>)}</ul> : <EmptyState>No no-show cases waiting for review.</EmptyState>}
+      {appealQueue.length > 0 && <ul className="fv-unlisted fv-stack">{appealQueue.map(item => <li key={String(item.booking_id)} className="fv-record">
+        <Link href={`/admin/governance?booking=${item.booking_id}`}>Review no-show appeal</Link>
+        <p>Appeal submitted {String(item.appealed_at)}</p>
+      </li>)}</ul>}
       {booking.success && selected?.data && <OperationalAppointment id={booking.data} data={selected.data} timezone="UTC" />}
     </section>}
   </div></div>;

@@ -725,6 +725,8 @@ export type Database = {
       favored_v1_attest_adult: { Args: { attested: boolean }; Returns: undefined }
       favored_v1_governance: { Args: { command: string; payload?: Json }; Returns: Json }
       favored_v1_appointment: { Args: { wanted?: string; command: string; payload?: Json }; Returns: Json }
+      favored_reliability_status: { Args: Record<string, never>; Returns: Json }
+      favored_no_show_appeal: { Args: { wanted: string; command: string; note?: string }; Returns: Json }
       favored_balance_methods: { Args: { wanted_slug: string; private_link?: boolean }; Returns: string[] }
       favored_booking_balance_methods: { Args: { wanted: string; wanted_quote: string }; Returns: string[] }
       favored_invoice_totals: { Args: { studio?: string; days?: number }; Returns: Json }

@@ -27,10 +27,12 @@ export default async function Account({ searchParams }: { searchParams: Promise<
     .eq("customer_id", userId).order("created_at", { ascending: false });
   if (result.error) throw new Error("Couldn't load your appointments.");
 
-  const [rewardResult,favoritesResult,rebookResult,followups,notifications,rewardHistory,privacy]=await Promise.all([
+  const [rewardResult,favoritesResult,rebookResult,followups,notifications,rewardHistory,privacy,reliabilityResult]=await Promise.all([
     client.rpc("welcome_reward_summary"),client.rpc("customer_favorite_stylists"),client.rpc("customer_rebook_options"),client.rpc("get_visit_followups"),client.rpc("appointment_notification_history"),client.rpc("customer_reward_history"),
     client.rpc("favored_v1_privacy_request", { wanted: userId, command: "own-status" }),
+    client.rpc("favored_reliability_status"),
   ]);
+  const reliability = policyObject(reliabilityResult.data);
   const deletion = policyObject(privacy.data);
   const favorites=favoritesResult.data??[];
   const rebook=new Map((rebookResult.data??[]).map(item=>[item.booking,item]));
@@ -81,6 +83,14 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       <PageHero crumbs={[{ label: "Home", href: "/" }, { label: "Account" }]} title="Your account" description={email ?? ""} />
       <Container className="flex flex-col gap-6 pb-[72px] md:pb-24 lg:pb-[120px]">
       <WelcomeReward data={rewardResult.data} unavailable={!!rewardResult.error} />
+      {(reliability.since || Number(reliability.confirmed_no_shows) > 0) && <section className="rounded-md border border-line p-5 md:p-7" aria-labelledby="booking-access">
+        <h2 className="text-xl" id="booking-access">Booking access</h2>
+        {typeof reliability.eligible_after === "string" ? <>
+          <p>Request-only booking. You can still send appointment requests for professional approval.</p>
+          <p>{String(reliability.progress ?? 0)} of 3 consecutive successful appointments completed. The minimum restriction period ends {bookingTime(reliability.eligible_after,"UTC")} UTC.</p>
+          {reliability.open_review === true && <p>A review is pending. Instant booking can reopen after the review and restoration requirements are complete.</p>}
+        </> : <p>Instant booking is available where offered. A second confirmed no-show within 90 days will require professional approval.</p>}
+      </section>}
       {!!rewardHistory.data?.length && <section className="rounded-md border border-line p-5 md:p-7">
         <h2 className="text-xl">Reward activity</h2>
         <ul className="unlisted">{rewardHistory.data.map(item => <li key={item.id} className="border-t border-line py-3 text-sm">

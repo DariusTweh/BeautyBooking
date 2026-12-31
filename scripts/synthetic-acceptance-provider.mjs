@@ -39,7 +39,7 @@ try {
      const events=(await db.query("select * from stripe_sandbox.inbox where object_id=$1 and account_id=$2 and kind='checkout.session.completed'",[process.argv[3],merchant])).rows;
      assert.equal(events.length,1,'A real signed provider event must already be in the inbox');
      await handleInbox(db,adapter,config,events[0]);
-     await db.query('update stripe_sandbox.inbox set processed_at=clock_timestamp(),last_error=null where id=$1',[events[0].id]);
+     await db.query('update stripe_sandbox.inbox set processed_at=coalesce(processed_at,clock_timestamp()),last_error=null where id=$1',[events[0].id]);
    }
    console.log('Authoritative provider reconciliation completed');
    process.exitCode=0;

@@ -41,6 +41,8 @@ export function OperationalAppointment({ id, data, completion, reschedules, time
       {!!incident.report && <p>{String(incident.report)}</p>}
       {!!incident.challenge && <p>{String(incident.challenge)}</p>}
       {!!incident.decision && <p>{String(incident.decision)}</p>}
+      {!!incident.appealed_at && <p>No-show appeal · {incident.appeal_outcome ? String(incident.appeal_outcome) : "Under review"}</p>}
+      {!!incident.appeal_decision && <p>{String(incident.appeal_decision)}</p>}
       {customer && confirmed && Date.now() < Date.parse(String(terms.starts_at)) && <details>
         <summary>Request a different time</summary>
         <OperationalForm action={requestReschedule.bind(null, id, randomUUID())} label="Request reschedule">
@@ -73,6 +75,14 @@ export function OperationalAppointment({ id, data, completion, reschedules, time
         <details><summary>Report a no-show</summary><OperationalForm action={action("report-no-show")} label="Submit report">{reason("What happened")}</OperationalForm></details>}
       {customer && incident.state === "reported" &&
         <details><summary>Challenge no-show report</summary><OperationalForm action={action("challenge-no-show")} label="Submit challenge">{reason()}</OperationalForm></details>}
+      {customer && incident.state === "confirmed" && !incident.appealed_at &&
+        <details><summary>Appeal confirmed no-show</summary><OperationalForm action={action("appeal-no-show")} label="Submit no-show appeal">{reason()}</OperationalForm></details>}
+      {reviewer && !!incident.appealed_at && !incident.appeal_outcome &&
+        <details><summary>Review no-show appeal</summary>
+          <p>{String(incident.appeal_note)}</p>
+          <OperationalForm action={action("reverse-no-show-appeal")} label="Reverse confirmed no-show">{reason("Decision reason")}</OperationalForm>
+          <OperationalForm action={action("uphold-no-show-appeal")} label="Uphold confirmed no-show">{reason("Decision reason")}</OperationalForm>
+        </details>}
       {reviewer && ["reported", "disputed"].includes(String(incident.state)) &&
         <details><summary>Review no-show</summary>
           {!record.arrival && <OperationalForm action={action("confirm-no-show")} label="Confirm after challenge window">{reason("Decision reason")}</OperationalForm>}

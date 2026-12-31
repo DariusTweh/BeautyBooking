@@ -12,6 +12,7 @@ const appointmentCommands = z.enum([
   "block", "unblock", "check-in", "record-arrival", "confirm-arrival", "delay", "report-no-show", "challenge-no-show", "confirm-no-show", "dismiss-no-show",
   "assess-late", "waive-late", "challenge-late", "review-late", "dismiss-late",
   "external-balance", "confirm", "dispute",
+  "appeal-no-show", "uphold-no-show-appeal", "reverse-no-show-appeal",
 ]);
 
 function fields(form: FormData) {
@@ -37,7 +38,11 @@ export async function writeOperationalAppointment(id: string, command: string, _
   const payload = fields(form);
   if ((payload.note?.length ?? 0) > 500) return { message: "Keep the note to 500 characters." };
   const completion = ["external-balance", "confirm", "dispute"].includes(command);
-  const { error } = completion
+  const appealCommand = command === "appeal-no-show" ? "file"
+    : command === "uphold-no-show-appeal" ? "uphold" : command === "reverse-no-show-appeal" ? "reverse" : null;
+  const { error } = appealCommand
+    ? await client.rpc("favored_no_show_appeal", { wanted: id, command: appealCommand, note: payload.note })
+    : completion
     ? await client.rpc("favored_v1_completion", { wanted: id, command, method: payload.method })
     : await client.rpc("favored_v1_appointment", { wanted: id, command, payload: payload as Json });
   if (error) return { message: "This action is unavailable at the current appointment stage. Check the details and try again." };
