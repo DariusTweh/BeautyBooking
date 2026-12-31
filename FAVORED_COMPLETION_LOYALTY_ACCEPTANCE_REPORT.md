@@ -5,7 +5,7 @@
 | Item | Result |
 | --- | --- |
 | Starting commit | `18c00957db22ebd74c375a5d5eaa843c5187fce2` |
-| Final commit | `6c930883a5b0e24d1d81c8461669e4ddeef9d696` |
+| Final commit | `e46c89e` |
 | Application change | `20261231010000_completion_loyalty_acceptance.sql` plus Favored completion and rewards copy |
 | Hosted baseline | [beauty-booking-staging-beta.vercel.app](https://beauty-booking-staging-beta.vercel.app) |
 | Vercel deployment | `dpl_Dv2KjX7mYEh4cop3SQUu4DkLM4X2` · `READY` · production |
@@ -21,12 +21,19 @@
 - A non-mutating Candidate B transfer probe (`amount=201`, `currency=usd`, destination `acct_1UsRAIPVE00Wpbwl`) produced a valid Stripe API request in sandbox dry-run mode. No transfer was created. `stripe transfers list --destination acct_1UsRAIPVE00Wpbwl` remains empty.
 - The queued `$32.99` refund is still job `d57f657e-955f-4ad8-994e-ac0b5d516812`, charge `ch_3UsVaAPVE00Wpbwl2v2VgkHx`, status `queued`, provider result `null`, and last error `SandboxMerchantRefundUnfunded`. Stripe currently reports merchant available balance `$0.00`, so the worker was not forced to retry.
 
+### Authorized sandbox funding execution
+
+- Before each financial operation, Stripe CLI reported the platform context as `acct_1PPZAoBVjclNS2jy` in sandbox with `livemode=false`.
+- The documented synthetic US bank account was used to create and confirm SetupIntent `seti_1UscFcBVjclNS2jyTpvar9eA`. Stripe returned `status=succeeded`, `livemode=false`, inbound flow, and PaymentMethod `pm_1UscFcBVjclNS2jy8sJcgYGu`; no live or real bank details were used.
+- The authorized `$25.00` platform top-up was then created as `tu_1UscHCBVjclNS2jyyL497baa` (`amount=2500`, `currency=usd`, `livemode=false`, PaymentMethod `pm_1UscFcBVjclNS2jy8sJcgYGu`). Stripe returned `status=pending`, `balance_transaction=null`, and `expected_availability_date=1798696310` (`2026-12-30 21:51:50 PST`). A follow-up retrieve returned the same pending state and the platform balance remained `$0.00` available. This is an actual provider operation, not a dry run.
+- Because the top-up is not available, the approved Candidate B `$2.01` supplemental transfer was **not** executed. No transfer ID or balance transaction exists, and reward redemption remains disabled. The existing `$32.99` merchant refund was also not funded or retried from the platform balance.
+
 ### Official sandbox funding findings
 
 Stripe's official sandbox guidance identifies two relevant mechanisms:
 
 1. Successful test card payments simulate charges but do not move real funds. They increase the normal pending balance and settle on the provider's availability schedule; they are not an instant balance top-up.
-2. A platform sandbox can use the official Top-ups API with a SetupIntent and an inbound US bank-account PaymentMethod. Stripe documents test routing `110000000` with account `000123456789` for a successful top-up, plus failure fixtures. This requires an authorized test secret key, inbound flow setup and a supported bank-account PaymentMethod. No top-up was created in this pass.
+2. A platform sandbox can use the official Top-ups API with a SetupIntent and an inbound US bank-account PaymentMethod. Stripe documents test routing `110000000` with account `000123456789` for a successful top-up, plus failure fixtures. This pass completed that SetupIntent and created the authorized top-up, but Stripe has not made the funds available yet.
 
 The latest connected-account balance transactions show `available_on=1799193600`, which is **January 5, 2027 at 16:00 PST**. Until that availability time, the `$512.08` connected balance remains pending. The platform's `$641.91` pending balance has the same availability date in the inspected transactions. Stripe's direct-charge refund rules debit the connected account balance and leave card refunds pending when that balance is insufficient. The existing refund worker therefore remains the correct path and must not be funded from Favored's platform balance.
 
@@ -60,8 +67,8 @@ This pass keeps the existing `booking_engine.v1_completion` record, booking stat
 | Sixth appointment | Local integration verified | One customer-primary-key entitlement prevents another welcome reward |
 | Cancelled, no-show, group, manual and off-platform exclusions | Local integration verified; hosted browser not executed | Authoritative route, status and completion predicates fail closed |
 | Concurrent redemption and abandoned Checkout | Blocked | Customer-facing redemption remains disabled because provider supplemental funding is not approved |
-| Stripe supplemental funding | Blocked | No owner-approved, provider-confirmed platform-funded transfer was enabled in the existing direct-charge configuration |
-| Rewarded customer payment | Blocked | Must not be advertised or collected before the funding mechanism is approved and verified |
+| Stripe supplemental funding | Blocked | Candidate B is approved, but the actual `$25` top-up `tu_1UscHCBVjclNS2jyyL497baa` remains pending with no balance transaction; no transfer was created |
+| Rewarded customer payment | Blocked | Must not be advertised or collected before the pending top-up settles, the `$2.01` transfer is provider-verified and financial reconciliation passes |
 | Reward refund and restoration | Local integration verified for the existing fixture ledger | Actual provider reward settlement was not performed |
 | Previous `$32.99` electronic refund | Blocked | Current Stripe balance still has `$0.00` available card funds, job remains queued with no Stripe refund reference |
 | Responsive customer/professional completion views | Implemented; prior Favored responsive review retained | Satoshi/Favored components reused; new copy is additive |
@@ -76,10 +83,10 @@ Candidate A preserves the `$2.99` application fee on a rewarded `$47.99` charge 
 
 The three prior invoice appointments remain historical invoice evidence only. They were not marked performed early. A new hosted professional session and a clock-valid appointment whose scheduled service window has elapsed were not available in this stopped pass, so electronic, cash-only, mixed, outstanding-balance and dispute completion scenarios are not claimed as newly hosted browser verification. The controlled local suite is the acceptance evidence for those gates.
 
-1. The owner must explicitly approve Candidate B before the first real transfer is executed.
-2. Platform and connected merchant funds are currently pending, with no available funds to settle Candidate B or the existing refund.
-3. A provider-confirmed sandbox transfer is still required, including transfer ID, platform balance transaction, connected-account balance transaction and net principal reconciliation.
-4. Hosted synthetic completion requires an authorized professional session and a valid elapsed appointment window. No future appointment was marked performed prematurely.
+1. The owner has approved Candidate B for sandbox testing; the next actionable step is to wait for Stripe top-up `tu_1UscHCBVjclNS2jyyL497baa` to leave `pending` and expose an available platform balance.
+2. Platform and connected merchant funds currently remain unavailable. Do not use the platform balance for the existing `$32.99` merchant refund.
+3. Once funds are available, execute exactly one idempotent `$2.01` transfer and capture transfer ID, platform balance transaction, connected-account balance transaction and net principal reconciliation before any redemption test.
+4. Hosted synthetic completion still requires an authorized professional session and a valid elapsed appointment window. No future appointment was marked performed prematurely.
 5. Reward redemption remains disabled.
 
 ## Reproduction
