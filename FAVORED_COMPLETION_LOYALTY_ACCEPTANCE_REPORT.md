@@ -4,13 +4,22 @@
 
 | Item | Result |
 | --- | --- |
-| Starting commit | `53a2ff010a81edb21319fd7a398e37b79ab79104` |
-| Final commit | `18c00957db22ebd74c375a5d5eaa843c5187fce2` |
+| Starting commit | `18c00957db22ebd74c375a5d5eaa843c5187fce2` |
+| Final commit | `6c930883a5b0e24d1d81c8461669e4ddeef9d696` |
 | Application change | `20261231010000_completion_loyalty_acceptance.sql` plus Favored completion and rewards copy |
 | Hosted baseline | [beauty-booking-staging-beta.vercel.app](https://beauty-booking-staging-beta.vercel.app) |
 | Vercel deployment | `dpl_Dv2KjX7mYEh4cop3SQUu4DkLM4X2` · `READY` · production |
 | Hosted database | Supabase project `yexvdwjftmwnykexmgda` |
 | Demo Test merchant | `acct_1UsRAIPVE00Wpbwl` |
+
+## Newly executed acceptance evidence
+
+- `pg_dump` was present at `/opt/homebrew/opt/libpq/bin/pg_dump`; the failure was an omitted PATH entry, not a database defect. With that path restored, the complete `npm run test:db` suite passed: foundation 12, booking 14, payments 5, isolated Stripe worker 14, Favored Pass 2 1, trust 6, group 9, group-pay 24, group-policy 7 and F2 hardening completed successfully.
+- The local isolated Favored fixture now verifies the expanded lifecycle read, deposit charge evidence, qualification timestamp and invalidation reason. This is local integration evidence and is not being represented as a hosted browser completion.
+- The authoritative platform Stripe balance is sandbox `livemode=false`, USD, available `$0.00`, pending `$641.91`. The Demo Test connected-account balance is sandbox `livemode=false`, USD, available `$0.00`, pending `$512.08`. The connected balance includes the previously verified direct charges and is not available funding.
+- Demo Test account inspection returned `type=standard`, controller `type=application`, Full Dashboard, `fees.payer=account`, `losses.payments=stripe`, `charges_enabled=true`, `payouts_enabled=true`, and active `card_payments` and `transfers` capabilities. No controller or merchant settings were changed.
+- A non-mutating Candidate B transfer probe (`amount=201`, `currency=usd`, destination `acct_1UsRAIPVE00Wpbwl`) produced a valid Stripe API request in sandbox dry-run mode. No transfer was created. `stripe transfers list --destination acct_1UsRAIPVE00Wpbwl` remains empty.
+- The queued `$32.99` refund is still job `d57f657e-955f-4ad8-994e-ac0b5d516812`, charge `ch_3UsVaAPVE00Wpbwl2v2VgkHx`, status `queued`, provider result `null`, and last error `SandboxMerchantRefundUnfunded`. Stripe currently reports merchant available balance `$0.00`, so the worker was not forced to retry.
 
 ## Reused infrastructure
 
@@ -38,12 +47,12 @@ This pass keeps the existing `booking_engine.v1_completion` record, booking stat
 | Dispute exclusion and reevaluation | Local integration verified | Existing dispute tests plus durable `invalidation_reason` evidence |
 | Five-appointment progression and one entitlement | Local integration verified | Existing reward regression covers five credits and no duplicate welcome reward |
 | Sixth appointment | Local integration verified | One customer-primary-key entitlement prevents another welcome reward |
-| Cancelled, no-show, group, manual and off-platform exclusions | Implemented but untested in a new hosted browser pass | Authoritative route, status and completion predicates fail closed |
+| Cancelled, no-show, group, manual and off-platform exclusions | Local integration verified; hosted browser not executed | Authoritative route, status and completion predicates fail closed |
 | Concurrent redemption and abandoned Checkout | Blocked | Customer-facing redemption remains disabled because provider supplemental funding is not approved |
 | Stripe supplemental funding | Blocked | No owner-approved, provider-confirmed platform-funded transfer was enabled in the existing direct-charge configuration |
 | Rewarded customer payment | Blocked | Must not be advertised or collected before the funding mechanism is approved and verified |
 | Reward refund and restoration | Local integration verified for the existing fixture ledger | Actual provider reward settlement was not performed |
-| Previous `$32.99` electronic refund | Blocked | Prior report recorded merchant card balance `$0` and no Stripe refund reference; no balance manipulation was performed |
+| Previous `$32.99` electronic refund | Blocked | Current Stripe balance still has `$0.00` available card funds, job remains queued with no Stripe refund reference |
 | Responsive customer/professional completion views | Implemented; prior Favored responsive review retained | Satoshi/Favored components reused; new copy is additive |
 
 ## Settlement feasibility and owner decision
@@ -52,14 +61,16 @@ The existing architecture uses direct charges on the professional connected acco
 
 Candidate A preserves the `$2.99` application fee on a rewarded `$47.99` charge and requires a separate `$5.00` Favored supplement. Candidate B waives the application fee and requires a `$2.01` supplement. Both preserve `$50.00` of professional deposit principal before ordinary processing fees only if the supplemental transfer is provider-supported and successfully funded. Neither candidate is activated. Owner approval and a provider-confirmed sandbox transfer with charge, fee, transfer, balance-transaction and connected-account evidence are required before redemption can be enabled.
 
-## Remaining blockers
+## Hosted completion status and remaining blockers
 
-1. Obtain owner approval for Candidate A or Candidate B.
-2. Confirm the existing connected-account controller and transfer capabilities with Stripe for the Demo Test account.
-3. Provide legitimate platform funding and complete an isolated sandbox supplemental transfer.
-4. Capture provider evidence for customer charge, application fee, processing fee, transfer, merchant balance transaction and net principal.
-5. Run hosted synthetic appointments through service performed, customer confirmation, 48-hour controlled completion, reward qualification and authorized refund/reversal scenarios.
+The three prior invoice appointments remain historical invoice evidence only. They were not marked performed early. A new hosted professional session and a clock-valid appointment whose scheduled service window has elapsed were not available in this stopped pass, so electronic, cash-only, mixed, outstanding-balance and dispute completion scenarios are not claimed as newly hosted browser verification. The controlled local suite is the acceptance evidence for those gates.
+
+1. The owner must explicitly approve Candidate B before the first real transfer is executed.
+2. Platform and connected merchant funds are currently pending, with no available funds to settle Candidate B or the existing refund.
+3. A provider-confirmed sandbox transfer is still required, including transfer ID, platform balance transaction, connected-account balance transaction and net principal reconciliation.
+4. Hosted synthetic completion requires an authorized professional session and a valid elapsed appointment window. No future appointment was marked performed prematurely.
+5. Reward redemption remains disabled.
 
 ## Reproduction
 
-Run `npm test`, `npm run typecheck`, `npm run build`, and the changed-file ESLint check. With local Supabase running, run `npm run test:db` and `node scripts/test-favored-pass2-db.mjs`. Inspect `public.favored_v1_completion(booking_id,'read')` for lifecycle state and `platform_ops.welcome_reward_progress` for deposit reference, qualification timestamp and invalidation reason. Do not call fixture reward reservation functions from hosted customer code.
+Run `PATH="/opt/homebrew/opt/libpq/bin:$PATH" npm run test:db`, `npm test`, `npm run typecheck`, `npm run build`, and changed-file ESLint. Inspect `public.favored_v1_completion(booking_id,'read')` for lifecycle state and `platform_ops.welcome_reward_progress` for deposit reference, qualification timestamp and invalidation reason. Do not call fixture reward reservation functions from hosted customer code.

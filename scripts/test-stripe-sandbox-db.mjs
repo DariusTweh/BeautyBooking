@@ -711,7 +711,8 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
       }
       await actor(customer);
       const read=()=>one(db,"select public.welcome_reward_summary() as reward",[]);
-      assert.deepEqual((await read()).reward,{count:5,amount:500,state:"earned"});
+      assert.deepEqual((await read()).reward,{count:5,amount:500,state:"earned",eligible:true,redemption_enabled:false,
+        requirements:"Complete five eligible individual appointments booked through Favored. Deposits and booking fees must be paid through Favored; cash or supported external balance payments still qualify."});
       await deny(()=>reserves(),{code:"42501"});
       await admin();
       assert.deepEqual((await reserves()).entries.slice(-5),[[100,100],[100,200],[100,300],[100,400],[100,500]]);
@@ -796,7 +797,8 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
       await db.query("update platform_ops.notification_outbox set status='sending' where id=$1",[job.id]);
       assert.equal((await one(db,"select platform_ops.reminder_send_allowed($1) as allowed",[job.id])).allowed,false);
       await actor(customer);
-      assert.deepEqual((await read()).reward,{count:4,amount:500,state:"reversed"});
+      assert.deepEqual((await read()).reward,{count:4,amount:500,state:"reversed",eligible:false,redemption_enabled:false,
+        requirements:"Complete five eligible individual appointments booked through Favored. Deposits and booking fees must be paid through Favored; cash or supported external balance payments still qualify."});
       await db.query("select public.set_visit_followups(false)");
     });
     await t.test("instant booking holds one slot and confirms only from connected-account payment", async () => {

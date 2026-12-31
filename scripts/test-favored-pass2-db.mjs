@@ -332,10 +332,12 @@ try {
   assert.equal(await credentialNotices(),"1");
   assert.equal((await row("select state from booking_engine.v1_no_shows where booking_id=$1",[report.id])).state,"dismissed");
   assert.equal((await row("select qualifies from platform_ops.welcome_reward_progress where booking_id=$1",[complete.id])).qualifies,true);
+  await asUser(customer);
   const completionState = (await row("select public.favored_v1_completion($1,'read') result",[complete.id])).result;
   assert.equal(completionState.state,"loyalty_qualified");
   assert.equal(completionState.financially_settled,true);
   assert.ok(completionState.service_performed_at);
+  await asUser(null);
   const qualificationEvidence = await row("select deposit_charge_id is not null as has_deposit, qualified_at is not null as has_timestamp, invalidation_reason from platform_ops.welcome_reward_progress where booking_id=$1",[complete.id]);
   assert.equal(qualificationEvidence.has_deposit,true);
   assert.equal(qualificationEvidence.has_timestamp,true);
