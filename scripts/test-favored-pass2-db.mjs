@@ -34,6 +34,8 @@ try {
     booking_engine.v1_forfeiture(5000,2000,20000) paid,
     booking_engine.v1_late_fee(2500,5000) percentage,booking_engine.v1_late_fee(2500,30000) flat`),
     { capped: 10000, disclosed: 5000, paid: 2000, percentage: 500, flat: 2500 });
+  assert.deepEqual((await row(`select array(select booking_engine.v1_late_fee(2500,price)
+    from unnest(array[4000,7000,17000,26000,40000]) price) caps`)).caps, [400,700,1700,2500,2500]);
   const windows = await row(`select
     booking_engine.v1_deadline('2026-11-01 18:00Z','2026-10-29 18:00Z',48) ordinary,
     booking_engine.v1_deadline('2026-11-01 18:00Z','2026-11-01 17:01Z',48) grace,
@@ -124,6 +126,9 @@ try {
   const report = await appointment(-1,{paid:false});
   const noShowA = await appointment(-2,{paid:false});
   const noShowB = await appointment(-3,{paid:false});
+  await db.query(`insert into public.booking_reservations(business_id,request_id,quote_id,occupied,status)
+    select $1,id,active_quote_id,tstzrange(starts_at,ends_at,'[)'),'confirmed' from public.bookings where id=$2`,
+    [business,noShowA.id]);
   const complete = await appointment(3,{state:"in_progress"});
   const movable = await appointment(9,{paid:false});
   const freeStart = new Date(Date.now()+7*86400e3);
@@ -158,6 +163,10 @@ try {
   const transition = (id, name) => row("select public.booking_transition($1,$2,'fixture',$1) status",[id,name]);
   await db.query("update booking_engine.v1_terms set deadline=now()-interval '1 minute' where quote_id=$1",[late.quote]);
   await asUser(customer);
+  assert.deepEqual((await operation(timely.id,"read")).result.cancellation_preview,
+    {timely:true,principal_refund:15000,fee_refund:299,forfeited:0});
+  assert.deepEqual((await operation(late.id,"read")).result.cancellation_preview,
+    {timely:false,principal_refund:10000,fee_refund:0,forfeited:5000});
   const freeOperation = randomUUID();
   const freeMove = await row("select public.favored_v1_reschedule($1,$2,$3) choice",[movable.id,freeStart,freeOperation]);
   assert.equal(freeMove.choice,"free_confirmed");
@@ -239,6 +248,12 @@ try {
   assert.equal((await getInvoice(mixed.id)).outstanding,0);
   assert.equal((await getInvoice(mixed.id)).electronic_paid,5500);
   assert.equal((await getInvoice(mixed.id)).external_paid,1000);
+  await row("select public.favored_v1_completion($1,'confirm')",[mixed.id]);
+  await row("select public.favored_v1_completion($1,'confirm')",[mixed.id]);
+  await asUser(null);
+  assert.equal((await row("select count(*)::int as n from platform_ops.welcome_reward_progress where booking_id=$1 and qualifies",
+    [mixed.id])).n,1);
+  await asUser(customer);
   await change(stale.id,"challenge-charge",{target:staleAdjustment,reason:"I did not agree to these materials."});
   assert.equal((await getInvoice(stale.id)).disputed,true);
   await asUser(null);
@@ -263,12 +278,21 @@ try {
   const cashOnly = await appointment(-1,{state:"in_progress"});
   const capOnly = await appointment(-1,{state:"in_progress"});
   await db.query("update booking_engine.v1_terms set arrival_minutes=15,late_fee_cents=1500 where booking_id=any($1::uuid[])", [[cashOnly.id,capOnly.id]]);
+  await db.query("update booking_engine.v1_terms set starts_at=now()-interval '16 minutes' where booking_id=$1",[cashOnly.id]);
+  await db.query("update public.bookings set starts_at=now()-interval '16 minutes',ends_at=now()+interval '44 minutes' where id=$1",[cashOnly.id]);
   await db.query(`insert into booking_engine.v1_arrivals(booking_id,account_id,checked_in_at)
-    select booking_id,$1,starts_at+make_interval(mins=>case when booking_id=$2 then 16 else 15 end)
-    from booking_engine.v1_terms where booking_id=any($3::uuid[])`,[customer,cashOnly.id,[cashOnly.id,capOnly.id]]);
+    select booking_id,$1,starts_at+interval '15 minutes' from booking_engine.v1_terms where booking_id=$2`,[customer,capOnly.id]);
+  await asUser(outsider);
+  await reject(() => operation(cashOnly.id,"record-arrival"),"42501");
   await asUser(professional);
+  await operation(cashOnly.id,"record-arrival");
   await transition(cashOnly.id,"complete");
   await transition(capOnly.id,"complete");
+  await reject(() => operation(cashOnly.id,"assess-late"),"42501");
+  await asUser(customer);
+  assert.equal((await operation(cashOnly.id,"read")).result.arrival_needs_confirmation,true);
+  await operation(cashOnly.id,"confirm-arrival");
+  await asUser(professional);
   await operation(cashOnly.id,"assess-late");
   await operation(cashOnly.id,"assess-late");
   await reject(() => operation(capOnly.id,"assess-late"),"42501");
@@ -304,6 +328,10 @@ try {
   await operation(noShowA.id,"confirm-no-show",{note:"Reviewed first report after the challenge window."});
   assert.equal((await row("select public.favored_v1_appointment($1,'read') result",[noShowA.id])).result.status,"no_show");
   await operation(noShowB.id,"confirm-no-show",{note:"Reviewed second report after the challenge window."});
+  await asUser(null);
+  assert.equal((await row("select status from public.booking_reservations where request_id=$1",[noShowA.id])).status,"released");
+  assert.equal((await row("select count(*)::int as n from platform_ops.notification_outbox where dedupe_key=$1",
+    [`v1:reliability-notice:${noShowA.id}`])).n,1);
   await asUser(outsider);
   await reject(() => operation(timely.id,"read"),"42501");
   await asUser(null);
@@ -419,12 +447,17 @@ try {
 
   const restore = async () => (await row("select booking_engine.v1_restore_reliability($1) ok",[customer])).ok;
   assert.equal(await restore(),false);
-  await db.query("update booking_engine.v1_request_only set since=now()-interval '31 days' where account_id=$1",[customer]);
   for (let offset=1; offset<=3; offset++) {
-    const completed = await appointment(-offset-10,{paid:false,state:"completed"});
-    await db.query("insert into booking_engine.v1_completion(booking_id,reported_at,finalized_at) values($1,now()+interval '1 second',now()+interval '1 second')",[completed.id]);
-    if (offset<3) assert.equal(await restore(),false);
+    const completed = await appointment(-offset-10,{state:"in_progress"});
+    await asUser(professional);
+    await transition(completed.id,"complete");
+    await change(completed.id,"record-payment",{...cash,cents:5000,occurred_at:new Date().toISOString()});
+    await asUser(customer);
+    await row("select public.favored_v1_completion($1,'confirm')",[completed.id]);
+    await asUser(null);
+    assert.equal(await restore(),false);
   }
+  await db.query("update booking_engine.v1_request_only set since=now()-interval '31 days' where account_id=$1",[customer]);
   await db.query("update booking_engine.v1_no_shows set state='disputed' where booking_id=$1",[report.id]);
   assert.equal(await restore(),false);
   await db.query("update booking_engine.v1_no_shows set state='dismissed' where booking_id=$1",[report.id]);

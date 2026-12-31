@@ -9,7 +9,7 @@ import type { Json } from "@/lib/database.types";
 
 const governanceCommands = z.enum(["entity", "service-review", "hold", "release-hold", "retention", "tax"]);
 const appointmentCommands = z.enum([
-  "block", "unblock", "check-in", "delay", "report-no-show", "challenge-no-show", "confirm-no-show", "dismiss-no-show",
+  "block", "unblock", "check-in", "record-arrival", "confirm-arrival", "delay", "report-no-show", "challenge-no-show", "confirm-no-show", "dismiss-no-show",
   "assess-late", "waive-late", "challenge-late", "review-late", "dismiss-late",
   "external-balance", "confirm", "dispute",
 ]);
@@ -143,7 +143,7 @@ export async function approveGroupParticipation(event: string, place: string, _:
   return { ok: true, message: "Participation approved for this place and quote." };
 }
 
-export async function withdrawAccountDeletion(_: ActionState): Promise<ActionState> {
+export async function withdrawAccountDeletion(): Promise<ActionState> {
   const { client, userId } = await requireIdentity();
   const { error } = await client.rpc("favored_v1_privacy_request", { wanted: userId, command: "withdraw" });
   if (error) return { message: "The request could not be withdrawn. Contact Favored privacy support for review." };

@@ -132,7 +132,10 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
   const parsedInvoice = appointmentInvoice.safeParse(invoiceResult.data);
   const invoice = parsedInvoice.data;
   const invoiceUnavailable = !!invoiceResult.error || (invoiceResult.data != null && !invoice);
-  const newTerms = !!policyObject(policyObject(operational.data ?? undefined).terms).quote_id;
+  const protection = policyObject(operational.data ?? undefined);
+  const acceptedPolicy = policyObject(protection.terms);
+  const cancellationPreview = policyObject(protection.cancellation_preview);
+  const newTerms = !!acceptedPolicy.quote_id;
   const { request, confirmed, accepted, pending, quotes, events, address } = detail;
   const [methods, addOns, receipts] = await Promise.all([
     pending ? client.rpc("favored_booking_balance_methods", { wanted: id, wanted_quote: pending.id }) : null,
@@ -242,6 +245,10 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
         <h2>Manage appointment</h2>
         {future && active && <details>
           <summary>{confirmed ? "Cancel appointment" : "Cancel request"}</summary>
+          {typeof cancellationPreview.timely === "boolean" && typeof acceptedPolicy.deadline === "string" && <>
+            <p>{bookingTime(acceptedPolicy.deadline, request.timezone)} is your accepted cancellation deadline. {cancellationPreview.timely ? "Cancelling now is timely." : "Cancelling now is late."}</p>
+            <p>Expected deposit refund {money(Number(cancellationPreview.principal_refund))} · Booking fee refund {money(Number(cancellationPreview.fee_refund))} · Deposit retained {money(Number(cancellationPreview.forfeited))}.</p>
+          </>}
           <BookingCommand id={id} command="cancel" label="Confirm cancellation" reason />
         </details>}
         {professional && !awaitingInstantPayment && (status === "requested" || status === "awaiting_confirmation") && <details>

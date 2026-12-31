@@ -34,6 +34,8 @@ export function OperationalAppointment({ id, data, completion, reschedules, time
     {terms.quote_id && <section className="panel fv-stack" aria-label="Appointment protections">
       <h2>Appointment protections</h2>
       <p>Cancellation deadline · {format(terms.deadline)}</p>
+      <p>Arrival grace period · {String(terms.arrival_minutes)} minutes. {Number(terms.late_fee_cents) > 0 &&
+        `An eligible late arrival may incur ${money(Number(terms.late_fee_cents))} if service proceeds.`}</p>
       {cancellation.reason && <p>Cancellation recorded {format(cancellation.submitted_at)}. Refund obligation {money(depositRefund)} · Confirmed refund {money(settledRefund)}.</p>}
       {!!incident.state && <p>No-show review · {String(incident.state)}. Initial challenge window ends {format(incident.challenge_until)}.</p>}
       {!!incident.report && <p>{String(incident.report)}</p>}
@@ -56,17 +58,24 @@ export function OperationalAppointment({ id, data, completion, reschedules, time
         <OperationalForm action={updateRecoveryPreference.bind(null, id, false)} label="Disable alerts for this service" />
       </details>}
       {!!record.arrival && <p>Check-in recorded {format(record.arrival)}.</p>}
+      {record.arrival_needs_confirmation === true && <p>Professional recorded this arrival. Customer confirmation is pending.</p>}
       {!!delay.estimated_start && <p>Professional delay · Estimated start {format(delay.estimated_start)}. {String(delay.reason)}</p>}
       {!!late.state && <p>Late fee assessment · {money(Number(late.amount_cents))} · {String(late.state)}. No automatic collection.</p>}
       {customer && !record.arrival && (confirmed || record.status === "in_progress") &&
-        <OperationalForm action={action("check-in")} label="Check in manually" />}
+        <OperationalForm action={action("check-in")} label="I’m here" />}
+      {provider && !record.arrival && (confirmed || record.status === "in_progress") &&
+        <OperationalForm action={action("record-arrival")} label="Record arrival now" />}
+      {customer && record.arrival_needs_confirmation === true && <>
+        <OperationalForm action={action("confirm-arrival")} label="Confirm recorded arrival" />
+        <p>If the recorded time is incorrect, use the appointment’s support options to request a review.</p>
+      </>}
       {provider && confirmed && Date.now() >= Date.parse(String(terms.starts_at)) + Number(terms.arrival_minutes) * 60000 && !incident.state &&
         <details><summary>Report a no-show</summary><OperationalForm action={action("report-no-show")} label="Submit report">{reason("What happened")}</OperationalForm></details>}
       {customer && incident.state === "reported" &&
         <details><summary>Challenge no-show report</summary><OperationalForm action={action("challenge-no-show")} label="Submit challenge">{reason()}</OperationalForm></details>}
       {reviewer && ["reported", "disputed"].includes(String(incident.state)) &&
         <details><summary>Review no-show</summary>
-          <OperationalForm action={action("confirm-no-show")} label="Confirm after challenge window">{reason("Decision reason")}</OperationalForm>
+          {!record.arrival && <OperationalForm action={action("confirm-no-show")} label="Confirm after challenge window">{reason("Decision reason")}</OperationalForm>}
           <OperationalForm action={action("dismiss-no-show")} label="Dismiss report">{reason("Decision reason")}</OperationalForm>
         </details>}
       {provider && (confirmed || record.status === "in_progress") &&
@@ -74,7 +83,7 @@ export function OperationalAppointment({ id, data, completion, reschedules, time
           <label className="fv-field">Estimated start in ISO 8601 with a time zone<input name="estimate" required /></label>
           {reason()}
         </OperationalForm></details>}
-      {provider && completed && !late.state && !delay.estimated_start && !!record.arrival &&
+      {provider && completed && !late.state && !delay.estimated_start && !!record.arrival && record.arrival_needs_confirmation !== true &&
         Date.parse(String(record.arrival))>Date.parse(String(terms.starts_at))+Number(terms.arrival_minutes)*60000 &&
         Number(terms.late_fee_cents) > 0 && <OperationalForm action={action("assess-late")} label="Assess disclosed late fee" />}
       {provider && !!late.state && late.state !== "waived" && <OperationalForm action={action("waive-late")} label="Waive late fee" />}
