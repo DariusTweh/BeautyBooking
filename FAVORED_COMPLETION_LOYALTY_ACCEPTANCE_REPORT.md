@@ -70,6 +70,8 @@ Observed signed events include:
 
 Capture and unwind were replayed through the updated provider reconciler without another charge, transfer or entitlement. The new regular worker integration reconciles reward captures, settlement exceptions, full unwinds and signed Checkout expirations. Customer-facing reward submissions are still rejected.
 
+Deployment `dpl_5ymmKRBJk4Gzb5r2R2Vve5DxNz47`, commit `78609f67418258f5244715e5ffb2bcd6937befdc`, is READY on the existing hosted alias. The deployed worker processed the signed refund-created and refund-updated events at **2026-12-31 19:03:58–59 UTC**, with non-null `processed_at` and no reconciliation error. This verifies deployed worker reconciliation in addition to the earlier operator execution.
+
 ## Actual refund and reversal
 
 The linked supplement was fully reversed:
@@ -93,6 +95,7 @@ The previously queued $32.99 refund was also processed by the existing worker:
 - **Transfer failure:** the actual capability rejection retained the captured reservation, recorded the error and did not mark the reward settled. Recovery created one transfer.
 - **Abandonment:** session `cs_test_a0AlJunGYHFWqpc7E3thqH0xBqHi1Pfe4fxUaDhsjbf171EXNlV5hePzvj` was created unpaid, actually expired in Stripe, and released settlement `c23c4da2-9a37-4585-a785-c4c7275801a8` after expiration reconciliation. No customer charge or supplement was created.
 - **Sixth appointment and repeat completion:** six qualifications, one entitlement, repeated confirmation succeeded without a second credit.
+- **Hosted dispute exclusion and resolution:** the designated customer's supported `trust_ops.write('report', ...)` command opened synthetic case `94fb895a-8620-4cf9-b5dd-3b0ca23fde26` on appointment `895f972f-1844-49a2-8ca0-58a7d01c1919`. Qualification refresh excluded it while unresolved. The existing independent staff identity used the supported `case_decide` command; the case became `resolved` / `review_completed`, and qualification refresh restored it. Transaction assertions verified both transitions. This was controlled hosted function execution, not a staff browser walkthrough or an actual service allegation. Final counts remained six qualifications and one entitlement.
 - **Access controls:** ordinary authenticated users cannot execute the lifecycle harness or reserve settlement; the sandbox worker cannot invoke the harness or write the isolated fixture redemption ledger.
 - **Local tests:** 62 unit tests, typecheck and production build passed; changed-file ESLint and diff checks passed. The prior full database regression was not rerun or represented as newly executed.
 
@@ -100,6 +103,8 @@ The previously queued $32.99 refund was also processed by the existing worker:
 
 The payment, full refund and full supplement reversal above are actual Stripe sandbox operations. Completion was exercised through controlled hosted service windows and authorized database functions; it was not a naturally elapsed browser service visit. Cash and external balances are synthetic reports, not provider money movement.
 
-A new mixed card/cash completion, partial reward refund policy, and staff-mediated dispute resolution were not executed in this pass. Partial refunds or disputes keep reward settlement in review; commercial activation remains blocked on those acceptance cases and broader rollout approval. This report does not claim them passed.
+A new mixed card/cash completion and partial reward refund policy were not executed in this pass. Partial refunds or disputes keep reward settlement in review; commercial activation remains blocked on those acceptance cases and broader rollout approval. This report does not claim them passed.
+
+Final authoritative Stripe balance retrieval on **2026-12-31** returned platform **$25.00 available / $656.86 pending USD**, and connected merchant **-$1.69 available / $507.31 pending USD**, both `livemode=false`. The platform's $2.01 supplement has returned after reversal. The merchant's negative available balance reflects retained processing cost after refunds and was not covered by platform funding. No additional top-up was created. The disabled synthetic harness had **zero** currently enabled appointments.
 
 Temporary harness access expires and is explicitly disabled after execution; acceptance services are deactivated. No public testing endpoint was added. Original completion safeguards remain in force for ordinary appointments. Live payments and commercial reward redemption remain disabled.
