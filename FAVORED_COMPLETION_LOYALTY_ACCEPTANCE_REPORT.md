@@ -21,6 +21,17 @@
 - A non-mutating Candidate B transfer probe (`amount=201`, `currency=usd`, destination `acct_1UsRAIPVE00Wpbwl`) produced a valid Stripe API request in sandbox dry-run mode. No transfer was created. `stripe transfers list --destination acct_1UsRAIPVE00Wpbwl` remains empty.
 - The queued `$32.99` refund is still job `d57f657e-955f-4ad8-994e-ac0b5d516812`, charge `ch_3UsVaAPVE00Wpbwl2v2VgkHx`, status `queued`, provider result `null`, and last error `SandboxMerchantRefundUnfunded`. Stripe currently reports merchant available balance `$0.00`, so the worker was not forced to retry.
 
+### Official sandbox funding findings
+
+Stripe's official sandbox guidance identifies two relevant mechanisms:
+
+1. Successful test card payments simulate charges but do not move real funds. They increase the normal pending balance and settle on the provider's availability schedule; they are not an instant balance top-up.
+2. A platform sandbox can use the official Top-ups API with a SetupIntent and an inbound US bank-account PaymentMethod. Stripe documents test routing `110000000` with account `000123456789` for a successful top-up, plus failure fixtures. This requires an authorized test secret key, inbound flow setup and a supported bank-account PaymentMethod. No top-up was created in this pass.
+
+The latest connected-account balance transactions show `available_on=1799193600`, which is **January 5, 2027 at 16:00 PST**. Until that availability time, the `$512.08` connected balance remains pending. The platform's `$641.91` pending balance has the same availability date in the inspected transactions. Stripe's direct-charge refund rules debit the connected account balance and leave card refunds pending when that balance is insufficient. The existing refund worker therefore remains the correct path and must not be funded from Favored's platform balance.
+
+Official references used: [Stripe sandbox testing](https://docs.stripe.com/testing), [platform top-ups with a payment method](https://docs.stripe.com/connect/top-ups-with-payment-method), [Connect charges and refund behavior](https://docs.stripe.com/connect/charges), and [Connect testing](https://docs.stripe.com/connect/testing).
+
 ## Reused infrastructure
 
 This pass keeps the existing `booking_engine.v1_completion` record, booking status transition, invoice projection, signed Stripe event inbox, direct Checkout, external payment records, payment state function, notification outbox, `platform_ops.welcome_reward_progress`, `platform_ops.welcome_rewards`, treasury earmarks and HQ reporting. The local reward redemption tables remain an isolated fixture and are not exposed to customers or Stripe workers.
