@@ -76,7 +76,7 @@ This pass keeps the existing `booking_engine.v1_completion` record, booking stat
 | Stripe supplemental funding | Blocked | `$25` is available, but no earned hosted reward entitlement exists to authorize and bind the `$2.01` transfer; no transfer was created |
 | Rewarded customer payment | Blocked | A synthetic quote exists, but Checkout was not opened because the authoritative hosted reward ledger has zero entitlements and zero qualifying progress rows |
 | Reward refund and restoration | Local integration verified for the existing fixture ledger | Actual provider reward settlement was not performed |
-| Previous `$32.99` electronic refund | Blocked | Current Stripe balance still has `$0.00` available card funds, job remains queued with no Stripe refund reference |
+| Previous `$32.99` electronic refund | Blocked | The Demo Test connected account still has `$0.00` available card funds, so the job remains queued with no Stripe refund reference |
 | Responsive customer/professional completion views | Implemented; prior Favored responsive review retained | Satoshi/Favored components reused; new copy is additive |
 
 ## Settlement feasibility and owner decision
