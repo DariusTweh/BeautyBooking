@@ -8,7 +8,7 @@
 | Final commit | `18c00957db22ebd74c375a5d5eaa843c5187fce2` |
 | Application change | `20261231010000_completion_loyalty_acceptance.sql` plus Favored completion and rewards copy |
 | Hosted baseline | [beauty-booking-staging-beta.vercel.app](https://beauty-booking-staging-beta.vercel.app) |
-| Vercel deployment | `dpl_C54D5XLdQ1CxtN1amqQTG8473RkQ` · `READY` · production |
+| Vercel deployment | `dpl_Dv2KjX7mYEh4cop3SQUu4DkLM4X2` · `READY` · production |
 | Hosted database | Supabase project `yexvdwjftmwnykexmgda` |
 | Demo Test merchant | `acct_1UsRAIPVE00Wpbwl` |
 
