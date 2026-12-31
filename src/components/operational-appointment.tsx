@@ -84,10 +84,20 @@ export function OperationalAppointment({ id, data, completion, reschedules, time
     </section>}
     {settlement.booking_id && <section className="panel fv-stack" aria-label="Completion review">
       <h2>Completion review</h2>
+      <p>Lifecycle · {({
+        appointment_confirmed: "Appointment confirmed",
+        service_performed: "Service performed",
+        financially_settled: "Financially settled",
+        customer_confirmation_pending: "Customer confirmation pending",
+        completion_finalized: "Completion finalized",
+        completion_disputed: "Completion disputed",
+        loyalty_qualified: "Loyalty qualified",
+      } as Record<string, string>)[String(settlement.state)] ?? (settlement.finalized_at ? "Completion finalized" : "Appointment confirmed")}</p>
       <p>Balance · {({
         provider_verified: "Verified by Stripe", cash: "Reported paid in cash", external: "Reported paid outside Favored",
         outstanding: "Outstanding", disputed: "Disputed",
       } as Record<string, string>)[String(settlement.paid_state)] ?? "Pending"}</p>
+      {settlement.service_performed_at && <p>Service performed {format(settlement.service_performed_at)}. The final invoice and payment history are available above.</p>}
       <p>{settlement.disputed_at ? "Completion is under review." : settlement.finalized_at ? "Completion finalized." : "Service recorded. Completion is pending settlement and review."}</p>
       {provider && !unifiedInvoice && !settlement.finalized_at && settlement.paid_state !== "provider_verified" &&
         <OperationalForm action={action("external-balance")} label="Record balance status">
