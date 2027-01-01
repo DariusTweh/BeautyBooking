@@ -600,7 +600,7 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       assert.equal((await one(db,"select accepted_quote from group_ops.events where id=$1",[event])).accepted_quote,quote);
       assert.equal((await one(db,"select count(*)::int n from group_pay.checkouts where event_id=$1",[event])).n,2);
     });
-    await t.test("an approved legacy partial cancellation refunds original payers and waits for merchant funds",async()=>{
+    await t.test("a timely group-policy cancellation queues each original payer and waits for merchant funds",async()=>{
       await db.query("reset role");
       const claimed=(await one(db,`update platform_ops.notification_outbox set status='sending'
         where recipient=$1 and payload->>'quote_id'=$2 and payload->>'reminder_kind'='group_dropoff' returning id`,[adult,quote])).id;
@@ -624,9 +624,10 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
         fees.set(ref,{ id:ref,amount:job.allocation_fee_cents,amount_refunded:0,currency:"usd",livemode:false,
           account:merchant,charge:job.charge_id,refunds:[] });
       }
-      await role(db,finance);
-      for (const job of jobs) await db.query("select public.finance_review_decide($1,true,'Verified original payer and service principal.')",[job.finance_review_id]);
-      await db.query("reset role");
+      assert.ok(jobs.every(job=>job.policy_authorized && job.finance_review_id===null));
+      for (const job of jobs) {
+        assert.equal((await one(db,"select group_pay.direct_refund_approved($1) as approved",[job.id])).approved,true);
+      }
       let funds=0;
       const refunds=new Map();
       const original=new Map(jobs.map(job=>[job.charge_id,{
