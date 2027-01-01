@@ -32,6 +32,19 @@ export async function writeGovernance(command: string, _: ActionState, form: For
   return { ok: true, message: "Record saved." };
 }
 
+export async function issueProfessionalCaseWarning(id: string, operation: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const reason = z.string().trim().min(1).max(500).safeParse(form.get("reason"));
+  if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(operation).success || !reason.success) {
+    return { message: "Enter a warning reason of up to 500 characters." };
+  }
+  const { client } = await requireIdentity();
+  const { error } = await client.rpc("favored_professional_case_warning", { wanted: id, operation, reason: reason.data });
+  if (error) return { message: "An independent authorized reviewer must record this warning." };
+  revalidatePath(`/admin/cases/${id}`);
+  revalidatePath(`/support/${id}`);
+  return { ok: true, message: "Professional warning recorded." };
+}
+
 export async function writeOperationalAppointment(id: string, command: string, _: ActionState, form: FormData): Promise<ActionState> {
   if (!z.uuid().safeParse(id).success || !appointmentCommands.safeParse(command).success) return { message: "Appointment action unavailable." };
   const { client } = await requireIdentity();
