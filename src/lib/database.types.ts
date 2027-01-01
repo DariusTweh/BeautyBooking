@@ -719,6 +719,16 @@ export type Database = {
       favored_v1_refund: { Args: { wanted: string; charge_ref?: string; operation?: string; reason?: string }; Returns: Json }
       favored_v1_dispute: { Args: { command: string; wanted: string; payload?: Json }; Returns: Json }
       favored_v1_recovery_preference: { Args: { wanted: string; enabled: boolean }; Returns: undefined }
+      favored_opening_available: { Args: { wanted: string; service: string; starts: string; extras: string[] }; Returns: boolean }
+      favored_release_financial_decision: { Args: { wanted: string; operation?: string; classification?: string; note?: string; principal?: number }; Returns: Json }
+      favored_customer_waitlist: { Args: Record<PropertyKey, never>; Returns: Json }
+      favored_waitlist_update: { Args: { wanted_service: string; command: string; extras?: string[];
+        from_date?: string; to_date?: string; from_minute?: number; to_minute?: number; subscribed?: boolean }; Returns: undefined }
+      favored_studio_recovery: { Args: { studio_id: string; enabled_now?: boolean }; Returns: Json }
+      favored_amended_slots: { Args: { wanted: string; local_day: string; addon: string }; Returns: { starts_at: string }[] }
+      favored_reschedule_amendment: { Args: { wanted: string; booking_quote?: string; operation?: string; starts?: string; addition?: string }; Returns: Json }
+      favored_reschedule_options: { Args: { wanted: string; local_day: string }; Returns: Json }
+      favored_approve_reschedule: { Args: { wanted: string; request_id: string }; Returns: undefined }
       favored_v1_reschedule: { Args: { wanted: string; starts: string; operation: string }; Returns: string }
       favored_v1_reschedule_requests: { Args: { wanted: string }; Returns: Json }
       favored_v1_decline_reschedule: { Args: { wanted: string; request_id: string }; Returns: undefined }

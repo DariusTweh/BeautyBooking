@@ -15,10 +15,12 @@ import { publicClient } from "@/lib/supabase";
 import { slug as slugInput } from "@/lib/validation";
 import { BookingWizard, type Day } from "./aveeya/BookingWizard";
 import { Container } from "./aveeya/Container";
+import "@/components/favored/workspace.css";
+import { WaitlistForm } from "./waitlist";
 import { CustomerPage } from "./aveeya/CustomerPage";
 
 export type BookingSearch = {
-  service?: string; date?: string; time?: string; extra?: string | string[]; step?: string; week?: string;
+  opening?: string; service?: string; date?: string; time?: string; extra?: string | string[]; step?: string; week?: string;
 };
 const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" });
 const dateLabel = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
@@ -89,7 +91,11 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
   })) : [];
   const selectedDay = days.find(day => day.key === date && day.slots.length) ?? days.find(day => day.slots.length);
   const pickedTime = bookingInstant.safeParse(search.time);
-  const time = pickedTime.success
+  const opening = rowId.safeParse(search.opening).data;
+  const openingValid = opening && service && identity.userId && pickedTime.success
+    ? await identity.client.rpc("favored_opening_available", { wanted: opening, service: service.id,
+      starts: pickedTime.data, extras: extras.filter(option => rowId.safeParse(option).success) }) : null;
+  const time = pickedTime.success && (!opening || !identity.userId || openingValid?.data === true)
     ? selectedDay?.slots.find(slot => Date.parse(slot) === Date.parse(pickedTime.data)) ?? ""
     : "";
   const activeStep = step === 3 && !time ? 2 : step;
@@ -99,9 +105,10 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
   const publishedPolicy = service ? await client.rpc("booking_menu_policy", {
     wanted_slug: slug, wanted_service: service.id, private_link: privateLink,
   }) : null;
-  const guardian = identity.userId && activeStep === 3 && service && !service.instant
-    ? await identity.client.rpc("favored_v1_guardian_available", { wanted_slug: slug, private_link: privateLink })
-    : null;
+  const waitlist = identity.userId && !privateLink && service && activeStep === 2
+    ? await identity.client.rpc("favored_customer_waitlist") : null;
+  const preference = Array.isArray(waitlist?.data)
+    ? waitlist.data.map(policyObject).find(entry => entry.service === service?.id) : undefined;
   const policy=policyObject(publishedPolicy?.data);
   const policyVersions=`${policy.business_policy_version??""}/${policy.service_policy_version??""}`;
   const { data: methods } = await client.rpc("favored_balance_methods", { wanted_slug: slug, private_link: privateLink });
@@ -111,13 +118,22 @@ export async function BookingEntry({ slug, search, privateLink = false }: {
         <section className="pb-[72px] pt-7 md:pb-24 md:pt-12 lg:pb-[120px]">
           <Container className="flex flex-col gap-6 md:gap-10">
             <h1 className="text-[32px] font-light tracking-[-0.03em] md:text-[44px] lg:text-[56px]">Book a visit</h1>
+            {opening && activeStep !== 3 && <p role="status">
+              This opening is no longer available for the selected service and options. Choose another available time.
+            </p>}
             <BookingWizard key={`${activeStep}-${service?.id}-${dayOne}`} step={activeStep} path={path} slug={slug}
               professional={{ name: profile.professional_name, business: profile.name, timezone: profile.timezone }}
               services={services} initial={{ service: service?.id ?? "", date: selectedDay?.key ?? date, time, extras }}
               week={dayOne} days={days} privateLink={privateLink} requestKey={randomUUID()}
               previousWeek={dayOne > today ? [today, addDays(dayOne, -7)].sort().at(-1) : undefined}
               nextWeek={addDays(dayOne, 7) <= lastDate ? addDays(dayOne, 7) : undefined}
-              email={identity.email} signedIn={!!identity.userId} guardianAvailable={guardian?.data === true} instantTerms={instantTerms} policyVersions={policyVersions} fixedDeposit={typeof policy.deposit_cents==="number" ? policy.deposit_cents : undefined} depositPercent={typeof policy.deposit_percent==="number" ? policy.deposit_percent : undefined} policyLines={guidanceLines(policy)} policyDeadlines={policyDeadlines(policy,time,profile.timezone)} balanceMethods={methods ?? defaultBalanceMethods} />
+              email={identity.email} signedIn={!!identity.userId} guardianAvailable={false} instantTerms={instantTerms} policyVersions={policyVersions} fixedDeposit={typeof policy.deposit_cents==="number" ? policy.deposit_cents : undefined} depositPercent={typeof policy.deposit_percent==="number" ? policy.deposit_percent : undefined} policyLines={guidanceLines(policy)} policyDeadlines={policyDeadlines(policy,time,profile.timezone)} balanceMethods={methods ?? defaultBalanceMethods} />
+            {activeStep === 2 && !privateLink && service && identity.userId && <details className="fv-card fv-stack">
+              <summary>Join the waitlist for a different time</summary>
+              <p>Choose when you’re available for {service.name}. Joining is free. An opening is available until someone books it.</p>
+              <WaitlistForm service={service.id} extras={extras.filter(option => rowId.safeParse(option).success)}
+                today={today} maxDate={lastDate} day={date || dayOne} preference={preference} />
+            </details>}
             {activeStep === 0 && services.length > 0 && <Link className="text-sm text-ink-2 underline"
               href={`/groups/new/${slug}${privateLink ? "?private=1" : ""}`}>Request a group booking</Link>}
           </Container>

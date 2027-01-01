@@ -1,5 +1,6 @@
 "use server";
 
+import { wakeBookingWorkers } from "@/lib/booking-background";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { recordLegalConsent } from "@/lib/legal-server";
@@ -83,16 +84,31 @@ export async function attestAdult(_: ActionState, form: FormData): Promise<Actio
 export async function requestReschedule(id: string, operation: string, _: ActionState, form: FormData): Promise<ActionState> {
   const starts = z.iso.datetime({ offset: true }).safeParse(form.get("starts"));
   if (!starts.success || !z.uuid().safeParse(id).success || !z.uuid().safeParse(operation).success || form.get("confirm") !== "on") {
-    return { message: "Enter the proposed start with a time zone, then confirm the request." };
+    return { message: "Choose an available time and confirm the request." };
   }
   const { client } = await requireIdentity();
   if (!await recordLegalConsent(client, "individual", id, form)) return { message: "Review and accept the current Favored agreements." };
   const { data, error } = await client.rpc("favored_v1_reschedule", { wanted: id, operation, starts: starts.data });
   if (error) return { message: "This appointment could not be moved. Check that the proposed time is available." };
   revalidatePath(`/bookings/${id}`);
-  revalidatePath(`/pro/calendar/${id}`);
-  return { ok: true, message: data === "free_confirmed" ? "Appointment rescheduled. Existing payments carry forward." :
-    "Request recorded. Your original appointment remains confirmed until a change is accepted." };
+  revalidatePath("/pro/calendar");
+  revalidatePath(`/pro/appointments/${id}`);
+  if (data === "pending" || data === "free_confirmed") wakeBookingWorkers();
+  if (data === "free_confirmed" || data === "approved") return { ok: true, message: "Appointment rescheduled. Existing payments carry forward." };
+  if (data === "pending") return { ok: true, message: "Request recorded. Your original appointment remains confirmed until a change is accepted." };
+  return { message: "That request is closed. Choose a different available time." };
+}
+
+export async function approveReschedule(id: string, request: string): Promise<ActionState> {
+  const { client } = await requireIdentity();
+  if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(request).success) return { message: "Request unavailable." };
+  const { error } = await client.rpc("favored_approve_reschedule", { wanted: id, request_id: request });
+  if (error) return { message: "The requested time is no longer available. The original appointment remains confirmed." };
+  wakeBookingWorkers();
+  revalidatePath(`/bookings/${id}`);
+  revalidatePath("/pro/calendar");
+  revalidatePath(`/pro/appointments/${id}`);
+  return { ok: true, message: "Appointment moved. Existing payments carry forward." };
 }
 
 export async function declineReschedule(id: string, request: string): Promise<ActionState> {
@@ -185,4 +201,23 @@ export async function previewReferenceRetention(): Promise<ActionState> {
   const { data, error } = await client.rpc("favored_v1_retention_preview");
   return error ? { message: "Sign in as a legal reviewer with multifactor authentication." }
     : { ok: true, message: `${data.eligible_batch} eligible reference photos in this preview batch.` };
+}
+
+export async function classifyReleasedDeposit(booking: string, operation: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const classification = z.enum(["voluntary_recovery", "financially_invalidated", "reliability_only"]).safeParse(form.get("classification"));
+  const note = z.string().trim().min(3).max(2000).safeParse(form.get("note"));
+  const amount = form.get("refund");
+  const principal = typeof amount === "string" && /^\d{1,7}(\.\d{1,2})?$/.test(amount) ? Math.round(Number(amount) * 100) : undefined;
+  if (!z.uuid().safeParse(booking).success || !z.uuid().safeParse(operation).success || !classification.success || !note.success
+    || (classification.data === "voluntary_recovery" && !principal)) {
+    return { message: "Enter a decision reason and a valid amount if requesting a voluntary refund." };
+  }
+  const { client } = await requireIdentity();
+  const { error } = await client.rpc("favored_release_financial_decision", { wanted: booking, operation,
+    classification: classification.data, note: note.data, principal });
+  if (error) return { message: "The financial decision could not be saved. Check the existing case and refund state." };
+  revalidatePath("/admin");
+  revalidatePath(`/pro/appointments/${booking}`);
+  revalidatePath(`/bookings/${booking}`);
+  return { ok: true, message: classification.data === "voluntary_recovery" ? "Voluntary refund submitted for finance approval." : "Finance decision recorded." };
 }

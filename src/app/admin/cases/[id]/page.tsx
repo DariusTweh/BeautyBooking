@@ -1,3 +1,4 @@
+import { ReleasedDeposit } from "@/components/released-deposit";
 import { StaffInvoiceEvidence } from "@/components/appointment-invoice";
 import { appointmentInvoice } from "@/lib/appointment-invoice";
 import { AveeyaAction } from "@/components/favored/ui";
@@ -21,6 +22,7 @@ export default async function StaffCasePage({ params }: { params: Promise<{ id: 
   const invoice = appointmentInvoice.safeParse(invoiceResult?.data).data;
   return <div className="fv-group-workflow"><div className="fv-workflow fv-stack">
     <div><AveeyaAction href="/admin" variant="secondary">Back to Favored HQ</AveeyaAction></div>
+    {detail.booking && detail.kind === "refund" && <ReleasedDeposit booking={detail.booking} staff />}
     <CasePanel detail={detail} staff />
     <StaffCaseWork id={id} />
     {invoice && detail.booking && <StaffInvoiceEvidence invoice={invoice} timezone="UTC" booking={detail.booking} caseId={id} canDecide={detail.canDecide} />}

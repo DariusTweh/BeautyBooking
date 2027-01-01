@@ -44,9 +44,9 @@ export function RequestForm({ slug, service, requestKey, privateLink, slots, tim
   </ActionForm>;
 }
 
-export function QuoteOfferForm({ request, quote, reschedule, mobile, duration, slots, timezone, operationId }: {
+export function QuoteOfferForm({ request, quote, reschedule, mobile, duration, slots, timezone, operationId, amendmentAddon }: {
   request: Tables<"booking_requests">; quote?: Tables<"booking_quotes">; reschedule: boolean; mobile: boolean; duration: number;
-  slots: Slots; timezone: string; operationId: string;
+  slots: Slots; timezone: string; operationId: string; amendmentAddon?: string;
 }) {
   const defaultStart = new Date(quote?.starts_at ?? request.requested_start).getTime();
   const selected = slots.find(({ starts_at }) => new Date(starts_at).getTime() === defaultStart)?.starts_at;
@@ -56,6 +56,7 @@ export function QuoteOfferForm({ request, quote, reschedule, mobile, duration, s
       <SlotChoice slots={slots} timezone={timezone} selected={reschedule ? undefined : selected} error={state.fields?.starts?.[0]} />
       <input type="hidden" name="duration" value={duration} />
       {reschedule ? <>
+        {amendmentAddon && <input type="hidden" name="amendment-addon" value={amendmentAddon} />}
         <input type="hidden" name="labor" value={(values.labor_cents / 100).toFixed(2)} />
         <input type="hidden" name="materials" value={(values.materials_cents / 100).toFixed(2)} />
       </> : <>
@@ -75,12 +76,13 @@ export function QuoteOfferForm({ request, quote, reschedule, mobile, duration, s
   </ActionForm>;
 }
 
-export function AcceptQuoteForm({ request, quote, reschedule }: { request: string; quote: string; reschedule: boolean }) {
+export function AcceptQuoteForm({ request, quote, reschedule, amended }: { request: string; quote: string; reschedule: boolean; amended?: boolean }) {
   return <ActionForm action={acceptBookingQuote.bind(null, request, quote)}>
     {(_, pending) => <>
       <LegalConsent scope="individual" />
       <label className="fv-check"><input type="checkbox" name="quote-consent" required />I accept the appointment terms shown above.</label>
-      <Submit pending={pending}>{reschedule ? "Accept alternate time" : "Accept quote and confirm"}</Submit>
+      {amended && <label className="fv-check"><input type="checkbox" name="amendment-consent" required />I accept the revised service price and the new time.</label>}
+      <Submit pending={pending}>{amended ? "Accept new time and price" : reschedule ? "Accept alternate time" : "Accept quote and confirm"}</Submit>
     </>}
   </ActionForm>;
 }

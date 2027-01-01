@@ -155,7 +155,10 @@ export async function offerBookingQuote(id: string, operationId: string, _: Acti
   if (!rowId.safeParse(id).success || !rowId.safeParse(operationId).success) return { message: "This booking is unavailable." };
   const parsed = quoteInput.safeParse(Object.fromEntries(form));
   if (!parsed.success) return invalid(parsed.error);
-  const { data, error } = await client.rpc("booking_quote_offer", {
+  const addition = rowId.safeParse(form.get("amendment-addon")).data;
+  const { data, error } = addition ? await client.rpc("favored_reschedule_amendment", {
+    wanted: id, operation: operationId, starts: parsed.data.starts, addition,
+  }) : await client.rpc("booking_quote_offer", {
     wanted: id, operation: operationId, starts: parsed.data.starts, minutes: parsed.data.duration,
     labor: parsed.data.labor, materials: parsed.data.materials, disclose_address: parsed.data.share === "on",
   });
@@ -173,6 +176,17 @@ export async function acceptBookingQuote(id: string, quote: string, _: ActionSta
   const { client } = await requireIdentity();
   if (!rowId.safeParse(id).success || !rowId.safeParse(quote).success) return { message: "This quote is unavailable." };
   if (!await recordLegalConsent(client, "individual", id, form)) return { message: legalConsentMessage };
+  const amendment = await client.rpc("favored_reschedule_amendment", { wanted: id, booking_quote: quote });
+  if (amendment.error) return { message: "Couldn't review this appointment offer." };
+  const line = amendment.data && typeof amendment.data === "object" && !Array.isArray(amendment.data) ? amendment.data.id : null;
+  if (typeof line === "string") {
+    if (form.get("amendment-consent") !== "on") return { message: "Confirm the revised price and replacement time." };
+    const { error } = await client.rpc("favored_update_invoice", { wanted: id, operation: quote, command: "approve", payload: { target: line } });
+    if (error) return { message: "Couldn't confirm the amendment. Your original appointment remains confirmed." };
+    wakeBookingWorkers();
+    refreshBooking(id);
+    return { ok: true, message: "New appointment time and price confirmed." };
+  }
   const { data, error } = await client.rpc("booking_quote_accept", { wanted: id, version_id: quote });
   if (error) return { message: "Couldn't confirm this appointment." };
   wakeBookingWorkers();

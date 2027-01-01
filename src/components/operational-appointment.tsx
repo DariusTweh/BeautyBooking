@@ -1,20 +1,25 @@
 import { randomUUID } from "node:crypto";
-import { declineReschedule, requestReschedule, updateRecoveryPreference, writeOperationalAppointment } from "@/app/operational-actions";
-import { bookingTime } from "@/lib/booking-format";
+import Form from "next/form";
+import { approveReschedule, declineReschedule, requestReschedule, updateRecoveryPreference, writeOperationalAppointment } from "@/app/operational-actions";
+import { bookingTime, slotTime } from "@/lib/booking-format";
 import { money } from "@/lib/format";
 import { policyObject } from "@/lib/stylist-policy";
 import type { Json } from "@/lib/database.types";
 import { LegalConsent } from "./legal-consent";
 import { OperationalForm } from "./operational-forms";
 
-export function OperationalAppointment({ id, data, completion, reschedules, timezone, unifiedInvoice }: {
+export function OperationalAppointment({ id, data, completion, reschedules, timezone, unifiedInvoice, rescheduleOptions }: {
   id: string; data: Json; completion?: Json; reschedules?: Json; timezone: string; unifiedInvoice?: boolean;
+  rescheduleOptions?: { data: Json; unavailable: boolean; day: string; open: boolean; today: string; maxDate: string;
+    price: number; deposit: number; fee: number };
 }) {
   const record = policyObject(data);
   const terms = policyObject(record.terms);
   const incident = policyObject(record.incident);
   const late = policyObject(record.late_fee);
   const delay = policyObject(record.delay);
+  const options = policyObject(rescheduleOptions?.data);
+  const slots = Array.isArray(options.slots) ? options.slots.filter((value): value is string => typeof value === "string") : [];
   const changes = Array.isArray(reschedules) ? reschedules.map(policyObject) : [];
   const cancellation = policyObject(record.cancellation);
   const reliability = policyObject(record.reliability);
@@ -43,17 +48,38 @@ export function OperationalAppointment({ id, data, completion, reschedules, time
       {!!incident.decision && <p>{String(incident.decision)}</p>}
       {!!incident.appealed_at && <p>No-show appeal · {incident.appeal_outcome ? String(incident.appeal_outcome) : "Under review"}</p>}
       {!!incident.appeal_decision && <p>{String(incident.appeal_decision)}</p>}
-      {customer && confirmed && Date.now() < Date.parse(String(terms.starts_at)) && <details>
-        <summary>Request a different time</summary>
-        <OperationalForm action={requestReschedule.bind(null, id, randomUUID())} label="Request reschedule">
-          <label className="fv-field">New start with a time zone<input name="starts" required placeholder="2027-01-15T14:00:00-06:00" /></label>
+      {customer && rescheduleOptions && <details id="reschedule" open={rescheduleOptions.open || undefined}>
+        <summary>Reschedule</summary>
+        <p>Current appointment · {format(terms.starts_at)}</p>
+        {options.deadline && <p>Accepted free-reschedule deadline · {format(options.deadline)}</p>}
+        <p>{options.free === true ? "Your guaranteed free reschedule is available for compatible times." :
+          "Professional approval is required. Your original appointment stays confirmed until the change is approved."}</p>
+        <p>Service {money(rescheduleOptions.price)} · Deposit paid {money(rescheduleOptions.deposit)} · Booking fee {money(rescheduleOptions.fee)}</p>
+        <p>Price difference {money(0)}. Existing payments carry forward.</p>
+        <Form action={`/bookings/${id}#reschedule`} className="fv-stack">
+          <label className="fv-field">Replacement date
+            <input type="date" name="date" min={rescheduleOptions.today} max={rescheduleOptions.maxDate} defaultValue={rescheduleOptions.day} required />
+          </label>
+          <button className="fv-action fv-action--secondary" type="submit">Show available times</button>
+        </Form>
+        {slots.length ? <OperationalForm action={requestReschedule.bind(null, id, randomUUID())}
+          label={options.free === true ? "Confirm new time" : "Request new time"}>
+          <label className="fv-field">Available times
+            <select name="starts" required defaultValue=""><option value="" disabled>Choose a time</option>
+              {slots.map(start => <option key={start} value={new Date(start).toISOString()}>{slotTime(start, timezone)}</option>)}
+            </select>
+          </label>
           <LegalConsent scope="individual" />
-          <label className="fv-check"><input type="checkbox" name="confirm" required />I authorize the new time at the same price if it qualifies for a free reschedule.</label>
-        </OperationalForm>
+          <label className="fv-check"><input type="checkbox" name="confirm" required />I agree to the selected time and the existing price.</label>
+        </OperationalForm> : <p role="status">{rescheduleOptions.unavailable ? "Availability could not be loaded. Try again." :
+          "No compatible times for this date. Try a different date."}</p>}
       </details>}
       {changes.map(change => <div className="fv-record" key={String(change.id)}>
         <p>Requested {format(change.requested_start)} · {String(change.state).replaceAll("_", " ")}</p>
-        {provider && change.state === "pending" && <OperationalForm action={declineReschedule.bind(null, id, String(change.id))} label="Decline request" />}
+        {provider && confirmed && change.state === "pending" && <>
+          <OperationalForm action={approveReschedule.bind(null, id, String(change.id))} label="Approve and move appointment" />
+          <OperationalForm action={declineReschedule.bind(null, id, String(change.id))} label="Decline request" />
+        </>}
       </div>)}
       {customer && <details><summary>Available-time alerts for this stylist</summary>
         <OperationalForm action={updateRecoveryPreference.bind(null, id, true)} label="Enable alerts for this service" />

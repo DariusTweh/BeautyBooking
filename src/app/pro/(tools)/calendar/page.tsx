@@ -1,3 +1,4 @@
+import { StudioRecovery } from "@/components/waitlist";
 import { AveeyaAction, EmptyState, PageHeading, SectionHeading } from "@/components/favored/ui";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { PeriodCalendar } from "./period-calendar";
@@ -32,13 +33,14 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
   const requestsOnly = query.view === "requests";
   const today = localDate(new Date(), timezone);
   const day = parsed.success ? parsed.data : today;
-  const [result, manual] = await Promise.all([client.from("booking_requests")
+  const [result, manual, recovery] = await Promise.all([client.from("booking_requests")
     .select("*, bookings(starts_at), pending:booking_quotes!booking_requests_pending_quote_fk(starts_at, expires_at)")
         .eq("business_id", business.id).order("requested_start", { ascending: false }),
     client.from("manual_appointments").select("id,service_name,starts_at,status,stylist_clients(name)")
       .eq("business_id", business.id)
       .gte("starts_at", `${addDays(day,-1)}T00:00:00Z`).lt("starts_at", `${addDays(day,2)}T00:00:00Z`)
       .order("starts_at"),
+    requestsOnly ? null : client.rpc("favored_studio_recovery", { studio_id: business.id }),
   ]);
   if (result.error) throw new Error("Couldn't load the calendar.");
   const manualDay = (manual.data ?? []).filter(item => localDate(item.starts_at, timezone) === day);
@@ -131,6 +133,8 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
       {manual.error && <p className="fv-feedback fv-error" role="status">Manual appointments are temporarily unavailable.</p>}
       {groups.length > 0 && <div className="fv-stack"><h3>Group events on this date</h3><GroupsList groups={groups} /></div>}
     </section>}
+    {recovery && (recovery.error ? <p role="status">Slot recovery is temporarily unavailable.</p> :
+      <StudioRecovery business={business.id} data={recovery.data} timezone={timezone} />)}
     <section className="fv-card fv-stack" id="booking-requests">
       <SectionHeading title={requestsOnly ? "Open requests" : "Booking requests"}
         href={requestsOnly ? undefined : requestPath} link="Open request queue" />

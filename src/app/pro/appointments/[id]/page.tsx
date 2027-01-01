@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "Manage appointment", robots: { index
 
 export default async function Appointment({ params, searchParams }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ date?: string; duration?: string }>;
+  searchParams: Promise<{ date?: string; duration?: string; addon?: string }>;
 }) {
   return <div className="fv-workflow"><BookingDetail id={(await params).id} professional search={await searchParams} /></div>;
 }

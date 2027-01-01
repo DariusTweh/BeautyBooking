@@ -1,3 +1,4 @@
+import { updateWaitlist } from "@/app/waitlist-actions";
 import { AccountDeletionForm, AdultAttestationForm, OperationalForm } from "@/components/operational-forms";
 import "@/components/favored/workspace.css";
 import { withdrawAccountDeletion } from "@/app/operational-actions";
@@ -27,10 +28,10 @@ export default async function Account({ searchParams }: { searchParams: Promise<
     .eq("customer_id", userId).order("created_at", { ascending: false });
   if (result.error) throw new Error("Couldn't load your appointments.");
 
-  const [rewardResult,favoritesResult,rebookResult,followups,notifications,rewardHistory,privacy,reliabilityResult]=await Promise.all([
+  const [rewardResult,favoritesResult,rebookResult,followups,notifications,rewardHistory,privacy,reliabilityResult,waitlist]=await Promise.all([
     client.rpc("welcome_reward_summary"),client.rpc("customer_favorite_stylists"),client.rpc("customer_rebook_options"),client.rpc("get_visit_followups"),client.rpc("appointment_notification_history"),client.rpc("customer_reward_history"),
     client.rpc("favored_v1_privacy_request", { wanted: userId, command: "own-status" }),
-    client.rpc("favored_reliability_status"),
+    client.rpc("favored_reliability_status"),client.rpc("favored_customer_waitlist"),
   ]);
   const reliability = policyObject(reliabilityResult.data);
   const deletion = policyObject(privacy.data);
@@ -98,8 +99,28 @@ export default async function Account({ searchParams }: { searchParams: Promise<
           <p className="capitalize">{item.status} · {bookingTime(item.activity_at, "UTC")}</p>
         </li>)}</ul>
       </section>}
+      <section className="rounded-md border border-line p-5 md:p-7 fv-stack" id="waitlist">
+        <h2 className="text-xl">Your waitlists</h2>
+        {waitlist.error ? <p>Waitlist preferences are temporarily unavailable.</p> :
+          !Array.isArray(waitlist.data) || waitlist.data.length === 0 ? <p>You haven’t joined any waitlists.</p> :
+          waitlist.data.map(policyObject).map(entry => {
+            const service = String(entry.service);
+            const query = new URLSearchParams({ service, step: "time" });
+            if (typeof entry.from === "string") query.set("date", entry.from);
+            if (Array.isArray(entry.extras)) for (const option of entry.extras) query.append("extra", String(option));
+            return <div className="fv-record fv-stack" key={service}>
+              <h3>{String(entry.service_name)} · {String(entry.professional)}</h3>
+              <p>{entry.from ? `${entry.from} to ${entry.to}` : "Any date"} · {entry.notify ? "Email alerts on" : "Email alerts paused"}</p>
+              <Link className="underline" href={`/book/${entry.slug}?${query}`}>Edit preferences</Link>
+              <OperationalForm action={updateWaitlist.bind(null, service, entry.notify ? "pause" : "resume", [])}
+                label={entry.notify ? "Pause emails" : "Enable emails"} />
+              <OperationalForm action={updateWaitlist.bind(null, service, "leave", [])} label="Leave waitlist" />
+            </div>;
+          })}
+      </section>
       <details className="rounded-md border border-line p-5 md:p-7">
         <summary>Age eligibility</summary>
+        <p>During the pilot, adults can book services for themselves.</p>
         <AdultAttestationForm />
       </details>
       <details className="rounded-md border border-line p-5 md:p-7">

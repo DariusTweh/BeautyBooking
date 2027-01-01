@@ -1,3 +1,4 @@
+import { ReleasedDeposit } from "./released-deposit";
 import { appointmentInvoice, defaultBalanceMethods } from "@/lib/appointment-invoice";
 import { IndividualAppointmentInvoice } from "./appointment-invoice";
 import { WelcomeReward } from "./welcome-reward";
@@ -19,6 +20,7 @@ import { addDays, bookingTime, clientReference, localDate, policyDeadlines, sche
 import { bookingDate, minutesInput } from "@/lib/booking-validation";
 import type { Tables } from "@/lib/database.types";
 import { duration, money } from "@/lib/format";
+import { rowId } from "@/lib/validation";
 import { sessionClient } from "@/lib/supabase";
 import { loadSandboxBooking, SandboxBookingPanel } from "./sandbox-booking";
 import { OperationalAppointment } from "./operational-appointment";
@@ -67,7 +69,7 @@ function QuoteSummary({ quote, sandbox, guidance }: { quote: Tables<"booking_quo
 
 type Detail = Awaited<ReturnType<typeof bookingDetails>>;
 
-async function Offer({ detail, search, sandbox, inDrawer }: { detail: Detail; search: { date?: string; duration?: string }; sandbox: boolean; inDrawer?: boolean }) {
+async function Offer({ detail, search, sandbox, inDrawer }: { detail: Detail; search: { date?: string; duration?: string; addon?: string }; sandbox: boolean; inDrawer?: boolean }) {
   const { owner, request, pending, accepted } = detail;
   if (!owner || owner.status === "suspended") return null;
   const reschedule = request.status === "confirmed";
@@ -82,13 +84,28 @@ async function Offer({ detail, search, sandbox, inDrawer }: { detail: Detail; se
   const parsedDuration = minutesInput.safeParse(search.duration);
   const quoteDuration = reschedule ? accepted?.duration_minutes ?? request.duration_minutes
     : parsedDuration.success ? parsedDuration.data : pending?.duration_minutes ?? request.duration_minutes;
-  const [result, settings] = await Promise.all([
-    client.rpc("booking_owner_slots", { wanted_request: request.id, local_day: day, minutes: quoteDuration }),
+  const addon = reschedule ? rowId.safeParse(search.addon).data : undefined;
+  const [result, settings, allowed] = await Promise.all([
+    addon ? client.rpc("favored_amended_slots", { wanted: request.id, local_day: day, addon })
+      : reschedule ? client.rpc("favored_reschedule_options", { wanted: request.id, local_day: day })
+      : client.rpc("booking_owner_slots", { wanted_request: request.id, local_day: day, minutes: quoteDuration }),
     client.from("booking_settings").select("hold_minutes, cancellation_terms").eq("business_id", owner.id).maybeSingle(),
+    reschedule && request.service_id ? client.from("services").select("menu_details").eq("id", request.service_id).maybeSingle() : null,
   ]);
   if (result.error || settings.error) throw new Error("Couldn't load available times.");
-  const slots = (result.data ?? []).filter(({ starts_at }) => !reschedule ||
-    Date.parse(starts_at) !== Date.parse(accepted?.starts_at ?? request.requested_start));
+  const applicable = policyObject(allowed?.data?.menu_details).addonIds;
+  const optionIds = Array.isArray(applicable) ? applicable.filter((value): value is string => typeof value === "string") : [];
+  const used = new Set(Array.isArray(accepted?.selected_add_ons) ? accepted.selected_add_ons.map(item => policyObject(item).id) : []);
+  const configured = optionIds.length ? await client.from("service_add_ons").select("id,name,price_cents,duration_minutes")
+    .eq("business_id", owner.id).in("id", optionIds).gt("price_cents", 0).order("name") : null;
+  const options = (configured?.data ?? []).filter(option => !used.has(option.id));
+  const replacements = policyObject(result.data).slots;
+  const slots = reschedule && !addon
+    ? (Array.isArray(replacements) ? replacements.flatMap(start => typeof start === "string" ? [{ starts_at: start }] : []) : [])
+    : (Array.isArray(result.data) ? result.data.flatMap(slot => {
+      const start = policyObject(slot).starts_at;
+      return typeof start === "string" ? [{ starts_at: start }] : [];
+    }) : []);
 
   return <section className="panel stack">
     <div>
@@ -102,6 +119,15 @@ async function Offer({ detail, search, sandbox, inDrawer }: { detail: Detail; se
           <label htmlFor="offer-date">Offer date</label>
           <input id="offer-date" type="date" name="date" min={today} max={maxDate} defaultValue={day} required />
         </div>
+        {options.length > 0 && <div className="field">
+          <label htmlFor="offer-addon">Service add-on (optional)</label>
+          <select id="offer-addon" name="addon" defaultValue={addon ?? ""}>
+            <option value="">Keep current service and price</option>
+            {options.map(option => <option key={option.id} value={option.id}>
+              {option.name} · +{money(option.price_cents)}{option.duration_minutes ? ` · +${option.duration_minutes} min` : ""}
+            </option>)}
+          </select>
+        </div>}
         {!reschedule && <div className="field">
           <label htmlFor="offer-duration">Quoted duration in minutes</label>
           <input id="offer-duration" type="number" name="duration" min={5} max={1440} defaultValue={quoteDuration} required />
@@ -112,13 +138,13 @@ async function Offer({ detail, search, sandbox, inDrawer }: { detail: Detail; se
     <p className="muted small">Times in {owner.timezone.replaceAll("_", " ")} · {duration(quoteDuration)}.</p>
     {!reschedule && <p className="small">{sandbox ? sandboxCancellation : settings.data?.cancellation_terms ?? schedulingTerms}</p>}
     {slots.length > 0 ? <QuoteOfferForm request={request} quote={reschedule ? accepted : pending}
-      reschedule={reschedule} mobile={owner.work_location_type === "mobile"} duration={quoteDuration} slots={slots} timezone={owner.timezone} operationId={randomUUID()} />
+      reschedule={reschedule} mobile={owner.work_location_type === "mobile"} duration={quoteDuration} slots={slots} timezone={owner.timezone} operationId={randomUUID()} amendmentAddon={addon} />
       : <p role="status">No available times on this date for the selected duration.</p>}
   </section>;
 }
 
 export async function BookingDetail({ id, professional, search, verifyingPayment, inDrawer }: {
-  id: string; professional: boolean; verifyingPayment?: boolean; inDrawer?: boolean; search?: { date?: string; duration?: string };
+  id: string; professional: boolean; verifyingPayment?: boolean; inDrawer?: boolean; search?: { date?: string; duration?: string; addon?: string };
 }) {
   const detail = await bookingDetails(id, professional);
   const client = await sessionClient();
@@ -137,6 +163,14 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
   const cancellationPreview = policyObject(protection.cancellation_preview);
   const newTerms = !!acceptedPolicy.quote_id;
   const { request, confirmed, accepted, pending, quotes, events, address } = detail;
+  const today = localDate(new Date(), request.timezone);
+  const maxDate = addDays(today, 90);
+  const selectedDate = bookingDate.safeParse(search?.date);
+  const changeDate = selectedDate.success && selectedDate.data >= today && selectedDate.data <= maxDate
+    ? selectedDate.data : accepted ? localDate(accepted.starts_at, request.timezone) : today;
+  const changeOptions = !professional && newTerms && request.status === "confirmed" && accepted && Date.parse(accepted.starts_at)>Date.now()
+    ? await client.rpc("favored_reschedule_options", { wanted: id, local_day: changeDate })
+    : null;
   const [methods, addOns, receipts] = await Promise.all([
     pending ? client.rpc("favored_booking_balance_methods", { wanted: id, wanted_quote: pending.id }) : null,
     professional && invoice ? client.from("service_add_ons").select("id,name,price_cents")
@@ -170,6 +204,9 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
     ? await (await sessionClient()).rpc("welcome_reward_summary")
     : null;
   const depositDue = !!sandbox && ((sandbox.payDeposit && !!currentOffer) || (sandbox.recovery && !!accepted));
+  const amendment = policyObject(confirmed && currentOffer ? (await client.rpc("favored_reschedule_amendment", {
+    wanted: id, booking_quote: currentOffer.id,
+  })).data : undefined);
   const quoteLink = professional && currentOffer
     ? new URL(`/bookings/${id}`, runtimeEnv().NEXT_PUBLIC_APP_ORIGIN).href : undefined;
   const previous = quotes.filter((quote) => quote.id !== accepted?.id && quote.id !== currentOffer?.id);
@@ -209,6 +246,11 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
           <h2>{confirmed ? "Alternate time offered" : awaitingInstantPayment ? "Reserved for payment" : "Quote awaiting acceptance"}</h2>
           <p className="muted">Held until {bookingTime(currentOffer.expires_at, currentOffer.timezone)}.</p>
           <QuoteSummary quote={currentOffer} sandbox={!!sandbox} guidance={detail.guidance.find(row => row.quote_id === currentOffer.id)?.policy} />
+          {typeof amendment.amount === "number" && <div className="fv-stack">
+            <p>{String(amendment.name)} · Price difference +{money(amendment.amount)}</p>
+            <p>Current service price {money(Number(amendment.original))} · Revised price {money(Number(amendment.original) + amendment.amount)}</p>
+            <p>Existing deposits and booking fees carry forward. Accepting the change updates the invoice.</p>
+          </div>}
           {quoteLink && <div className="stack">
             <p>{depositDue
               ? "Send this link to your customer so they can sign in, review the quote, and pay the deposit."
@@ -216,7 +258,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
             <div className="actions"><ShareLink path={quoteLink} label={depositDue ? "Copy deposit payment link" : "Copy customer quote link"} /></div>
           </div>}
           {!professional && <>
-            {(confirmed || (!sandboxError && !sandbox?.enrolled && !sandbox?.frozen)) && <AcceptQuoteForm request={id} quote={currentOffer.id} reschedule={!!confirmed} />}
+            {(confirmed || (!sandboxError && !sandbox?.enrolled && !sandbox?.frozen)) && <AcceptQuoteForm request={id} quote={currentOffer.id} reschedule={!!confirmed} amended={typeof amendment.amount === "number"} />}
             {confirmed && <BookingCommand id={id} command="reject_alternate" version={currentOffer.id} label="Keep original time" />}
           </>}
         </section>}
@@ -271,7 +313,11 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
         </li>)}
       </ol>
     </section>
-    {operational.data && <OperationalAppointment id={id} data={operational.data} completion={completion.data ?? undefined} unifiedInvoice={!!invoice || invoiceUnavailable} reschedules={reschedules.data ?? undefined} timezone={request.timezone} />}
+    {professional && status === "cancelled_customer" && <ReleasedDeposit booking={id} />}
+    {operational.data && <OperationalAppointment id={id} data={operational.data} completion={completion.data ?? undefined} unifiedInvoice={!!invoice || invoiceUnavailable} reschedules={reschedules.data ?? undefined} timezone={request.timezone}
+      rescheduleOptions={changeOptions ? { data: changeOptions.data, unavailable: !!changeOptions.error,
+        day: changeDate, open: selectedDate.success, today, maxDate, price: accepted?.total_cents ?? 0,
+        deposit: invoice?.deposit_paid ?? 0, fee: invoice?.booking_fee ?? 0 } : undefined} />}
     <BookingTrustPanel booking={id} canReportLateFee={!!confirmed} />
   </>;
 }

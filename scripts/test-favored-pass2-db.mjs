@@ -57,6 +57,9 @@ try {
     values($1,$2,$3,'Pilot Studio','Test Professional','Des Moines','IA','America/Chicago','published','public')`,
   [business, professional, `pilot-${tag}`]);
   await db.query("insert into public.services(id,business_id,name,duration_minutes,labor_cents) values($1,$2,'Knotless braids',60,20000)", [service,business]);
+  const testAddon = randomUUID();
+  await db.query("insert into public.service_add_ons(id,business_id,name,price_cents,duration_minutes) values($1,$2,'Extra finish',2500,30)",[testAddon,business]);
+  await db.query("update public.services set menu_details=jsonb_build_object('addonIds',jsonb_build_array($1::uuid)) where id=$2",[testAddon,service]);
   await db.query("insert into trust_ops.verifications(business_id,kind,status) values($1,'identity','verified')", [business]);
 
   await asUser(owner);
@@ -130,7 +133,10 @@ try {
     select $1,id,active_quote_id,tstzrange(starts_at,ends_at,'[)'),'confirmed' from public.bookings where id=$2`,
     [business,noShowA.id]);
   const complete = await appointment(3,{state:"in_progress"});
-  const movable = await appointment(9,{paid:false});
+  const movable = await appointment(9);
+  await db.query(`insert into public.booking_reservations(business_id,request_id,quote_id,occupied,status)
+    select $1,id,active_quote_id,tstzrange(starts_at,ends_at,'[)'),'confirmed' from public.bookings where id=$2`,
+    [business,movable.id]);
   const freeStart = new Date(Date.now()+7*86400e3);
   freeStart.setUTCHours(17,0,0,0);
   const anotherStart = new Date(Date.now()+8*86400e3);
@@ -146,6 +152,12 @@ try {
   await asUser(outsider);
   await reject(() => guardianRequest(childA,"Fixture A","6-12",true),"42501");
   await asUser(customer);
+  await reject(() => guardianRequest(childA,"Fixture A","6-12",true),"42501");
+  await asUser(null);
+  // Exercise historical guardian records in this rollback-only fixture.
+  await db.query("savepoint historical_guardian");
+  await db.query("grant execute on function public.favored_v1_guardian_request(uuid,text,uuid,timestamptz,text,boolean,uuid[],text,text,boolean) to authenticated");
+  await asUser(customer);
   await reject(() => guardianRequest(childA,"Fixture A","6-12",false),"22023");
   assert.equal((await guardianRequest(childA,"Fixture A","6-12",true)).id,childA);
   assert.equal((await guardianRequest(childA,"Fixture A","6-12",true)).id,childA);
@@ -159,6 +171,7 @@ try {
   await asUser(null);
   assert.equal((await row("select count(*) total from public.booking_requests where customer_id=$1 and id=any($2::uuid[])",
     [customer,[childA,childB]])).total,"2");
+  await db.query("rollback to savepoint historical_guardian");
   const operation = (id, command, payload={}) => row("select public.favored_v1_appointment($1,$2,$3) result", [id,command,payload]);
   const transition = (id, name) => row("select public.booking_transition($1,$2,'fixture',$1) status",[id,name]);
   await db.query("update booking_engine.v1_terms set deadline=now()-interval '1 minute' where quote_id=$1",[late.quote]);
@@ -170,7 +183,32 @@ try {
   const freeOperation = randomUUID();
   const freeMove = await row("select public.favored_v1_reschedule($1,$2,$3) choice",[movable.id,freeStart,freeOperation]);
   assert.equal(freeMove.choice,"free_confirmed");
-  assert.equal((await row("select public.favored_v1_reschedule($1,$2,$3) choice",[movable.id,anotherStart,randomUUID()])).choice,"pending");
+  assert.equal((await row("select public.favored_v1_reschedule($1,$2,$3) choice",[movable.id,freeStart,freeOperation])).choice,"free_confirmed");
+  const nextOperation = randomUUID();
+  assert.equal((await row("select public.favored_v1_reschedule($1,$2,$3) choice",[movable.id,anotherStart,nextOperation])).choice,"pending");
+  assert.equal(+((await row("select starts_at from public.bookings where id=$1",[movable.id])).starts_at),+freeStart);
+  await reject(() => row("select public.favored_approve_reschedule($1,$2)",[movable.id,nextOperation]),"42501");
+  await asUser(professional);
+  await row("select public.favored_approve_reschedule($1,$2)",[movable.id,nextOperation]);
+  await row("select public.favored_approve_reschedule($1,$2)",[movable.id,nextOperation]);
+  assert.equal(+((await row("select starts_at from public.bookings where id=$1",[movable.id])).starts_at),+anotherStart);
+  const amendmentStart = new Date(+anotherStart+3*3600e3);
+  const amendmentOperation = randomUUID();
+  const amendment = (await row("select public.favored_reschedule_amendment($1,null,$2,$3,$4) result",
+    [movable.id,amendmentOperation,amendmentStart,testAddon])).result;
+  await asUser(customer);
+  await reject(() => row("select public.booking_quote_accept($1,$2)",[movable.id,amendment.quote]),"42501");
+  await row("select public.favored_update_invoice($1,'approve',$2,$3)",[movable.id,randomUUID(),{target:amendmentOperation}]);
+  const movedInvoice = (await row("select public.favored_individual_invoice($1) data",[movable.id])).data;
+  assert.equal(movedInvoice.total,22500);
+  assert.equal(movedInvoice.deposit_paid,15000);
+  assert.equal(movedInvoice.booking_fee,299);
+  assert.equal(movedInvoice.outstanding,7500);
+  assert.equal(+((await row("select starts_at from public.bookings where id=$1",[movable.id])).starts_at),+amendmentStart);
+  await asUser(null);
+  assert.equal((await row("select count(*) total from stripe_sandbox.charges where booking_id=$1",[movable.id])).total,"1");
+  assert.equal((await row("select count(*) total from public.booking_reservations where request_id=$1 and status='confirmed'",[movable.id])).total,"1");
+  await asUser(customer);
   await transition(timely.id,"cancel");
   await transition(timely.id,"cancel");
   await transition(late.id,"cancel");

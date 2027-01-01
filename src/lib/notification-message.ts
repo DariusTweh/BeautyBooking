@@ -1,6 +1,6 @@
 import { balanceMethod, balanceMethodText } from "./appointment-invoice.ts";
 import { money } from "./format.ts";
-import { rowId } from "./validation.ts";
+import { rowId, slug as slugInput } from "./validation.ts";
 
 function htmlEscape(value: string) {
   return value.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]!));
@@ -43,10 +43,26 @@ export function messageFor(row: { purpose: string; payload: Record<string, unkno
       html: `<p>${htmlEscape(body)}</p><p><a href="${htmlEscape(target)}">Professional checks</a></p>` };
   }
   if (row.payload.purpose === "slot_recovery") {
-    const inbox = new URL("/account", appOrigin).href;
-    const body = "A professional whose available-time alerts you requested has an opening. Review your appointments to check current availability.";
-    return { subject: "An appointment time is available", text: `${body} ${inbox}`,
-      html: `<p>${body}</p><p><a href="${htmlEscape(inbox)}">Your appointments</a></p>` };
+    const slug = slugInput.safeParse(row.payload.slug);
+    const service = rowId.safeParse(row.payload.service_id);
+    const opening = rowId.safeParse(row.payload.opening_id);
+    const starts = new Date(String(row.payload.starts_at));
+    if (!slug.success || !service.success || !opening.success || !Number.isFinite(starts.getTime())) {
+      throw new Error("Opening notification is unavailable.");
+    }
+    const when = new Intl.DateTimeFormat("en-US", {
+      dateStyle: "full", timeStyle: "short", timeZone: String(row.payload.timezone),
+    }).format(starts);
+    const link = new URL(`/book/${slug.data}`, appOrigin);
+    link.search = new URLSearchParams({ opening: opening.data, step: "details", service: service.data,
+      date: String(row.payload.local_date), time: starts.toISOString() }).toString();
+    if (Array.isArray(row.payload.options)) for (const option of row.payload.options) {
+      const parsed = rowId.safeParse(option);
+      if (parsed.success) link.searchParams.append("extra", parsed.data);
+    }
+    const body = `${String(row.payload.service_name)} with ${String(row.payload.professional_name)} is available on ${when}. Availability is only guaranteed after your booking is confirmed.`;
+    return { subject: "An appointment time is available", text: `${body} ${link.href}`,
+      html: `<p>${htmlEscape(body)}</p><p><a href="${htmlEscape(link.href)}">View opening and book</a></p>` };
   }
   if (row.purpose === "group_invitation") {
     const token = row.payload.invite_token;
@@ -74,6 +90,8 @@ export function messageFor(row: { purpose: string; payload: Record<string, unkno
     : row.payload.kind === "group_appointment_changed" ? "Group appointment changed"
     : row.payload.kind === "group_payment_received" ? "Group payment received"
     : row.payload.kind === "group_refund_status" ? "Group refund update"
+    : row.payload.kind === "rescheduled" ? "Appointment rescheduled"
+    : row.payload.kind === "reschedule_offered" ? "Your professional proposed a new appointment time"
     : row.payload.kind === "quoted" ? "Booking quote ready"
     : row.payload.kind === "completed" ? "Appointment completed"
     : row.payload.phase === "deposit" ? "Booking deposit received"
@@ -90,7 +108,7 @@ export function messageFor(row: { purpose: string; payload: Record<string, unkno
   const reference = String(row.payload.booking_id ?? row.payload.group_event_id ?? row.payload.review_id ?? "your booking");
   const booking = rowId.safeParse(row.payload.booking_id);
   const group = rowId.safeParse(row.payload.group_event_id);
-  const destination = booking.success ? `/bookings/${booking.data}` : group.success ? `/groups/${group.data}` : null;
+  const destination = booking.success ? `/${row.payload.professional === true ? "pro/appointments" : "bookings"}/${booking.data}` : group.success ? `/groups/${group.data}` : null;
   const url = new URL(destination ?? "/", appOrigin).href;
   if (booking.success && typeof row.payload.invoice_outstanding === "number" && Array.isArray(row.payload.invoice_methods)) {
     const methods = row.payload.invoice_methods.flatMap(method => {
@@ -130,6 +148,11 @@ export function messageFor(row: { purpose: string; payload: Record<string, unkno
       text: `${subject}. ${instructions} ${link}`,
       html: `<p>${htmlEscape(subject)}.</p><p>${instructions}</p><p><a href="${htmlEscape(link)}">Review your quote</a></p>`,
     };
+  }
+  if (row.purpose === "reschedule" && destination && typeof row.payload.message === "string") {
+    const body = row.payload.message;
+    return { subject, text: `${body} ${url}`,
+      html: `<p>${htmlEscape(body)}</p><p><a href="${htmlEscape(url)}">Review the appointment</a></p>` };
   }
   if (destination) return {
     subject,
