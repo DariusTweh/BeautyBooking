@@ -51,7 +51,7 @@ export function StudioRecovery({ business, data, timezone }: { business: string;
       <summary>Waitlist preferences ({preferences.length})</summary>
       {preferences.length === 0 && <EmptyState>No waitlist preferences yet.</EmptyState>}
       {preferences.map((entry, index) => <div className="fv-record" key={index}>
-        <h3>{String(entry.service)}</h3>
+        <h3>{String(entry.service)} · Client {String(entry.customer_reference)}</h3>
         <p>{typeof entry.duration === "number" ? `${entry.duration} min · ` : ""}{String(entry.date_from ?? "Any date")}{entry.date_to ? ` to ${entry.date_to}` : ""}</p>
         <p>{inputTime(entry.minute_from) ?? "Any start"}{inputTime(entry.minute_to) ? ` to ${inputTime(entry.minute_to)}` : ""} · {entry.notify ? "Email alerts on" : "Email alerts paused"}</p>
       </div>)}
@@ -67,6 +67,9 @@ export function StudioRecovery({ business, data, timezone }: { business: string;
         {typeof opening.confirmed_value === "number" && <p>Confirmed replacement value {money(opening.confirmed_value)}</p>}
         {Number(opening.collected_deposit) > 0 && <p>Replacement deposit collected {money(Number(opening.collected_deposit))}</p>}
         {typeof opening.completed_service_value === "number" && <p>Completed service value {money(opening.completed_service_value)}</p>}
+        {Number(opening.voluntary_requested) > 0 && <p>Voluntary recovery refunds · {money(Number(opening.voluntary_confirmed))} confirmed
+          {Number(opening.voluntary_requested) > Number(opening.voluntary_confirmed) &&
+            ` · ${money(Number(opening.voluntary_requested)-Number(opening.voluntary_confirmed))} awaiting reconciliation`}</p>}
       </div>)}
     </details>
   </section>;
