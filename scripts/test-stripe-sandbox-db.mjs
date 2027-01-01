@@ -603,7 +603,7 @@ test("restricted worker reconciles signed Checkout, partial settlement, payouts,
       await assert.rejects(() => dispatchSandboxJob(db, fake.api, config, {
         ...depositJob, input: { ...depositJob.input, v1_basis: { ...depositJob.input.v1_basis, refunded_before: 1 } },
       }), /latest merchant charge/);
-      await assert.rejects(() => dispatchSandboxJob(db, fake.api, config, { ...depositJob, id: randomUUID() }), /finance case/);
+      await assert.rejects(() => dispatchSandboxJob(db, fake.api, config, { ...depositJob, id: randomUUID() }), /policy or finance authorization/);
       fake.capacity.available = 5298;
       await assert.rejects(() => dispatchSandboxJob(db, fake.api, config, depositJob), { type: "SandboxMerchantRefundUnfunded" });
       assert.equal(deposit.amount_refunded, 0);

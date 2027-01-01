@@ -6,7 +6,7 @@ import { standardPayout, validatePayoutDispatch } from "./payouts.ts";
 import {
   handleInbox, providerId, syncCash, syncCharge, syncPayout, syncRefund, syncTransfer,
 } from "./provider-sync.ts";
-import { atomic, one, safeProviderFailure, type Inbox, type Job } from "./store.ts";
+import { atomic, one, refundRetry, safeProviderFailure, type Inbox, type Job } from "./store.ts";
 import { syncGroupEvent } from "./group-sync.ts";
 import { expireGroupSessions, refreshGroupFunds, refundLateGroupCaptures, releaseCompletedGroupGuests } from "./group-release.ts";
 import {settleSandboxReward,reconcileRewardUnwind} from './reward-settlement.ts';
@@ -185,7 +185,8 @@ export async function dispatchSandboxJob(db: Client, stripe: Stripe, config: San
       acquired.push(row.id);
     }
     for (const id of acquired) {
-      if (job.input.reason !== "human_case_refund" && job.input.reason !== "late_or_duplicate_capture" &&
+      if (job.input.reason !== "human_case_refund" && job.input.reason !== "policy_cancellation_refund" &&
+          job.input.reason !== "late_or_duplicate_capture" &&
           await one(db, "select 1 where trust_ops.financial_hold($1)", [id])) {
         throw Object.assign(new Error("A booking case is under human review."), { type: "SandboxReviewPending" });
       }
@@ -220,6 +221,7 @@ async function sendSandboxJob(db: Client, stripe: Stripe, config: SandboxConfig,
         select r.merchant_account_id,c.phase,c.gross from stripe_sandbox.charges c join stripe_sandbox.payment_routes r
         on r.booking_id=c.booking_id where c.id=$1 and r.architecture='direct_v1'`, [id]);
       if (direct) return dispatchMerchantRefund(db, stripe, config, job, id, direct, stripeOptions);
+      if (!safeIdempotencyWindow(job.started_at)) throw new Error("Provider idempotency window requires reconciliation");
       const charge = await stripe.charges.retrieve(id);
       assertTestObject(charge);
       if (!job.input.amount || charge.disputed) throw new Error("Refund requires funds and no active dispute.");
@@ -306,7 +308,7 @@ async function dispatchMerchantRefund(
   stripeOptions: Stripe.RequestOptions,
 ) {
   if (!await one(db, "select 1 where stripe_sandbox.direct_refund_authorized($1,$2)", [job.id, chargeId])) {
-    throw new Error("Connected refund requires an independently approved finance case.");
+    throw new Error("Connected refund has no matching policy or finance authorization.");
   }
   const merchant = route.merchant_account_id;
   if (!merchant || merchant === config.platform) throw new Error("Connected refund requires the original merchant.");
@@ -323,6 +325,9 @@ async function dispatchMerchantRefund(
     }
   }
 
+  if (!safeIdempotencyWindow(job.started_at)) {
+    throw new Error("Provider idempotency window requires reconciliation");
+  }
   const charge = await stripe.charges.retrieve(chargeId, {}, scope);
   assertTestObject(charge);
   if (charge.id !== chargeId || charge.currency !== "usd" || !charge.paid || !charge.captured ||
@@ -416,7 +421,7 @@ export async function runSandboxTick(db: Client, stripe: Stripe, config: Sandbox
     const jobs = await db.query<Job>(`select * from stripe_sandbox.jobs where status='queued' and next_attempt_at<=now()
       order by case operation when 'expire' then 0 when 'refund' then 1 when 'reversal' then 2 else 3 end,created_at,id limit 100`);
     for (const job of jobs.rows) {
-      if (!safeIdempotencyWindow(job.started_at)) {
+      if (!safeIdempotencyWindow(job.started_at) && job.operation !== "refund") {
         await db.query("update stripe_sandbox.jobs set status='review',last_error='Provider idempotency window requires reconciliation' where id=$1", [job.id]);
         continue;
       }
@@ -426,11 +431,13 @@ export async function runSandboxTick(db: Client, stripe: Stripe, config: Sandbox
         await db.query("update stripe_sandbox.jobs set status='submitted',result_id=$2,last_error=null where id=$1", [job.id, provider]);
         submitted++;
       } catch (error) {
-        const type = safeProviderFailure(error);
-        const retry = ["StripeConnectionError", "StripeAPIError", "StripeRateLimitError", "StripeIdempotencyError", "SandboxReviewPending", "SandboxMerchantRefundUnfunded"].includes(type);
-        await db.query(`update stripe_sandbox.jobs set status=$2,last_error=$3,next_attempt_at=now()+interval '2 minutes',
-          started_at=case when $3 in ('SandboxReviewPending','SandboxMerchantRefundUnfunded') then $4::timestamptz else started_at end where id=$1`,
-          [job.id, retry ? "queued" : "review", type, job.started_at]);
+        const retry = refundRetry(error);
+        await db.query(`update stripe_sandbox.jobs set status=$2,last_error=$3,
+          next_attempt_at=now()+make_interval(secs=>$4),
+          started_at=case when $5 then $6::timestamptz else started_at end
+          where id=$1 and status='queued'`,
+          [job.id, retry.delaySeconds === null ? "review" : "queued", retry.failure, retry.delaySeconds ?? 0,
+            retry.waiting, job.started_at]);
       }
     }
     const sellers = await db.query<{ business_id: string }>(`select business_id from stripe_sandbox.sellers

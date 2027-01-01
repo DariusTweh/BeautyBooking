@@ -208,6 +208,9 @@ try {
   await asUser(null);
   assert.equal((await row("select count(*) total from stripe_sandbox.charges where booking_id=$1",[movable.id])).total,"1");
   assert.equal((await row("select count(*) total from public.booking_reservations where request_id=$1 and status='confirmed'",[movable.id])).total,"1");
+  const professionalCharge = (await row("select id from stripe_sandbox.charges where booking_id=$1",[stylistCancel.id])).id;
+  await db.query("insert into stripe_sandbox.application_fees(id,charge_id,merchant_account_id,cents) values($1,$2,$3,299)",
+    [`fee_${tag}professional`,professionalCharge,merchant]);
   await asUser(customer);
   await transition(timely.id,"cancel");
   await transition(timely.id,"cancel");
@@ -433,7 +436,12 @@ try {
   await asUser(null);
   assert.equal((await row("select qualifies from platform_ops.welcome_reward_progress where booking_id=$1",[complete.id])).qualifies,false);
   assert.equal((await row("select count(*) total from favored_legal.deletion_requests where account_id=$1",[customer])).total,"1");
-  assert.equal((await row("select count(*) total from stripe_sandbox.jobs where input->>'charge' in (select charge_id from stripe_sandbox.v1_refund_obligations)")).total,"0");
+  const automatic = await row(`select j.id,j.input,stripe_sandbox.direct_refund_authorized(j.id,$1) authorized
+    from stripe_sandbox.jobs j where j.operation_key='cancellation-refund:'||$1`,[professionalCharge]);
+  assert.equal(automatic.input.reason,"policy_cancellation_refund");
+  assert.equal(automatic.input.amount,15299);
+  assert.equal(automatic.authorized,true);
+  assert.equal((await row("select count(*) total from stripe_sandbox.jobs where input->>'charge' in (select charge_id from stripe_sandbox.v1_refund_obligations)")).total,"1");
   await db.query("insert into group_pay.direct_merchants values($1,$2)",[business,merchant]);
   await db.query("insert into trust_ops.staff values($1,'finance')",[reviewer]);
   await db.query("update trust_ops.v1_dispute_details set professional_response_by=now()-interval '1 minute' where case_id=$1",[issue.response.id]);
@@ -573,15 +581,14 @@ try {
   await asUser(customer);
   await db.query("select public.group_cancel_represented_place($1,$2)",[group.id,places[1].id]);
   await asUser(null);
-  const groupRefund=await row(`select basis.payer_id,basis.principal_refund,basis.fee_refund,j.id,j.finance_review_id,j.cents
+  const groupRefund=await row(`select basis.payer_id,basis.principal_refund,basis.fee_refund,j.id,j.finance_review_id,j.policy_authorized,j.cents
     from group_pay.v1_place_refund_basis basis join group_pay.refund_jobs j on j.id=basis.job_id where basis.guest_id=$1`,[places[1].id]);
   assert.equal(groupRefund.payer_id,customer);
   assert.equal(groupRefund.fee_refund,249);
   assert.equal(groupRefund.cents,groupRefund.principal_refund+249);
   assert.equal((await row("select requested from group_ops.guests where id=$1",[places[0].id])).requested,true);
-  await asUser(reviewer);
-  await row("select public.finance_review_decide($1,true,'Synthetic approved allocation')",[groupRefund.finance_review_id]);
-  await asUser(null);
+  assert.equal(groupRefund.finance_review_id,null);
+  assert.equal(groupRefund.policy_authorized,true);
   assert.equal((await row("select group_pay.direct_refund_approved($1) as ready",[groupRefund.id])).ready,true);
   assert.equal((await row("select count(*) total from group_pay.refunds where charge_id=$1",[`ch_${provider}`])).total,"0");
   // The second seat uses the same charge but a later cancellation after its

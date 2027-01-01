@@ -74,3 +74,39 @@ export function safeProviderFailure(error: unknown) {
   }
   return "Reconciliation review required";
 }
+
+
+// Persist Stripe's diagnostic identifiers without storing provider messages or request bodies.
+export function providerFailureDetails(error: unknown) {
+  const failure = safeProviderFailure(error);
+  if (!error || typeof error !== "object") return failure;
+  const attributes = [
+    ["code", "code", /^[a-z0-9_]{1,80}$/],
+    ["param", "param", /^[a-zA-Z0-9_\[\].]{1,80}$/],
+    ["request", "requestId", /^req_[a-zA-Z0-9]{1,80}$/],
+  ] as const;
+  return [failure, ...attributes.flatMap(([label, key, pattern]) => {
+    const value = (error as Record<string, unknown>)[key];
+    return typeof value === "string" && pattern.test(value) ? [`${label}=${value}`] : [];
+  })].join(" ");
+}
+
+export function refundRetry(error: unknown) {
+  const failure = safeProviderFailure(error);
+  const code = error && typeof error === "object" && "code" in error ? error.code : null;
+  if (failure === "SandboxMerchantRefundUnfunded" || code === "balance_insufficient") {
+    return { failure: "SandboxMerchantRefundUnfunded", delaySeconds: 1800, waiting: true };
+  }
+  if (failure === "SandboxReviewPending" || failure === "SandboxRefundFeePending") {
+    return { failure, delaySeconds: 120, waiting: true };
+  }
+  if (failure === "StripeRateLimitError") {
+    const headers = error && typeof error === "object" && "headers" in error
+      ? error.headers as Record<string, string> | null : null;
+    const retryAfter = Number(headers?.["retry-after"]);
+    return { failure: providerFailureDetails(error),
+      delaySeconds: Math.min(3600, Math.max(120, Number.isFinite(retryAfter) ? retryAfter : 0)), waiting: false };
+  }
+  const transient = ["StripeConnectionError", "StripeAPIError", "StripeIdempotencyError"].includes(failure);
+  return { failure: providerFailureDetails(error), delaySeconds: transient ? 120 : null, waiting: false };
+}

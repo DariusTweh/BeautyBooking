@@ -600,7 +600,7 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       assert.equal((await one(db,"select accepted_quote from group_ops.events where id=$1",[event])).accepted_quote,quote);
       assert.equal((await one(db,"select count(*)::int n from group_pay.checkouts where event_id=$1",[event])).n,2);
     });
-    await t.test("an approved partial cancellation refunds the original payers and waits for merchant funds",async()=>{
+    await t.test("an approved legacy partial cancellation refunds original payers and waits for merchant funds",async()=>{
       await db.query("reset role");
       const claimed=(await one(db,`update platform_ops.notification_outbox set status='sending'
         where recipient=$1 and payload->>'quote_id'=$2 and payload->>'reminder_kind'='group_dropoff' returning id`,[adult,quote])).id;
@@ -662,7 +662,8 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       };
       await refundLateGroupCaptures(db,provider,{platform:"acct_FixturePlatform"});
       assert.equal(refunds.size,0);
-      assert.equal((await one(db,"select count(*)::int n from group_pay.refund_jobs where source_quote=$1 and started_at is null",[quote])).n,2);
+      assert.equal((await one(db,`select count(*)::int n from group_pay.refund_jobs
+        where source_quote=$1 and started_at is null and last_error='SandboxMerchantRefundUnfunded'`,[quote])).n,2);
       await db.query("update group_pay.refund_jobs set next_attempt_at=now() where source_quote=$1",[quote]);
       funds=6000;
       await refundLateGroupCaptures(db,provider,{platform:"acct_FixturePlatform"});

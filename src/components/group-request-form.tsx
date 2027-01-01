@@ -40,7 +40,7 @@ function DraftParticipants({ guests, services }: { guests: GroupRequestDraft["gu
   return <div className="fv-stack">
     {rows.map(({key,guest}, index) => <fieldset key={key} className="fv-card fv-stack">
       <legend>Guest {index + 1}</legend>
-      <label className="fv-field">Guest {index + 1} name<input name="name" defaultValue={guest?.name} maxLength={80} /></label>
+      <label className="fv-field">Guest {index + 1} name (optional)<input name="name" defaultValue={guest?.name} maxLength={80} /></label>
       <label className="fv-field">Guest {index + 1} service<select name="service" defaultValue={guest?.service ?? ""}>
         <option value="">Choose later</option>
         {services.map(service => <option key={service.id} value={service.id}>{service.name} · {money(service.labor + service.materials)} · {service.duration} min</option>)}

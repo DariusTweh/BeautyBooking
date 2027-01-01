@@ -11,7 +11,7 @@ export function wakeBookingWorkers(reconcilePayments = false) {
     if (reconcilePayments) {
       try {
         const config = sandboxConfig();
-        if (config) await sandboxDb(config, db => runSandboxTick(db, stripeClient(config), config));
+        if (config) await sandboxDb(config, db => runSandboxTick(db, stripeClient(config), config, true));
       } catch (error) {
         await reportOperationalError("booking_payment_wakeup_failed", error);
       }

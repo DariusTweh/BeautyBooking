@@ -54,7 +54,7 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
       : "This earlier agreement has no structured cancellation cutoff. Financial cancellation needs human review."}</p>}
     {manager && <p>Recorded paid {money(collected)} · Deposits due {money(depositsDue)} · Final due now {money(balancesDueNow)} · Future final balances {money(balancesDue-balancesDueNow)} · Total outstanding {money(due)} · {payment.direct ? "Shared booking fee" : "One group protection fee"} {money(payment.fee??0)} ({money(payment.feePaid??0)} collected).</p>}
     {payment.cases?.length>0 && <ul className="fv-unlisted fv-stack">{payment.cases.map((item,index)=><li key={index} className="fv-record">
-      Financial review: {item.outcome.replaceAll("_"," ")} · {item.status.replaceAll("_"," ")} · Deposit {money(item.deposit)}{item.fee!==null ? ` · Fee ${money(item.fee)}` : ""}
+      Cancellation: {item.outcome.replaceAll("_"," ")} · {item.status.replaceAll("_"," ")} · Deposit {money(item.deposit)}{item.fee!==null ? ` · Fee ${money(item.fee)}` : ""}
     </li>)}</ul>}
     {!!payment.receipts?.length && <ul className="fv-unlisted fv-stack" aria-label="Your Stripe payment records">
       {payment.receipts.map((receipt,index)=><li key={index} className="fv-record">

@@ -7,7 +7,7 @@ import { checkoutParameters } from "../../src/lib/stripe-sandbox/checkout.ts";
 import { verifySandboxEvent } from "../../src/lib/stripe-sandbox/webhook.ts";
 import { allocatePayout, verifiedInstantPricing } from "../../src/lib/stripe-sandbox/payouts.ts";
 import { releaseAmounts, safeIdempotencyWindow } from "../../src/lib/stripe-sandbox/worker.ts";
-import type { CheckoutRow } from "../../src/lib/stripe-sandbox/store.ts";
+import { refundRetry, type CheckoutRow } from "../../src/lib/stripe-sandbox/store.ts";
 
 const env = {
   STRIPE_SANDBOX_ENABLED: "true",
@@ -189,4 +189,21 @@ test("Favored production sandbox requires its dedicated business, origin, test c
     { STRIPE_SANDBOX_APP_ORIGIN: "https://untrusted.example" },
     { STRIPE_SANDBOX_DATABASE_URL: env.STRIPE_SANDBOX_DATABASE_URL },
   ]) assert.throws(() => sandboxConfig({ ...production, ...override }));
+});
+
+
+test("refund retries distinguish provider throttling, merchant funding and permanent request errors", () => {
+  assert.deepEqual(refundRetry({ type: "StripeInvalidRequestError", code: "balance_insufficient" }), {
+    failure: "SandboxMerchantRefundUnfunded", delaySeconds: 1800, waiting: true,
+  });
+  assert.equal(refundRetry({ type: "StripeRateLimitError", headers: { "retry-after": "480" } }).delaySeconds, 480);
+  assert.equal(refundRetry({ type: "StripeConnectionError" }).delaySeconds, 120);
+  assert.deepEqual(refundRetry({
+    type: "StripeInvalidRequestError", code: "parameter_unknown", param: "refund_application_fee",
+    requestId: "req_fixture", message: "Private provider data",
+  }), {
+    failure: "StripeInvalidRequestError code=parameter_unknown param=refund_application_fee request=req_fixture",
+    delaySeconds: null,
+    waiting: false,
+  });
 });

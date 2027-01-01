@@ -180,18 +180,20 @@ export async function saveGroupRequestDraft(target: string, privateLink: boolean
   const payload = parsed.data;
   const failure = { payload, revision };
   if (submitted) {
-    payload.guests = payload.guests.filter(guest => guest.name);
     if (!payload.title || !payload.start || payload.guests.length < 2) {
-      return { ...failure, message: "Enter an event name, a start time and at least two participant names." };
+      return { ...failure, message: "Enter an event name, a start time and at least two participants." };
     }
   }
+  const submittedPayload = submitted ? { ...payload, guests: payload.guests.map((guest,index) => ({
+    ...guest, name: guest.name || `Guest ${index + 1}`,
+  })) } : payload;
   const { client } = await requireIdentity();
   if (submitted) {
     const pilot = await enforcePilotBooking(client,target,privateLink);
     if (!pilot.ok) return { ...failure, message: pilot.message };
   }
   const { data,error } = await client.rpc("group_write_request_draft", {
-    profile_slug:target, private_link:privateLink, operation, expected:revision, details:payload, submit:submitted,
+    profile_slug:target, private_link:privateLink, operation, expected:revision, details:submittedPayload, submit:submitted,
   });
   if (error?.code==="40001") return { ...failure, message: "This draft changed in another tab. Reload to open the latest version." };
   if (error || !data || typeof data!=="object" || Array.isArray(data) || typeof data.revision!=="number") {
