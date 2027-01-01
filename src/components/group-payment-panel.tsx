@@ -139,7 +139,7 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
           {(_,pending)=><Submit pending={pending}>Contest external payment for {g.name}</Submit>}
         </ActionForm>
       </>}
-      {organizer && payment.mode==="guests" && payment.state==="provisional" && !g.covered && g.depositPaid<g.deposit &&
+      {organizer && payment.mode==="guests" && payment.state==="provisional" && g.authority!=="self" && !g.covered && g.depositPaid<g.deposit &&
         <ActionForm action={authorizeGroupCoverage.bind(null,group.id,g.id)}>
           {(_,pending)=><>
           {payment.direct && <>

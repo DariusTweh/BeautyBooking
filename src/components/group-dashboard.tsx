@@ -54,11 +54,11 @@ export function GroupsList({ groups, professional = false }: { groups: GroupSumm
   </li>)}</ul> : <p className="fv-muted">No group events yet.</p>;
 }
 
-function GuestDashboard({ group }: {group:GroupGuestDetail}) {
+function GuestDashboard({ group, direct }: {group:GroupGuestDetail;direct:boolean}) {
   return <>
     <section className="fv-card fv-stack">
       <h2>Your appointment</h2>
-      {group.guest.cancelRequested && <p role="status">{group.guest.cancelConfirmed
+      {group.guest.cancelRequested && <p role="status">{(group.guest.cancelConfirmed || direct)
         ? "Your place has been cancelled." : "Cancellation requested. The organizer will see the change for the next quote."}</p>}
       {group.accepted?.items.length ? <Schedule quote={group.accepted} timezone={group.timezone} />
         : <p>{group.accepted ? "You do not have a service in the accepted group agreement."
@@ -77,7 +77,8 @@ function GuestDashboard({ group }: {group:GroupGuestDetail}) {
         <label className="fv-field">Private guest notes <textarea name="body" maxLength={1000} rows={3} defaultValue={group.guest.intake}/></label>
       </GroupActionForm>
       <details><summary>Cancel my place</summary>
-        <p>The group keeps its confirmed time until the organizer accepts a revised quote.</p>
+        <p>{direct ? "Cancelling releases your appointment time. The other appointments stay scheduled."
+          : "The group keeps its confirmed time until the organizer accepts a revised quote."}</p>
         <Command command="guest_cancel" group={group.id} label="Request my cancellation"/>
       </details>
     </section>}
@@ -282,6 +283,6 @@ export async function GroupDashboard({ group,payment }: {group: GroupDetail | Gr
       ? payment.guests.filter(guest => guest.depositPaid > 0 && !guest.completed
         && group.accepted?.items.some(item => item.id === guest.id && Date.parse(item.start) > Date.now()))
       : []}/>}
-    {group.role==="guest" ? <GuestDashboard group={group}/> : <ManagerDashboard group={group} payment={payment} sponsorIntent={sponsorIntent} references={references}/>}
+    {group.role==="guest" ? <GuestDashboard group={group} direct={!!payment.direct}/> : <ManagerDashboard group={group} payment={payment} sponsorIntent={sponsorIntent} references={references}/>}
   </div>;
 }

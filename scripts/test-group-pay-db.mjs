@@ -511,6 +511,21 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       assert.equal((await query()).disposition,"accepted");
       assert.equal(await allowed(),false);
     }
+    await t.test("an organizer can pay their own place in independent mode without covering another adult",async()=>{
+      await db.query("reset role");
+      await db.query("savepoint organizer_own_checkout");
+      try {
+        await db.query("delete from group_pay.coverage where event_id=$1",[event]);
+        await db.query("update group_pay.representatives set authority='self' where event_id=$1 and guest_id=$2",[event,roster[1].id]);
+        const own=await prepare(organizer);
+        assert.equal(own.cents,5249);
+        await db.query("reset role");
+        const lines=await db.query("select guest_id from group_pay.checkout_lines where checkout_id=$1",[own.id]);
+        assert.deepEqual(lines.rows,[{guest_id:roster[1].id}]);
+      } finally {
+        await db.query("rollback to savepoint organizer_own_checkout");
+      }
+    });
     await t.test("payer authority stays separate from consent and in-flight sponsorship excludes a competing payer",async()=>{
       const sponsor=await prepare(organizer);
       assert.equal(sponsor.cents,7249);
