@@ -165,7 +165,12 @@ test("six-guest wedding has one fee, private split deposits, voluntary coverage 
         join group_pay.checkouts ck on ck.id=(select checkout_id from group_pay.charges where id=a.charge_id)
         join group_ops.quote_items current_item on current_item.quote_id=$2 and current_item.guest_id=a.guest_id
         where a.event_id=$1 and a.guest_id=$3 and ck.quote_id<>$2`,[seven,replacement,completed])).n,1);
+      await db.query("reset role");
+      await db.query("update group_ops.guests set guest_user=$2 where id=$1",[completed,guest1]);
+      await db.query("insert into group_pay.quote_consents(quote_id,guest_id,actor_id,authority) values($1,$2,$3,'self') on conflict do nothing",
+        [replacement,completed,guest1]);
       await role(db,organizer);
+      await one(db,"select public.group_payment_balance_sponsor($1,$2,10000,true)",[seven,completed]);
       const final=(await one(db,"select public.group_payment_prepare($1,'balance') as value",[seven])).value;
       assert.equal(final.cents,10000);
       await db.query("reset role");
@@ -332,7 +337,7 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
     const inviteOperation=id();
     const inviteAddress=adult+"@group-v1.example.test";
     const invite=(await issueInvite(inviteOperation,inviteAddress)).token;
-    await t.test("invite claim uses the intended address and a replacement cancels the original envelope", async()=>{
+    await t.test("quota pause suppresses invitation delivery while the secure link stays usable", async()=>{
       assert.equal((await issueInvite(inviteOperation,inviteAddress)).token,undefined);
       await role(db,stranger);
       await reject(db,()=>issueInvite(id(),"foreign@example.test"),"42501");
@@ -345,13 +350,14 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
         ["group-invitation:"+replacement]);
       const claimed=(await db.query("select * from platform_ops.notification_claim(1)")).rows
         .find(item=>item.purpose==="group_invitation" && item.payload.invite_token===newInvite);
-      assert.equal(claimed?.email,inviteAddress);
+      assert.equal(claimed,undefined);
+      const queued=await one(db,"select status,provider_id from platform_ops.notification_outbox where dedupe_key=$1",
+        ["group-invitation:"+replacement]);
+      assert.deepEqual(queued,{status:"queued",provider_id:null});
       const old=await one(db,"select status,payload from platform_ops.notification_outbox where dedupe_key=$1",
         ["group-invitation:"+inviteOperation]);
       assert.deepEqual(old,{status:"cancelled",payload:{}});
-      assert.equal((await one(db,"select platform_ops.group_invitation_send_allowed($1,$2) as allowed",[claimed.id,inviteAddress])).allowed,true);
-      await db.query("select platform_ops.notification_mark_sent($1,'fixture-invite-provider')",[claimed.id]);
-      assert.equal((await one(db,"select count(*)::int as count from platform_ops.group_invitation_envelopes where outbox_id=$1",[claimed.id])).count,0);
+      assert.equal((await one(db,"select count(*)::int as count from platform_ops.group_invitation_envelopes where outbox_id=(select id from platform_ops.notification_outbox where dedupe_key=$1)",["group-invitation:"+replacement])).count,1);
       await role(db,adult);
       await reject(db,()=>command(db,"join",{token:invite}),"42501");
       await role(db,organizer);
@@ -707,6 +713,9 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       await db.query(`select group_pay.complete_place_at($1,$2,i.ends_at+interval '1 second') from group_ops.quote_items i
         where i.quote_id=$3 and i.guest_id=$2`,[event,roster[1].id,quote]);
       assert.equal((await one(db,"select status from group_ops.events where id=$1",[event])).status,"completed");
+      await role(db,organizer);
+      await db.query("select public.group_payment_balance_sponsor($1,$2,4000,true)",[event,roster[1].id]);
+      await db.query("reset role");
       await db.query("savepoint unopened_balance");
       try {
         await db.query("update group_pay.completions set completed_at=now()-interval '2 days' where event_id=$1",[event]);
@@ -720,11 +729,30 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       } finally {
         await db.query("rollback to savepoint unopened_balance");
       }
+      await db.query("update group_ops.guests set guest_user=$2 where id=$1",[roster[1].id,stranger]);
       await role(db,organizer);
-      const balance=(await one(db,"select public.group_payment_prepare($1,'balance') as value",[event])).value;
-      assert.equal(balance.cents,4000);
+      await db.query("select public.group_payment_balance_sponsor($1,$2,4000,false)",[event,roster[1].id]);
+      await reject(db,()=>db.query("select public.group_payment_prepare($1,'balance')",[event]),"22023");
+      await role(db,stranger);
+      const participantBalance=(await one(db,"select public.group_payment_prepare($1,'balance') as value",[event])).value;
+      assert.equal(participantBalance.cents,4000);
       await db.query("reset role");
-      assert.equal((await one(db,"select sum(booking_fee_cents)::int as fee from group_pay.checkout_lines where checkout_id=$1",[balance.id])).fee,0);
+      assert.equal((await one(db,"select sum(booking_fee_cents)::int as fee from group_pay.checkout_lines where checkout_id=$1",[participantBalance.id])).fee,0);
+      await db.query("update group_pay.checkouts set state='expired' where id=$1",[participantBalance.id]);
+      await role(db,organizer);
+      await db.query("select public.group_payment_balance_sponsor($1,$2,2000,true)",[event,roster[1].id]);
+      const sponsored=(await one(db,"select public.group_payment_prepare($1,'balance') as value",[event])).value;
+      assert.equal(sponsored.cents,2000);
+      await db.query("reset role");
+      const provider=`${sponsored.id.replaceAll('-','')}`;
+      await db.query("update group_pay.checkouts set session_id=$2,state='open' where id=$1",[sponsored.id,`cs_test_${provider}`]);
+      assert.equal((await one(db,"select group_pay.apply_capture($1,$2,$3,$4,$5) as state",
+        [sponsored.id,`cs_test_${provider}`,`pi_${provider}`,`ch_${provider}`,2000])).state,"accepted");
+      await role(db,stranger);
+      const remainder=(await one(db,"select public.group_payment_prepare($1,'balance') as value",[event])).value;
+      assert.equal(remainder.cents,2000);
+      await db.query("reset role");
+      assert.equal((await one(db,"select sum(booking_fee_cents)::int as fee from group_pay.checkout_lines where checkout_id=$1",[remainder.id])).fee,0);
     });
   } finally {
     await db.query("rollback");

@@ -67,11 +67,13 @@ try {
     assert.equal(await state(),"failed");
     await db.query("update platform_ops.notification_outbox set next_attempt_at=now()-interval '1 day' where id=$1", [job.id]);
     const {rows: [claim]}=await db.query("select * from platform_ops.notification_claim(1)");
-    assert.equal(claim.id,job.id);
-    assert.equal(claim.attempts,2);
-    await receipt("phase5-delivered","email.delivered","2026-12-01T15:00:00Z");
-    assert.equal(await state(),"sending");
+    assert.equal(claim,undefined,"quota pause must suppress retries without changing the failed record");
+    assert.equal(await state(),"failed");
+    // Model a provider acceptance that happened before the quota pause, then
+    // verify its authenticated delivery webhook can still reconcile it.
+    await db.query("update platform_ops.notification_outbox set status='sending',provider_id=$2 where id=$1",[job.id,reference]);
     await db.query("select platform_ops.notification_mark_sent($1,$2)", [job.id,reference]);
+    await receipt("phase5-delivered","email.delivered","2026-12-01T15:00:00Z");
     assert.equal(await state(),"delivered");
     assert.equal((await receipt("phase5-delivered","email.delivered","2026-12-01T15:00:00Z")).rows[0].received,null);
     await receipt("phase5-stale-failure","email.failed","2026-12-01T14:00:00Z");

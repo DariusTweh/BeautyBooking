@@ -14,6 +14,10 @@ type OutboxRow = {
   provider_id: string | null;
 };
 
+class EmailQuotaExhausted extends Error {
+  constructor() { super("Resend daily quota exhausted (HTTP 429)"); }
+}
+
 async function sendEmail(row: OutboxRow, env: ReturnType<typeof runtimeEnv>) {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM || !row.email) throw new Error("email provider is not configured");
   const message = messageFor(row, env.NEXT_PUBLIC_APP_ORIGIN);
@@ -32,6 +36,7 @@ async function sendEmail(row: OutboxRow, env: ReturnType<typeof runtimeEnv>) {
     body: JSON.stringify({ from: env.EMAIL_FROM, to: [row.email], reply_to: env.EMAIL_REPLY_TO, subject: message.subject, text: message.text, html: message.html }),
   });
   const payload = await response.json().catch(() => ({})) as { id?: unknown };
+  if (response.status === 429) throw new EmailQuotaExhausted();
   if (!response.ok) throw new Error(`email provider returned ${response.status}`);
   if (typeof payload.id !== "string" || !payload.id) throw new Error("Email provider acceptance was missing its message ID.");
   return payload.id;
@@ -73,8 +78,15 @@ export async function dispatchNotifications(limit = 25) {
     await pool.query("select platform_ops.queue_v1_credential_reminders()");
     const { rows } = await pool.query<OutboxRow>("select * from platform_ops.notification_claim($1)", [Math.max(1, Math.min(limit, 100))]);
     let dispatched = 0;
-    for (const row of rows) {
+    for (let index=0; index<rows.length; index+=1) {
+      const row=rows[index];
       try {
+        const paused=await pool.query<{resume_at: Date | null}>(
+          "select platform_ops.notification_provider_resume_at($1) as resume_at", [row.channel]);
+        if (paused.rows[0]?.resume_at) {
+          await pool.query("select platform_ops.notification_defer_claims($1,$2)", [[row.id],paused.rows[0].resume_at]);
+          continue;
+        }
         if (row.purpose === "appointment_reminder") {
           const eligibility = await pool.query<{ allowed: boolean }>("select platform_ops.reminder_send_allowed($1) as allowed", [row.id]);
           if (!eligibility.rows[0]?.allowed) continue;
@@ -105,6 +117,12 @@ export async function dispatchNotifications(limit = 25) {
       } catch (error) {
         const message = error instanceof Error ? error.message.slice(0, 500) : "provider error";
         await pool.query("select platform_ops.notification_mark_failed($1,$2)", [row.id, message]);
+        if (error instanceof EmailQuotaExhausted) {
+          const resumeAt=new Date(Date.now()+24*60*60*1000);
+          await pool.query("select platform_ops.notification_pause_provider($1,$2,$3)", ["email",resumeAt,"Resend daily sending allowance exhausted"]);
+          const remaining=rows.slice(index+1).filter(item=>item.channel==="email").map(item=>item.id);
+          if (remaining.length) await pool.query("select platform_ops.notification_defer_claims($1,$2)", [remaining,resumeAt]);
+        }
       }
     }
     return { status: "ok" as const, dispatched, claimed: rows.length };

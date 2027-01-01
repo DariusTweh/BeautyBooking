@@ -38,10 +38,10 @@ Statuses reflect the requested scope for each row. Local fixtures are identified
 | G17 | Professional and participant views expose proposed terms. A hosted organizer proposal with individual acceptance and coordinated appointment moves remains incomplete. | FAILED |
 | G18 | Local tests cover replacement invitation scope and suppress the previous invitation. Paid replacement, new consent and original-payer financial reconciliation were not completed hosted. The owner still needs to decide whether a replacement uses the released seat’s frozen fee allocation and how refunds affect the remaining room under the $9.99 ceiling. | FAILED |
 | G19 | Local paid amendment proposal and participant acceptance passed. The test preserves the prior quote and charge rather than exercising a revised participant invoice. Hosted invoice adjustment remains incomplete. | FAILED |
-| G20 | Local fixtures verify sponsored balance fees are zero and external confirmation boundaries hold. Hosted electronic, cash and mixed group balance settlements were not completed. In organizer-pay mode, the current application routes later group balances through the organizer. The independent balance path and separate authorization for sponsor-funded balances still need completion. | FAILED |
+| G20 | The continuation added separate capped balance sponsorship and removed automatic balance liability from deposit sponsorship. Local database regression verifies separate organizer authorization, participant payment, partial sponsor coverage, and zero balance fees. The hosted migration is applied. Actual hosted Stripe Checkout for independent and separately sponsored balances, and mixed electronic/external settlement, were not completed. | FAILED |
 | G21 | Controlled hosted rollback on the paid six-seat group completed one participant. The group remained confirmed, with one completion, six active places, and zero welcome reward records for the group. Local fixtures exercised completion authorization. | VERIFIED |
 | G22 | Local operational regression covers individual reliability, dispute review and studio blocks. It does not establish the entire hosted participant-specific group dispute and appeal workflow. | FAILED |
-| G23 | A fresh group invitation reached the controlled mailbox after the priority change. Provider and signed delivery evidence are below. The full requested notification matrix remains incomplete. | FAILED |
+| G23 | Reused the previously verified group invitation and original-payer refund delivery evidence below. Resend daily sending allowance is exhausted. Eight outstanding actual email cases are listed in the continuation addendum and are blocked; no queued message was marked delivered. | BLOCKED BY EXTERNAL DEPENDENCY |
 | G24 | Two simultaneous hosted invitation requests produced one durable claim. Two simultaneous conflicting quote requests produced one hold and one capacity rejection. Synthetic groups `9032f797-a7bb-404d-a38e-7ce23615fdf8` and `bb1d884e-e643-490c-a511-a04f76a9dd53` were declined after the exercise and had zero active holds. | VERIFIED |
 | G25 | Hosted browser returned 404 before invitation. Hosted rollback allowed a participant and their professional to read a synthetic private image and denied the sponsor, other participant and finance image access. Finance saw the $449.99 group total and a customer was denied the staff record. Local tests cover payer-scoped chargeback evidence and HQ authorization. Live group dispute and appeal scenarios remain under G22. | VERIFIED |
 | G26 | Authenticated Favored wizard, funded organizer view, guest cancellation controls and professional management reviewed at 1440, 768 and 390 px. Satoshi was computed at each width and no horizontal overflow was measured. | VERIFIED |
@@ -85,3 +85,22 @@ Across the six paid groups, 12 sandbox charges totaled $1,172.39. The scheduled 
 All 66 unit tests and 92 database test cases passed, along with the standalone policy/recovery and hardening checks. The group payment suite contributed 25 database cases. Local regression includes instant and approval-required booking, invoices, partial payments, late fees, existing cancellation/no-show classifications, recovery, notifications, loyalty reversal, and HQ authorization. Type checking, changed-file lint and production build passed. The native local fixture did not provide Supabase Storage, so the database hardening run exercised its non-Storage branch. Private group reference access was separately tested by the group fixture.
 
 The hosted pilot build is deployed and live-payment and commercial reward activation were left disabled. Commercial group activation remains gated by eight incomplete scenarios. They cover late group cancellation, paid participant rescheduling, group schedule proposals, replacement, price amendments and invoicing, balance settlement, reliability and appeals, and the full notification delivery matrix. Financial history, signed events and controlled evidence are retained.
+
+## Continuation — 2027-01-01
+
+Implemented G20 balance authority separation in migration `20270101180000_separate_group_balance_sponsorship` and added a distinct organizer balance sponsorship action. A deposit sponsor is no longer automatically eligible to pay a participant's balance. Local group payment regression passed 25/25. Hosted migration application succeeded; hosted balance rows were empty at application time. No hosted Stripe transaction was made in this continuation, so G20 remains FAILED under the hosted evidence standard.
+
+Migration `20270101181000_pause_notifications_on_provider_quota` was applied. The hosted email channel is paused for 24 hours. A verification query found 428 email outbox records with no provider ID in queued or failed state, including 407 due records; the migration left their status, retry timestamps and delivery evidence untouched. Email claim suppression is verified locally and on the hosted database. Provider acceptance is never inferred from queue state.
+
+Previously verified G23 email evidence is reused: the group invitation and original-payer refund messages documented above. The remaining actual delivery cases are each **BLOCKED BY EXTERNAL DEPENDENCY — Resend daily sending allowance exhausted**:
+
+1. Participant acceptance or confirmation.
+2. Sponsored deposit confirmation.
+3. Independent deposit confirmation.
+4. Outstanding deposit reminder.
+5. Appointment preparation reminder.
+6. Rescheduling proposal.
+7. Accepted rescheduling confirmation.
+8. Participant cancellation confirmation.
+
+Local regression also verified that a quota pause suppresses invitation delivery while the secure invitation link remains usable and the undelivered notification remains queued. G14, G16, G17, G18, G19 and G22 still lack the required hosted lifecycle evidence. G18's replacement fee policy still requires owner resolution. No new synthetic hosted fixtures or refunds were created.

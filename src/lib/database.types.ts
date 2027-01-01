@@ -788,6 +788,7 @@ export type Database = {
       group_decide_paid_amendment: { Args: { wanted: string; proposal: string; accept: boolean }; Returns: boolean }
       group_payment_consent: { Args: { wanted: string; quote: string; place: string }; Returns: boolean }
       group_payment_sponsor: { Args: { wanted: string; place: string; principal: number | null; cover_fee: boolean; cover_balance: boolean }; Returns: boolean }
+      group_payment_balance_sponsor: { Args: { wanted: string; place: string; cents: number; enabled: boolean }; Returns: boolean }
       group_guest_service_menu: { Args: { wanted: string }; Returns: Json }
       group_select_service: { Args: { wanted: string; place: string; selected: string; operation: string }; Returns: boolean }
       group_payment_complete: { Args: { wanted: string; place: string }; Returns: Json }

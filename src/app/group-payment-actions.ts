@@ -50,6 +50,26 @@ export async function authorizeGroupCoverage(id: string, guest: string, _: Actio
   return { ok: true, message: "Sponsorship saved. Review the amount in Checkout." };
 }
 
+export async function authorizeGroupBalance(id: string, guest: string, _: ActionState, form: FormData): Promise<ActionState> {
+  void _;
+  if (!rowId.safeParse(id).success || !rowId.safeParse(guest).success || form.get("balance-consent") !== "on") {
+    return { message: "Explicitly authorize this participant’s balance sponsorship." };
+  }
+  const amount = String(form.get("balance-limit") ?? "").trim();
+  const cents = price.safeParse(amount).data;
+  if (cents == null || cents < 0.5 || cents > 10000) return { message: "Enter an authorized balance amount from $0.50 to $10,000.00." };
+  const { client } = await requireIdentity();
+  if (!await recordLegalConsent(client, "group-payment", id, form, guest, "balance-sponsorship")) {
+    return { message: legalConsentMessage };
+  }
+  const { error } = await client.rpc("group_payment_balance_sponsor", {
+    wanted: id, place: guest, cents, enabled: true,
+  });
+  if (error) return { message: "A separate balance sponsorship could not be authorized. Check for an active checkout." };
+  refreshGroupViews(id);
+  return { ok: true, message: "Separate balance sponsorship authorized. The exact amount will be confirmed in Checkout." };
+}
+
 export async function attestGroupAuthority(id: string, guest: string, _: ActionState, form: FormData): Promise<ActionState> {
   const authority = z.enum(["self","organizer_managed","guardian"]).safeParse(form.get("authority"));
   if (!authority.success || form.get("authority-consent")!=="on" || !rowId.safeParse(id).success ||

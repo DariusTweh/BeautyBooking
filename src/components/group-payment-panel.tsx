@@ -4,7 +4,7 @@ import { LegalConsent } from "@/components/legal-consent";
 import { useState } from "react";
 import { money } from "@/lib/format";
 import type { GroupPayment } from "@/lib/group-payments";
-import { acceptGroupPlace, attestGroupAuthority, authorizeGroupCoverage, cancelRepresentedGroupPlace, changeGroupPaymentMode, completeGroupGuest, openGroupCheckout, recordGroupExternal } from "@/app/group-payment-actions";
+import { acceptGroupPlace, attestGroupAuthority, authorizeGroupBalance, authorizeGroupCoverage, cancelRepresentedGroupPlace, changeGroupPaymentMode, completeGroupGuest, openGroupCheckout, recordGroupExternal } from "@/app/group-payment-actions";
 import { ActionForm, Submit } from "./forms";
 
 const refundLabels = {
@@ -139,6 +139,18 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
           {(_,pending)=><Submit pending={pending}>Contest external payment for {g.name}</Submit>}
         </ActionForm>
       </>}
+      {payment.direct && organizer && g.completed && g.balancePaid<g.balance && !g.externalStatus && <ActionForm action={authorizeGroupBalance.bind(null,group.id,g.id)}>
+        {(_,pending)=><>
+          <label className="fv-field">Separately sponsor {g.name}’s balance up to
+            <input type="number" name="balance-limit" min="0.50" max="10000" step="0.01" required placeholder={money(g.balance-g.balancePaid)} />
+          </label>
+          <LegalConsent scope="group-payment" />
+          <label className="fv-check"><input type="checkbox" name="balance-consent" required />
+            I separately authorize this balance sponsorship. Paying the deposit did not authorize this amount.
+          </label>
+          <Submit pending={pending}>Authorize balance sponsorship</Submit>
+        </>}
+      </ActionForm>}
       {organizer && payment.mode==="guests" && payment.state==="provisional" && g.authority!=="self" && !g.covered && g.depositPaid<g.deposit &&
         <ActionForm action={authorizeGroupCoverage.bind(null,group.id,g.id)}>
           {(_,pending)=><>
@@ -148,7 +160,6 @@ export function GroupPaymentPanel({group,payment}:{group:{id:string;role:"organi
               <input type="number" name="sponsor-limit" min="0.01" max="50" step="0.01" placeholder="Full unpaid deposit"/>
             </label>
             <label className="fv-check"><input type="checkbox" name="sponsor-fee" defaultChecked/>Include this participant’s share of the group fee</label>
-            <label className="fv-check"><input type="checkbox" name="sponsor-balance"/>Offer to pay the final balance after service</label>
           </>}
           <LegalConsent scope="group-payment" />
           <label className="fv-check"><input type="checkbox" name="coverage-consent" required/>
