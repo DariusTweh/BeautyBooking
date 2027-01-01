@@ -608,6 +608,13 @@ test("V1 group pricing, consent and sponsorship reserve the original merchant ob
       await command(db,"guest_cancel",{id:event});
       await db.query("reset role");
       assert.equal((await one(db,"select platform_ops.reminder_send_allowed($1) as allowed",[claimed])).allowed,false);
+      const calendar = await db.query(`select g.position,exists(
+        select from group_ops.reservations r where r.quote_id=i.quote_id and r.status='confirmed'
+          and r.occupied @> tstzrange(i.starts_at,i.ends_at+make_interval(mins=>i.buffer_minutes),'[)')
+      ) as held from group_ops.quote_items i join group_ops.guests g on g.id=i.guest_id
+      where i.quote_id=$1 order by g.position`,[quote]);
+      assert.deepEqual(calendar.rows.map(place=>place.held),[false,true]);
+
       assert.equal((await one(db,`select count(*)::int as n from platform_ops.notification_outbox
         where recipient=$1 and payload->>'quote_id'=$2 and status='cancelled' and payload ? 'deadline'`,[adult,quote])).n,5);
       assert.equal((await one(db,`select count(*)::int as n from platform_ops.notification_outbox
