@@ -1,7 +1,7 @@
 # Favored group closure checkpoint
 
-- Branch: `work/group-refund-acceptance`; base `71581f7`.
-- Hosted app baseline: `dpl_7wtB4G1AD9xDQiNAfZTX9gwiMF6R`; project `beauty-booking-staging`. Branch deployment `dpl_FV5KVSmDWGP4svjjpXGNx5Q9koZu` failed at the unchanged base because the build environment lacked the staging Supabase pin. Current code has not been deployed.
+- Branch: `work/group-refund-acceptance`; current commit `8400c941dadba91a4f5436255748ae5cc1bf254b`.
+- Hosted app baseline: `dpl_7wtB4G1AD9xDQiNAfZTX9gwiMF6R`; project `beauty-booking-staging`. Previous branch deployment `dpl_FV5KVSmDWGP4svjjpXGNx5Q9koZu` failed at the unchanged base because the build environment lacked the staging Supabase pin. Deployment `dpl_BeFMgigM8vsiMzoEugMTApuwtQNt` for `8400c94` was BUILDING at last check. Current code is not yet verified deployed. Vercel environment-variable listing returned 403 and no local Vercel CLI fallback is installed.
 - Hosted DB: `yexvdwjftmwnykexmgda`. Applied migrations: `20270101180000_separate_group_balance_sponsorship`, `20270101181000_pause_notifications_on_provider_quota`.
 - G20: separate capped balance sponsor authorization implemented; local group DB regression 25/25. Hosted SQL confirms new table and old outbox rows intact. Hosted Stripe Checkout evidence outstanding; status remains FAILED.
 - Resend: hosted email pause is active for 24h. There are 428 undelivered queued/failed email rows without provider IDs, 407 due; they were preserved. Local quota regression 1/1.
