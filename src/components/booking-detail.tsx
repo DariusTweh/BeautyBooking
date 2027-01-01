@@ -218,6 +218,7 @@ export async function BookingDetail({ id, professional, search, verifyingPayment
       <h1 id="appointment-service" className="type-page">{request.service_name}</h1>
       <p className="max-w-[520px] text-base leading-[26px] text-ink-2 md:text-[17px]">{request.business_name} · {statusLabel}</p>
       {depositDue && !verifyingPayment && <Button href="#payment">Review and pay deposit</Button>}
+      {changeOptions?.data && <Button href={`?date=${changeDate}#reschedule`} type="secondary">Reschedule</Button>}
     </section>}
     {!inDrawer && <Link className="back-link" href={professional ? "/pro/calendar" : "/account"}>
       {professional ? "← Back to calendar" : "← Back to your appointments"}

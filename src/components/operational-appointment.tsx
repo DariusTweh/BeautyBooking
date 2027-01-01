@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import Form from "next/form";
-import { approveReschedule, declineReschedule, requestReschedule, updateRecoveryPreference, writeOperationalAppointment } from "@/app/operational-actions";
+import { approveReschedule, declineReschedule, requestReschedule, writeOperationalAppointment } from "@/app/operational-actions";
 import { bookingTime, slotTime } from "@/lib/booking-format";
 import { money } from "@/lib/format";
 import { policyObject } from "@/lib/stylist-policy";
@@ -81,10 +81,6 @@ export function OperationalAppointment({ id, data, completion, reschedules, time
           <OperationalForm action={declineReschedule.bind(null, id, String(change.id))} label="Decline request" />
         </>}
       </div>)}
-      {customer && <details><summary>Available-time alerts for this stylist</summary>
-        <OperationalForm action={updateRecoveryPreference.bind(null, id, true)} label="Enable alerts for this service" />
-        <OperationalForm action={updateRecoveryPreference.bind(null, id, false)} label="Disable alerts for this service" />
-      </details>}
       {!!record.arrival && <p>Check-in recorded {format(record.arrival)}.</p>}
       {record.arrival_needs_confirmation === true && <p>Professional recorded this arrival. Customer confirmation is pending.</p>}
       {!!delay.estimated_start && <p>Professional delay · Estimated start {format(delay.estimated_start)}. {String(delay.reason)}</p>}

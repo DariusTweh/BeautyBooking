@@ -30,3 +30,30 @@ test("an unopened balance reminder links to the group with no checkout or charge
   assert.equal(reminder.subject, "Group appointment balance reminder");
   assert.ok(reminder.text.includes(`https://booking.example/groups/${group}`));
 });
+
+test("an opening notice links directly to a current booking with service options", () => {
+  const opening = "ef0b334d-7655-4d9b-9815-5814db27eb87";
+  const service = "3b47742f-2426-4259-9bac-b012fd899d47";
+  const addon = "c0fbe879-754e-4602-ade9-144a3eae1620";
+  const message = messageFor({ purpose: "modification", payload: {
+    purpose: "slot_recovery", slug: "demo-studio", service_id: service, service_name: "Braids",
+    professional_name: "Demo Studio", opening_id: opening, starts_at: "2027-01-06T20:00:00Z",
+    local_date: "2027-01-06", timezone: "America/Chicago", options: [addon],
+  } }, "https://booking.example");
+  const url = new URL(message.text.split(" ").at(-1)!);
+  assert.equal(url.pathname, "/book/demo-studio");
+  assert.equal(url.searchParams.get("opening"), opening);
+  assert.equal(url.searchParams.get("step"), "details");
+  assert.deepEqual(url.searchParams.getAll("extra"), [addon]);
+  assert.match(message.text, /2:00 PM/);
+  assert.match(message.text, /only guaranteed after your booking is confirmed/);
+});
+
+test("the professional request email links to the professional appointment detail", () => {
+  const booking = "ef0b334d-7655-4d9b-9815-5814db27eb87";
+  const message = messageFor({ purpose: "reschedule", payload: {
+    booking_id: booking, professional: true, message: "A customer requested a new time.",
+  } }, "https://booking.example");
+  assert.match(message.text, /A customer requested a new time/);
+  assert.ok(message.text.includes(`/pro/appointments/${booking}`));
+});
